@@ -550,6 +550,9 @@ public final class SimpleTPAFilm {
         }
     }
 
+    /** The keystrokes overlay cap for the left mouse button, which {@code InputOverlay.litFrames} counts. */
+    private static final String LEFT_CLICK_CAP = "attack";
+
     /**
      * Opens the chat and clicks the button that runs {@code command}, the way a player does. The
      * button's place is found once, before the cursor moves, so no frame is spent searching.
@@ -569,8 +572,34 @@ public final class SimpleTPAFilm {
         // 0.7 s on the button: in a run whose client ran slow (this stage took 4.67 s against
         // 3.80 s) 20 ticks here made a 1.27 s still.
         context.waitTicks(14);
+        int litBefore = context.computeOnClient(client -> InputOverlay.litFrames(LEFT_CLICK_CAP));
         context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
         context.waitTicks(5);
+        assertClickShown(context, litBefore);
+    }
+
+    /**
+     * Fails unless the keystrokes overlay drew LMB lit in a frame after the click just made. The click runs the
+     * link's command inside the press, and the command opens the chat screen again
+     * (ClientPacketListener.java:2686-2690), which releases every key; an overlay that gives no afterglow to a key
+     * released that way shows the click on no frame at all. {@code pressMouse} releases the button straight after the
+     * press, so the cap is lit only in the frames the overlay draws from its record of the press, and
+     * {@link InputOverlay#litFrames} counts them. The overlay is drawn only in a recording, so a plain run, which
+     * draws no overlay, has nothing to check.
+     */
+    private static void assertClickShown(ClientGameTestContext context, int litBefore) {
+        if (!InputOverlay.isEnabled()) {
+            return;
+        }
+        int litAfter = context.computeOnClient(client -> InputOverlay.litFrames(LEFT_CLICK_CAP));
+        if (litAfter <= litBefore) {
+            throw new AssertionError(
+                    "The keystrokes overlay did not light LMB in any frame after the chat click: it had drawn it lit "
+                            + litBefore
+                            + " frames before the click and "
+                            + litAfter
+                            + " after.");
+        }
     }
 
     private static void showWaitingRequest(
