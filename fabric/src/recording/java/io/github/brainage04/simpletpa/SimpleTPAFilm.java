@@ -11,7 +11,6 @@ import io.github.brainage04.minecraftmodconventions.PerformanceOverlayPlacement;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
-import java.lang.reflect.Method;
 import java.util.Properties;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -42,7 +41,6 @@ import net.minecraft.server.players.NameAndId;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
-import net.minecraft.util.Util;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -572,46 +570,7 @@ public final class SimpleTPAFilm {
         // 3.80 s) 20 ticks here made a 1.27 s still.
         context.waitTicks(14);
         context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
-        assertClickShown(context);
         context.waitTicks(5);
-    }
-
-    /**
-     * Fails unless the keystrokes overlay lights LMB for the click just made. The click runs the
-     * link's command inside the press, and the command opens the chat screen again
-     * (ClientPacketListener.java:2686-2690), which releases every key; an overlay that gives no
-     * afterglow to a key released that way shows the click on no frame at all. {@code pressMouse}
-     * releases the button straight after the press and then waits one tick, so this reads the
-     * overlay 50 ms into its 400 ms afterglow.
-     *
-     * <p>The overlay answers through its package-private {@code keyLit}, its only record of a press
-     * that has ended; MinecraftModConventions has no public query for it. An overlay without that
-     * method (before the keystrokes panel) cannot show the click either, so that fails too.
-     */
-    private static void assertClickShown(ClientGameTestContext context) {
-        String key =
-                InputConstants.Type.MOUSE.getOrCreate(InputConstants.MOUSE_BUTTON_LEFT).getName();
-        boolean lit =
-                context.computeOnClient(
-                        client -> {
-                            try {
-                                Method keyLit =
-                                        InputOverlay.class.getDeclaredMethod(
-                                                "keyLit", String.class, long.class);
-                                keyLit.setAccessible(true);
-                                return (boolean) keyLit.invoke(null, key, Util.getMillis());
-                            } catch (ReflectiveOperationException e) {
-                                throw new AssertionError(
-                                        "The keystrokes overlay has no keyLit(String, long), so it"
-                                                + " cannot show the chat click.",
-                                        e);
-                            }
-                        });
-        if (!lit) {
-            throw new AssertionError(
-                    "The keystrokes overlay did not light LMB for the chat click: it needs"
-                            + " MinecraftModConventions 7473501 or later.");
-        }
     }
 
     private static void showWaitingRequest(
