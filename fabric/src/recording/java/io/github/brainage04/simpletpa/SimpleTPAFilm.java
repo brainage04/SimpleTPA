@@ -550,7 +550,10 @@ public final class SimpleTPAFilm {
         }
     }
 
-    /** The keystrokes overlay cap for the left mouse button, which {@code InputOverlay.litFrames} counts. */
+    /**
+     * The keystrokes overlay cap for the left mouse button, which {@code InputOverlay.litFrames}
+     * counts.
+     */
     private static final String LEFT_CLICK_CAP = "attack";
 
     /**
@@ -579,13 +582,14 @@ public final class SimpleTPAFilm {
     }
 
     /**
-     * Fails unless the keystrokes overlay drew LMB lit in a frame after the click just made. The click runs the
-     * link's command inside the press, and the command opens the chat screen again
-     * (ClientPacketListener.java:2686-2690), which releases every key; an overlay that gives no afterglow to a key
-     * released that way shows the click on no frame at all. {@code pressMouse} releases the button straight after the
-     * press, so the cap is lit only in the frames the overlay draws from its record of the press, and
-     * {@link InputOverlay#litFrames} counts them. The overlay is drawn only in a recording, so a plain run, which
-     * draws no overlay, has nothing to check.
+     * Fails unless the keystrokes overlay drew LMB lit in a frame after the click just made. The
+     * click runs the link's command inside the press, and the command opens the chat screen again
+     * (ClientPacketListener.java:2686-2690), which releases every key; an overlay that gives no
+     * afterglow to a key released that way shows the click on no frame at all. {@code pressMouse}
+     * releases the button straight after the press, so the cap is lit only in the frames the
+     * overlay draws from its record of the press, and {@link InputOverlay#litFrames} counts them.
+     * The overlay is drawn only in a recording, so a plain run, which draws no overlay, has nothing
+     * to check.
      */
     private static void assertClickShown(ClientGameTestContext context, int litBefore) {
         if (!InputOverlay.isEnabled()) {
