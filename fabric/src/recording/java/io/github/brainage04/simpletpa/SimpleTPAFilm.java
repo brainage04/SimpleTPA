@@ -268,6 +268,13 @@ public final class SimpleTPAFilm {
     private static final Vec3 SNOW_POSITION = new Vec3(2.5D, STAGE_Y, -12.5D);
 
     /**
+     * Where a player rests inside the powder snow, on the block under it. A player who arrives on
+     * top of the snow sinks until they reach that block, which would take them off the spot the
+     * target stands on, so the target stands where the arrival comes to rest.
+     */
+    private static final Vec3 SNOW_SUNK_POSITION = new Vec3(2.5D, STAGE_Y - 1, -12.5D);
+
+    /**
      * Where the requester is when the request is sent: sixteen blocks up over a pool, already
      * falling, so the fall they carry is past the safe distance and the pool catches them.
      */
@@ -308,6 +315,9 @@ public final class SimpleTPAFilm {
                                     client.gui.hud.getChat().clearMessages(false);
                                     FriendFrameCheck.start(FRIEND_NAME, () -> stage);
                                 });
+                        if (PoseProof.enabled()) {
+                            PoseProof.start(playerName, FRIEND_NAME, () -> stage);
+                        }
                         // The recorder's fps/TPS/heap panel is not part of the film; the keys
                         // display stays, because it is how a viewer sees what was pressed.
                         ClientGameTestRecorder.placePerformanceOverlay(
@@ -348,6 +358,7 @@ public final class SimpleTPAFilm {
                             ClientGameTestStages.endStage(context, stage);
                             stage = null;
                         }
+                        PoseProof.stop();
                         FriendFrameCheck[] stopped = new FriendFrameCheck[1];
                         context.runOnClient(client -> stopped[0] = FriendFrameCheck.stop());
                         FriendFrameCheck check = stopped[0];
@@ -834,7 +845,7 @@ public final class SimpleTPAFilm {
                 minecraftServer -> {
                     ServerPlayer player = player(minecraftServer, playerName);
                     ServerPlayer target = friend(minecraftServer);
-                    placeTarget(target, SNOW_POSITION, WEST, 0.0F);
+                    placeTarget(target, SNOW_SUNK_POSITION, WEST, 0.0F);
                     setupCommand(player, "gamerule simpletpa:landing_checks false");
                     look(player, PLAYER_POSITION, SNOW_POSITION);
                 });
