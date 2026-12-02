@@ -1085,8 +1085,8 @@ public final class SimpleTPAFilm {
 
     /**
      * Types the command and leaves it in the chat box for {@code visibleTicks} before returning.
-     * The wait is a declared hold: the scene behind the chat box can be still while the command
-     * is read, and R3 fails an undeclared still run.
+     * The wait is a declared hold: the scene behind the chat box can be still while the command is
+     * read, and R3 fails an undeclared still run.
      */
     private static void typeCommandWithoutEnter(
             ClientGameTestContext context, String command, int visibleTicks) {
