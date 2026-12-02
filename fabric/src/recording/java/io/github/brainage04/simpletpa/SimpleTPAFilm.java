@@ -187,9 +187,6 @@ public final class SimpleTPAFilm {
     /** Ticks the player is given to settle on the happy ghast before the film checks they stand. */
     private static final int GHAST_SETTLE_TICKS = 16;
 
-    /** Lines in the long drop's warning, which the pacing rule counts as one block each. */
-    private static final int LONG_DROP_WARNING_LINES = 3;
-
     /**
      * The long drop target's pitch, which the arrival hands to the player: looking up, so the
      * camera behind the player keeps the target hovering above in view as the player falls away.
@@ -763,17 +760,13 @@ public final class SimpleTPAFilm {
                 });
         startStage(context, LONG_DROP);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        // The warning and the run-again line stay up long enough to read before the repeat. The
-        // repeat is typed whole, as everywhere else, at the moment the first command's typed line
-        // expires: the overlay keeps a typed line for two seconds after its last character
-        // (InputOverlayState.java:24). The clear and the retype are two client tasks, so two frames
-        // are drawn between them with the panel empty; that is 67 ms, against the 0.93 s the stage
-        // had before. The repeat is sent four ticks after it is typed rather than twenty, so its
-        // line is still up when the stage ends: the arrival, the fall and the landing take 1.4 s,
-        // and the line lasts two.
-        ClientGameTestStages.hold(context, StepPacing.holdTicks(LONG_DROP_WARNING_LINES));
+        // The warning and the run-again line are read before the repeat. The keys display keeps a
+        // typed line for two seconds (InputOverlayState.java:24), so it is cleared to keep the
+        // first command from sitting beside the repeat.
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
+        readChat(context);
         context.runOnClient(client -> InputOverlay.clear());
-        typeCommand(context, "tpa " + FRIEND_NAME, 4);
+        typeCommand(context, "tpa " + FRIEND_NAME);
         // The arrival is six blocks up, so the player falls to the floor while the friend stays.
         context.waitTicks(LONG_DROP_TAIL_TICKS);
 
@@ -1103,7 +1096,10 @@ public final class SimpleTPAFilm {
         ClientGameTestStages.hold(context, StepPacing.STEP_BASE_HOLD);
     }
 
-    /** A step whose text is the chat: the pacing rule's hold for the lines drawn now. */
+    /**
+     * A step whose new text is the chat: the pacing rule's hold for the lines drawn now. The
+     * caption has been up since the stage opened, so it is not counted again here.
+     */
     private static void readChat(ClientGameTestContext context) {
         ClientGameTestStages.hold(
                 context, StepPacing.holdTicks(ClientGameTestCommands.visibleChatLines(context)));
