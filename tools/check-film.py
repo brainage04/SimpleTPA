@@ -8,9 +8,12 @@ than REPEAT_MAD (or REPEAT_LEVEL_FRACTION of the scene's median pair difference,
 overall and by no more than REPEAT_BLOCK_MAD in every 10x10-pixel block is a candidate repeat, so
 a frame that gains a chat line, a key highlight or a counter digit is not one. The scene is the
 pairs within MOTION_WINDOW_PAIRS on either side. Where its median pair difference is at least
-MOTION_LEVEL_MAD the scene moves and the candidate fails the stage; below it the scene is still
-and the pair is only counted in stillSceneNearIdenticalFrames. A run of more than
-SHORT_REPEAT_RUN_FRAMES such pairs is a scripted hold, and no length of hold fails the film. The
+MOTION_LEVEL_MAD the scene moves and the candidate fails the stage, and below it the scene is still
+and the pair is only counted in stillSceneNearIdenticalFrames. When --events gives the recording's
+mmc-events-1 log, candidate repeats inside a declared hold (hold_start to hold_end) are judged as
+still-scene frames instead of repeats in a moving scene, while exact repeats still fail everywhere.
+A run of more than SHORT_REPEAT_RUN_FRAMES such pairs is a scripted hold, and no length of hold
+fails the film. The
 encoded film cannot tell a long hold from a freeze, so a long freeze is for MMC's runtime rule R3
 to catch at record time, where every scripted hold is declared. The 160x90 score only flags
 candidates: recut-repeats.py deletes a frame only when a full-resolution comparison agrees.
@@ -19,6 +22,7 @@ candidates: recut-repeats.py deletes a frame only when a full-resolution compari
 import argparse
 import csv
 import json
+import math
 import statistics
 import subprocess
 import sys
@@ -26,7 +30,12 @@ from pathlib import Path
 
 MIN_FPS = 29.7
 TARGET_FPS = 30.0
+MILLIS_PER_SECOND = 1000.0
 MAX_PTS_GAP_FRAMES = 1.5
+# A stage's pacing hold ends right before stage_end, and trim_stages.py appends a short trail after
+# stage_end. A hold that ends within one game tick (50 ms at 20 TPS) of stage_end covers that trail.
+STAGE_END_HOLD_TOLERANCE_MS = 50.0
+MERGED_STAGE_SEPARATOR = "+"
 REPEAT_PIXEL_WIDTH = 160
 REPEAT_PIXEL_HEIGHT = 90
 REPEAT_BLOCK_PIXELS = 10
@@ -163,7 +172,7 @@ def flag_runs(flags):
     return runs
 
 
-def repeat_flags(means, blocks):
+def repeat_flags(means, blocks, hold_frames=None):
     """Flags for repeats in moving scenes and for near-identical pairs in still scenes."""
     count = len(means)
     levels = [
@@ -181,11 +190,109 @@ def repeat_flags(means, blocks):
         if last - first + 1 > SHORT_REPEAT_RUN_FRAMES:
             continue
         for frame in range(first, last + 1):
-            if levels[frame] >= MOTION_LEVEL_MAD:
+            if levels[frame] >= MOTION_LEVEL_MAD and not (hold_frames and hold_frames[frame]):
                 repeats[frame] = True
             else:
                 still[frame] = True
     return repeats, still
+
+
+def event_time_millis(event, events_path, line_number, kind):
+    value = event.get("time_millis")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"{events_path} line {line_number} is a {kind} with no valid time_millis")
+    return float(value)
+
+
+def read_stage_holds(events_path):
+    """Per-stage start, end and (hold_start, hold_end) millisecond spans from an events log."""
+    stages_by_id = {}
+    current_stage = None
+    open_hold_start = None
+    for line_number, line in enumerate(events_path.read_text(errors="replace").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError as error:
+            raise ValueError(f"{events_path} line {line_number} is not valid JSON: {error}") from error
+        if not isinstance(event, dict):
+            raise ValueError(f"{events_path} line {line_number} is not a JSON object")
+        kind = event.get("event")
+        if kind == "stage_start":
+            if open_hold_start is not None:
+                raise ValueError(f"{events_path} line {line_number} opens a stage with an unclosed hold")
+            stage_id = event.get("stage_id")
+            if not isinstance(stage_id, str) or not stage_id:
+                raise ValueError(f"{events_path} line {line_number} is a stage_start with no stage_id")
+            time_ms = event_time_millis(event, events_path, line_number, kind)
+            current_stage = {"stage": stage_id, "start": time_ms, "end": None, "holds": []}
+            stages_by_id.setdefault(stage_id, []).append(current_stage)
+        elif kind == "hold_start":
+            if current_stage is not None:
+                if open_hold_start is not None:
+                    raise ValueError(f"{events_path} line {line_number} nests hold_start inside a hold")
+                open_hold_start = event_time_millis(event, events_path, line_number, kind)
+        elif kind == "hold_end":
+            if current_stage is not None:
+                if open_hold_start is None:
+                    raise ValueError(f"{events_path} line {line_number} has hold_end without hold_start")
+                time_ms = event_time_millis(event, events_path, line_number, kind)
+                if time_ms < open_hold_start:
+                    raise ValueError(f"{events_path} line {line_number} has hold_end before hold_start")
+                current_stage["holds"].append((open_hold_start, time_ms))
+                open_hold_start = None
+        elif kind == "stage_end":
+            if open_hold_start is not None:
+                raise ValueError(f"{events_path} line {line_number} ends a stage with an unclosed hold")
+            stage_id = event.get("stage_id")
+            if current_stage is not None and current_stage["stage"] == stage_id:
+                time_ms = event_time_millis(event, events_path, line_number, kind)
+                if time_ms < current_stage["start"]:
+                    raise ValueError(f"{events_path} line {line_number} has stage_end before stage_start")
+                current_stage["end"] = time_ms
+                current_stage = None
+    if open_hold_start is not None:
+        raise ValueError(f"{events_path} ends with an unclosed hold")
+    return stages_by_id
+
+
+def declared_hold_frames(stages, events_path, frame_count):
+    """Boolean mask of film frames covered by a declared hold in the events log.
+
+    trim_stages.py starts each stage on the first source frame at or after STAGE_START (up to one
+    frame interval after stage_start) and runs at TARGET_FPS. Using floor for hold_start and ceil
+    for hold_end covers every pair (frame - 1, frame) that overlaps the hold regardless of sub-frame
+    start phase. Frame startFrame itself pairs across the cut from the previous stage and is not
+    marked.
+    """
+    stages_by_id = read_stage_holds(events_path)
+    consumed = {}
+    held = [False] * frame_count
+    for stage in stages:
+        start_frame = stage["startFrame"]
+        end_frame = stage["endFrameExclusive"]
+        part_records = []
+        for part_id in stage["stage"].split(MERGED_STAGE_SEPARATOR):
+            records = stages_by_id.get(part_id, [])
+            index = consumed.get(part_id, 0)
+            if index >= len(records):
+                raise ValueError(f"Events log has no stage_start for stage {part_id}")
+            consumed[part_id] = index + 1
+            part_records.append(records[index])
+        origin_ms = part_records[0]["start"]
+        clip_end_ms = part_records[-1]["end"]
+        for record in part_records:
+            for hold_start_ms, hold_end_ms in record["holds"]:
+                first_rel = math.floor((hold_start_ms - origin_ms) / MILLIS_PER_SECOND * TARGET_FPS)
+                last_rel = math.ceil((hold_end_ms - origin_ms) / MILLIS_PER_SECOND * TARGET_FPS)
+                if clip_end_ms is not None and clip_end_ms - hold_end_ms <= STAGE_END_HOLD_TOLERANCE_MS:
+                    last_rel = end_frame - start_frame - 1
+                first = max(start_frame + 1, start_frame + first_rel)
+                last = min(end_frame - 1, start_frame + last_rel)
+                for frame in range(first, last + 1):
+                    held[frame] = True
+    return held
 
 
 def stage_for_frame(stages, frame):
@@ -195,7 +302,7 @@ def stage_for_frame(stages, frame):
     raise ValueError(f"Frame {frame} is outside the stage list")
 
 
-def check(video, stages_path, csv_path=None, json_path=None):
+def check(video, stages_path, csv_path=None, json_path=None, events_path=None):
     stages = json.loads(stages_path.read_text())
     times = frame_times(video)
     hashes = frame_hashes(video)
@@ -209,8 +316,13 @@ def check(video, stages_path, csv_path=None, json_path=None):
         if previous["endFrameExclusive"] != current["startFrame"]:
             raise ValueError("The stage list has a gap or overlap")
     duration = times[-1] - times[0]
+    hold_frames = (
+        declared_hold_frames(stages, events_path, len(times))
+        if events_path is not None
+        else None
+    )
     means, blocks = decoded_differences(video, len(times))
-    candidate_repeats, still_scene = repeat_flags(means, blocks)
+    candidate_repeats, still_scene = repeat_flags(means, blocks, hold_frames)
     exact_repeats = [False] + [current == previous for previous, current in zip(hashes, hashes[1:])]
     repeated = [exact or candidate for exact, candidate in zip(exact_repeats, candidate_repeats)]
     gaps = [current - previous for previous, current in zip(times, times[1:])]
@@ -280,10 +392,11 @@ def main():
     parser.add_argument("stages", type=Path)
     parser.add_argument("--frames-csv", type=Path)
     parser.add_argument("--report-json", type=Path)
+    parser.add_argument("--events", type=Path)
     args = parser.parse_args()
     try:
-        report = check(args.video, args.stages, args.frames_csv, args.report_json)
-    except (ValueError, subprocess.CalledProcessError) as error:
+        report = check(args.video, args.stages, args.frames_csv, args.report_json, args.events)
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"check-film: {error}\n")
     print(json.dumps(report, indent=2))
     return 0 if report["passed"] else 1
