@@ -479,6 +479,17 @@ with tempfile.TemporaryDirectory() as folder:
     )
     assert_clean_failure(code, report, stderr, "nested stage_start", "still open")
 
+    open_stage_events = work / "open-stage.events.jsonl"
+    write_events(open_stage_events, [
+        {"event": "stage_start", "stage_id": "outside", "time_millis": SYNTH_BASE_MS},
+        {"event": "hold_start", "ticks": 1, "time_millis": frame_millis(SYNTH_BASE_MS, OUTSIDE_HOLD_START_FRAME)},
+        {"event": "hold_end", "ticks": 1, "time_millis": frame_millis(SYNTH_BASE_MS, SYNTH_CLIP_FRAMES)},
+    ])
+    code, report, stderr = run_check(
+        outside_video, outside_stages, work / "open-stage.report.json", events=open_stage_events,
+    )
+    assert_clean_failure(code, report, stderr, "stage open at the end of the log", "unclosed stage", "outside")
+
     missing_origin_stages = work / "missing-origin.stages.json"
     missing_origin_stages.write_text(json.dumps([
         {"stage": "outside", "startFrame": 0, "endFrameExclusive": SYNTH_CLIP_FRAMES}
