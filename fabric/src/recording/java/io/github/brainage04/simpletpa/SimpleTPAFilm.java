@@ -6,6 +6,7 @@ import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import io.github.brainage04.minecraftmodconventions.InputOverlay;
 import io.github.brainage04.minecraftmodconventions.PerformanceOverlayPlacement;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
@@ -13,11 +14,9 @@ import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
 import java.util.Properties;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ActiveTextCollector;
@@ -26,8 +25,6 @@ import net.minecraft.client.gui.TextAlignment;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.client.gui.screens.ChatScreen;
-import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.state.gui.GuiTextRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.ClickEvent;
@@ -59,8 +56,10 @@ import org.joml.Vector2f;
 
 /**
  * The showcase film: one real client and a second, joined player ({@value #FRIEND_NAME}) on a
- * dedicated server. The server GameTests in {@code SimpleTPAGameTests} check what it shows; the
- * client GameTest checks the [ACCEPT] click, the one step only a real client takes.
+ * dedicated server, filmed in the game's own third-person camera. A teleport puts the two players
+ * at one position and rotation (TPRequestCommand.teleport, Landing.arrival), and the film moves
+ * neither of them afterwards. The server GameTests in {@code SimpleTPAGameTests} check what it
+ * shows; the client GameTest checks the [ACCEPT] click, the one step only a real client takes.
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class SimpleTPAFilm {
@@ -157,16 +156,6 @@ public final class SimpleTPAFilm {
                     "simpletpa.resetfallon",
                     "Fall reset",
                     "With reset_fall on you arrive with no fall and take no damage");
-    private static final Caption TITLE =
-            new Caption(
-                    "simpletpa.title", "SimpleTPA", "Teleport requests that check where you land");
-
-    /**
-     * Ticks the title card is held. A card is a still, and the cut adds 0.22 s of lead and hold
-     * around the stage (trim_stages.py:33-34), so 14 ticks put it on screen for about 0.9 s, under
-     * the film's 1.2 s limit for a still.
-     */
-    private static final int TITLE_CARD_TICKS = 14;
 
     private static final int STAGE_Y = 64;
     private static final Vec3 PLAYER_POSITION = new Vec3(-2.5D, STAGE_Y, 0.5D);
@@ -174,6 +163,33 @@ public final class SimpleTPAFilm {
     private static final float EAST = -90.0F;
     private static final float WEST = 90.0F;
     private static final float PLAYER_PITCH = 6.0F;
+
+    /** Chunks around the player that must be loaded before the first stage opens. */
+    private static final int WORLD_READY_RADIUS_CHUNKS = 2;
+
+    /** Ticks the renderer must have no chunk mesh left to build before the first stage opens. */
+    private static final int RENDER_IDLE_TICKS = 3;
+
+    /** Ticks the world is given to be ready before the film fails. */
+    private static final int WORLD_READY_TIMEOUT_TICKS = 200;
+
+    /** Ticks a stage runs after a teleport, so the viewer sees where it left both players. */
+    private static final int ARRIVAL_HOLD_TICKS = 16;
+
+    /** Ticks the landing-check-off stage runs after the request: the fall and what follows it. */
+    private static final int LANDING_OFF_FALL_TICKS = 42;
+
+    /** Ticks the fall-kept stage runs after the arrival, so it ends on the hearts the fall took. */
+    private static final int RESET_FALL_OFF_HOLD_TICKS = 20;
+
+    /**
+     * The long drop target's pitch, which the arrival hands to the player: looking up, so the
+     * camera behind the player keeps the target hovering above in view as the player falls away.
+     */
+    private static final float LONG_DROP_PITCH = -40.0F;
+
+    /** How far apart two players may be, in blocks or degrees, and still count as together. */
+    private static final double TOGETHER_TOLERANCE = 0.01D;
 
     /** Ticks the typed command stays up before Enter: 12 ticks at 20 TPS is 0.6 s. */
     private static final int COMMAND_VISIBLE_TICKS = 12;
@@ -216,19 +232,6 @@ public final class SimpleTPAFilm {
     private static final Vec3 GHAST_POSITION = new Vec3(2.5D, 70.0D, 0.5D);
 
     /**
-     * Where the camera stands on the ghast's top after the arrival. The arrival lands at the middle
-     * of the ghast's top, 1.7 blocks from the friend's seat (Landing.java:47-57), so from there the
-     * friend's back fills the middle of the frame. This spot is the far corner of the ghast's 4x4
-     * top (EntityTypes.java:499-506), the furthest the camera can stand and still be on the ghast,
-     * and the ghast is turned to face it.
-     */
-    private static final Vec3 GHAST_VIEW =
-            new Vec3(GHAST_POSITION.x - 2.0D, GHAST_POSITION.y + 4.0D, GHAST_POSITION.z - 2.0D);
-
-    /** The yaw that turns the ghast, and so its rider, to face {@link #GHAST_VIEW}. */
-    private static final float GHAST_VIEW_YAW = yawTowards(GHAST_POSITION, GHAST_VIEW);
-
-    /**
      * Where the ghast waits between its stage and the rest: under the stage floor, which no camera
      * can see through. West of the cameras was not enough: the stages that look up at a target in
      * the air put it in the top of the frame. It stays within the 64 blocks {@link #filmGhast}
@@ -246,46 +249,6 @@ public final class SimpleTPAFilm {
     private static final Vec3 MAGMA_POSITION = new Vec3(2.5D, STAGE_Y, 4.5D);
 
     /**
-     * The field of view the long drop is filmed at, the narrowest the game's own option allows
-     * (Options.java:804-818, range 30 to 110). After the landing the friend's middle is 5.3 blocks
-     * above the camera's eye, and the camera can only stand on the floor: at the default 70 they
-     * fill about a seventh of the frame's height there (0.137 in take 8), at 30 two fifths (0.41).
-     * The option is a player's own setting, so the shot stays one a player can see; the
-     * first-person hand keeps its fixed 70 (Camera.java:45, 231-232), so it does not grow with the
-     * zoom.
-     */
-    private static final int LONG_DROP_FOV = 30;
-
-    /**
-     * How high above the friend's feet the long drop's camera aims: just above their middle. Seen
-     * from the floor the friend's legs are nearer the camera than their head and fill more of the
-     * frame, and at their shoulders (1.4) the landing put their feet behind the chat lines in the
-     * bottom left.
-     */
-    private static final double LONG_DROP_AIM_HEIGHT = 1.0D;
-
-    /**
-     * How close the camera has to be to the friend before the long drop's follow turns it. The
-     * setup view stands 18 blocks off, the step back six, and the landing 8.5.
-     */
-    private static final double FOLLOW_RANGE = 10.0D;
-
-    /**
-     * How far the long drop's step back puts the camera from the friend. Six blocks rather than the
-     * usual four: the camera falls six blocks while the friend stays put, and from four back a run
-     * whose client drew a quarter fewer frames than usual (1,025 measured against 1,353) turned 7.7
-     * degrees between two frames. From six the fall needs under 5 a tick.
-     */
-    private static final double LONG_DROP_STEP_BACK = 6.0D;
-
-    /**
-     * The most the long drop's follow turns the camera in one tick, under the frame check's limit
-     * for one frame, so a client that draws only one frame a tick still shows a smooth turn. From
-     * {@link #LONG_DROP_STEP_BACK} the fall needs a little less than this.
-     */
-    private static final float FOLLOW_MAX_TURN = 5.0F;
-
-    /**
      * Ticks the long drop runs after the repeat: about 13 for the fall, the rest on the landing.
      */
     private static final int LONG_DROP_TAIL_TICKS = 28;
@@ -294,10 +257,9 @@ public final class SimpleTPAFilm {
     private static final Vec3 LOW_AIR_POSITION = new Vec3(2.5D, STAGE_Y + 6, 0.5D);
 
     /**
-     * Where the long drop's camera stands before the arrival: 18 blocks west of the target, on the
-     * line the step back puts the arrival on, so the arrival cuts in along the same axis. At the
-     * long drop's narrow field of view that is far enough back for the floor under the target to be
-     * in shot, so the six-block drop reads. The water pool, at x -10 to -7, is below the frame.
+     * Where the player stands before the arrival: 18 blocks west of the target, far enough back for
+     * the floor under the target to be in shot, so the six-block drop reads. The water pool, at x
+     * -10 to -7, is below the frame.
      */
     private static final Vec3 LONG_DROP_VIEW = new Vec3(-15.5D, STAGE_Y, 0.5D);
 
@@ -306,12 +268,6 @@ public final class SimpleTPAFilm {
      * of their head, so both are in the frame with room at the edges.
      */
     private static final Vec3 LONG_DROP_AIM = new Vec3(2.5D, STAGE_Y + 3.8D, 0.5D);
-
-    /** Whether the long drop's camera follows the friend, a turn a tick on the client. */
-    private static volatile boolean followingFriend;
-
-    /** The client's own field of view, put back after the long drop. */
-    private static int filmFov;
 
     /**
      * A target in the air over a shaft cut through the stage floor to the bottom of the world, so
@@ -339,30 +295,13 @@ public final class SimpleTPAFilm {
             BiConsumer<ServerPlayer, ServerPlayer> afterClickedAccept) {
         String playerName = context.computeOnClient(client -> client.getUser().getName());
         // Command suggestions would cover the chat while a command sits in the chat box. Clouds are
-        // off so none crosses the sky in the stages that look up at a target in the air.
-        filmFov =
-                context.computeOnClient(
-                        client -> {
-                            client.options.autoSuggestions().set(false);
-                            client.options.cloudStatus().set(CloudStatus.OFF);
-                            return client.options.fov().get();
-                        });
-        ClientTickEvents.END_CLIENT_TICK.register(SimpleTPAFilm::followFriend);
-        ServerTickEvents.END_SERVER_TICK.register(
-                minecraftServer -> {
-                    Consumer<MinecraftServer> stepBack = pendingStepBack;
-                    // Within a block, not exactly on the spot: the game pushes a player who lands
-                    // inside the friend's box apart in the same tick, so an exact match can miss
-                    // the arrival tick and leave the camera in the friend's head for a frame.
-                    if (stepBack != null
-                            && friend(minecraftServer)
-                                            .position()
-                                            .distanceToSqr(
-                                                    player(minecraftServer, playerName).position())
-                                    < 1.0D) {
-                        pendingStepBack = null;
-                        stepBack.accept(minecraftServer);
-                    }
+        // off so none crosses the sky in the stages that look up at a target in the air. The
+        // camera is the game's third-person one, so the player is in every shot.
+        context.runOnClient(
+                client -> {
+                    client.options.autoSuggestions().set(false);
+                    client.options.cloudStatus().set(CloudStatus.OFF);
+                    client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
                 });
         Properties serverProperties = ClientGameTestServers.flatServerProperties();
         // The friend joins first and takes a slot, so the client needs a second one.
@@ -384,8 +323,11 @@ public final class SimpleTPAFilm {
                         // display stays, because it is how a viewer sees what was pressed.
                         ClientGameTestRecorder.placePerformanceOverlay(
                                 context, PerformanceOverlayPlacement.HIDDEN);
-                        // The first frame before the world draws has no terrain yet.
-                        context.waitTicks(10);
+                        // The first frames before the world draws have no terrain yet.
+                        ClientGameTestWaits.waitForChunkWindow(
+                                context, WORLD_READY_RADIUS_CHUNKS, WORLD_READY_TIMEOUT_TICKS);
+                        ClientGameTestWaits.waitForRenderSettled(
+                                context, RENDER_IDLE_TICKS, WORLD_READY_TIMEOUT_TICKS);
                         // The client's player runs each stage's own setup commands, so they need
                         // the permissions a gamerule command asks for.
                         server.runOnServer(
@@ -398,7 +340,13 @@ public final class SimpleTPAFilm {
                                                             player.getUUID(),
                                                             player.getScoreboardName()));
                                 });
-                        showTitleCard(context, server, playerName);
+                        // The join message arrives after the first clear, so the first stage
+                        // opens on an empty chat.
+                        context.runOnClient(
+                                client -> {
+                                    client.gui.hud.getChat().clearMessages(false);
+                                    InputOverlay.clear();
+                                });
                         showDeniedRequest(context, server, playerName);
                         showAcceptedRequest(context, server, playerName);
                         showClickedDeny(context, server, playerName);
@@ -411,8 +359,6 @@ public final class SimpleTPAFilm {
                             ClientGameTestStages.endStage(context, stage, STAGE_HOLD_TICKS);
                             stage = null;
                         }
-                        followingFriend = false;
-                        context.runOnClient(client -> client.options.fov().set(filmFov));
                         FriendFrameCheck[] stopped = new FriendFrameCheck[1];
                         context.runOnClient(client -> stopped[0] = FriendFrameCheck.stop());
                         FriendFrameCheck check = stopped[0];
@@ -423,18 +369,8 @@ public final class SimpleTPAFilm {
                 });
     }
 
-    /** Opens the film on the mod's name, over the first stage's scene. */
-    private static void showTitleCard(
-            ClientGameTestContext context, TestDedicatedServerContext server, String playerName) {
-        reset(context, server, playerName);
-        startStage(context, TITLE);
-        context.waitTicks(TITLE_CARD_TICKS);
-    }
-
     private static void showDeniedRequest(
             ClientGameTestContext context, TestDedicatedServerContext server, String playerName) {
-        endStage(context);
-        reset(context, server, playerName);
         startStage(context, DENY);
         typeCommand(context, "tpa " + FRIEND_NAME);
         context.waitTicks(REPLY_WAIT_TICKS);
@@ -453,21 +389,10 @@ public final class SimpleTPAFilm {
         typeCommand(context, "tpa " + FRIEND_NAME);
         context.waitTicks(REPLY_WAIT_TICKS);
         server.runOnServer(
-                minecraftServer -> {
-                    // The arrival takes the target's facing, so the friend turns to the open stage
-                    // and the camera does not land nose to nose with the stage's gate.
-                    placeTarget(friend(minecraftServer), FRIEND_POSITION, EAST, 0.0F);
-                    // The camera lands inside the friend's head for the tick the arrival is
-                    // rendered, before the step back reaches the client, so the friend is out of
-                    // sight for that tick.
-                    friend(minecraftServer).setInvisible(true);
-                    SimpleTPAFakePlayerScenario.executeCommand(friend(minecraftServer), "tpaccept");
-                    // The same tick as the arrival: a later one leaves the camera inside the
-                    // friend's head for the frames in between.
-                    stepAside(player(minecraftServer, playerName), friend(minecraftServer));
-                });
-        showFriendAfterSlide(context, server);
-        context.waitTicks(13);
+                minecraftServer ->
+                        SimpleTPAFakePlayerScenario.executeCommand(
+                                friend(minecraftServer), "tpaccept"));
+        holdTogether(context, server, playerName, ARRIVAL_HOLD_TICKS);
     }
 
     private static void showClickedDeny(
@@ -500,28 +425,17 @@ public final class SimpleTPAFilm {
         // The request line is read again while the cursor moves to the button, so 0.9 s alone on
         // it is enough; 25 ticks made a 1.2 s still.
         context.waitTicks(18);
-        // The click's command is handled during the server tick, before its end-of-tick event, so
-        // the step back runs in the same tick as the arrival. The friend is hidden for that tick
-        // as the accept stage hides them: the client interpolates the slide over the next few
-        // ticks, so a visible friend fills the frame with their head on the arrival frame.
-        pendingStepBack =
-                minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    ServerPlayer target = friend(minecraftServer);
-                    afterClickedAccept.accept(target, player);
-                    target.setInvisible(true);
-                    stepAside(player, target);
-                };
         clickChatButton(context, server, "tpaccept");
-        context.waitTicks(2);
-        showFriendAfterSlide(context, server);
-        context.waitTicks(13);
+        server.runOnServer(
+                minecraftServer ->
+                        afterClickedAccept.accept(
+                                friend(minecraftServer), player(minecraftServer, playerName)));
+        // The click's command opens the chat screen again, so it is closed to leave the world in
+        // view.
+        context.waitTicks(10);
         closeChat(context);
-        context.waitTicks(16);
+        holdTogether(context, server, playerName, ARRIVAL_HOLD_TICKS);
     }
-
-    /** The step back to run at the end of the server tick that handles the click, if any. */
-    private static Consumer<MinecraftServer> pendingStepBack;
 
     /**
      * Waits until the server has the client's player falling far enough to hurt, so the request is
@@ -752,22 +666,13 @@ public final class SimpleTPAFilm {
         typeCommand(context, "tpautoaccept add " + FRIEND_NAME);
         // The whitelist answers inside the command; this only leaves the reply on screen.
         context.waitTicks(AUTO_ACCEPT_HOLD_TICKS);
-        // The friend steps four blocks aside in the request's own tick, so the arrival lands on the
-        // spot they have left and the camera looks at them from there. Hiding them instead made
-        // them vanish a tick after the arrival: the flag goes out in the next tick's
-        // entity-tracking pass (ServerEntity.java:370-375, from ChunkMap.java:1205 via
-        // ServerChunkCache.java:325), so the arrival frame still drew them and then they popped
-        // out. Leaving them in place drew the arrival frame from inside their model, which the
-        // frame check caught at 1.0.
+        // The whitelist answers the request inside the command, so the friend has arrived on the
+        // player by the end of it.
         server.runOnServer(
-                minecraftServer -> {
-                    SimpleTPAFakePlayerScenario.executeCommand(
-                            friend(minecraftServer), "tpa " + playerName);
-                    // The whitelist answers the request inside the command, so the arrival has
-                    // already landed and the friend steps clear in the same tick.
-                    stepAside(player(minecraftServer, playerName), friend(minecraftServer));
-                });
-        context.waitTicks(13);
+                minecraftServer ->
+                        SimpleTPAFakePlayerScenario.executeCommand(
+                                friend(minecraftServer), "tpa " + playerName));
+        holdTogether(context, server, playerName, ARRIVAL_HOLD_TICKS);
     }
 
     /**
@@ -801,25 +706,16 @@ public final class SimpleTPAFilm {
                 minecraftServer -> {
                     ServerPlayer player = player(minecraftServer, playerName);
                     ServerPlayer target = friend(minecraftServer);
+                    // The target stays where it is, so the arrival is on their spot and the
+                    // player falls from it.
+                    target.setNoGravity(true);
                     placeTarget(target, HIGH_POSITION, WEST, 45.0F);
-                    // Hidden before the caption, so the cut never shows the friend at the spot the
-                    // last stage left them in.
-                    target.setInvisible(true);
                     look(player, LOOKOUT_POSITION, HIGH_POSITION);
                     setupCommand(player, "tpasafety off");
                 });
         startStage(context, LANDING_CHECK_OFF);
-        // The arrival is on the friend's head, so the camera steps back in the tick it lands and
-        // falls from there. The friend is shown once the step back has played out, so the fall is
-        // watched past them rather than through them.
-        pendingStepBack =
-                minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    stepBackFrom(player, friend(minecraftServer));
-                };
         typeCommand(context, "tpa " + FRIEND_NAME);
-        showFriendAfterSlide(context, server);
-        context.waitTicks(42);
+        context.waitTicks(LANDING_OFF_FALL_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
@@ -848,12 +744,8 @@ public final class SimpleTPAFilm {
                     rider.onUpdateAbilities();
                     HappyGhast ghast = filmGhast(minecraftServer, rider);
                     ghast.setPos(GHAST_POSITION.x, GHAST_POSITION.y, GHAST_POSITION.z);
-                    // The rider's body follows the ghast's body rotation
-                    // (LivingEntityRenderer.java:305-315), so the ghast is turned to face the
-                    // camera the stage steps back to; turning the rider alone left their back in
-                    // shot.
-                    ghast.setYRot(GHAST_VIEW_YAW);
-                    ghast.setYHeadRot(GHAST_VIEW_YAW);
+                    ghast.setYRot(WEST);
+                    ghast.setYHeadRot(WEST);
                     rider.startRiding(ghast, true, false);
                     rider.setYRot(WEST);
                     rider.setYHeadRot(WEST);
@@ -861,27 +753,10 @@ public final class SimpleTPAFilm {
                     look(player, LOOKOUT_POSITION, rider.position());
                 });
         startStage(context, HAPPY_GHAST);
-        typeCommandWithoutEnter(context, "tpa " + FRIEND_NAME);
         // The arrival lands at the middle of the ghast's top (Landing.java:47-57), 1.7 blocks from
-        // the friend's seat, so from there the friend's back fills the middle of the frame. The
-        // step back goes out in the same server block as the request, so both teleports reach the
-        // client in one flush and no frame is drawn from the arrival spot.
-        server.runOnServer(
-                minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    player.level()
-                            .getServer()
-                            .getCommands()
-                            .performPrefixedCommand(
-                                    player.createCommandSourceStack(), "tpa " + FRIEND_NAME);
-                    // Aimed at the friend's chest: their head alone leaves the ghast's deck out of
-                    // shot, and their feet put their head at the top edge.
-                    look(
-                            player,
-                            GHAST_VIEW,
-                            friend(minecraftServer).position().add(0.0D, 1.0D, 0.0D));
-                });
-        closeChat(context);
+        // the friend's seat, so the two players are not on one spot here, and the film leaves them
+        // where the mod put them.
+        typeCommand(context, "tpa " + FRIEND_NAME);
         context.waitTicks(16);
         assertOnGhast(context, server, friend);
         context.waitTicks(6);
@@ -894,12 +769,12 @@ public final class SimpleTPAFilm {
                     ServerPlayer target = friend(minecraftServer);
                     // Without gravity the target stays six blocks up while the warning is read, so
                     // the repeat is still answered over the drop rather than over the floor they
-                    // would have fallen to.
+                    // would have fallen to. They look up, and the arrival takes that look, so the
+                    // camera behind the falling player keeps them in view.
                     target.setNoGravity(true);
-                    placeTarget(target, LOW_AIR_POSITION, WEST, 0.0F);
+                    placeTarget(target, LOW_AIR_POSITION, WEST, LONG_DROP_PITCH);
                     look(player, LONG_DROP_VIEW, LONG_DROP_AIM);
                 });
-        context.runOnClient(client -> client.options.fov().set(LONG_DROP_FOV));
         startStage(context, LONG_DROP);
         typeCommand(context, "tpa " + FRIEND_NAME);
         // The warning and the run-again line stay up long enough to read before the repeat. The
@@ -912,35 +787,9 @@ public final class SimpleTPAFilm {
         // and the line lasts two.
         context.waitTicks(20);
         context.runOnClient(client -> InputOverlay.clear());
-        typeCommandWithoutEnter(context, "tpa " + FRIEND_NAME, 4);
-        server.runOnServer(
-                minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    ServerPlayer target = friend(minecraftServer);
-                    // The friend stays visible: the arrival and the step back are two teleports
-                    // of the player in one server tick, sent in that order, so the client applies
-                    // both before it draws and no frame is drawn from inside the friend's model.
-                    // Hiding them instead left the first frames of the fall with an empty sky,
-                    // because the visibility flag reaches the client a tick after the teleport
-                    // does.
-                    player.level()
-                            .getServer()
-                            .getCommands()
-                            .performPrefixedCommand(
-                                    player.createCommandSourceStack(), "tpa " + FRIEND_NAME);
-                    stepBackFrom(player, target, LONG_DROP_STEP_BACK, LONG_DROP_AIM_HEIGHT);
-                });
-        // The follow starts once the chat is closed: with the chat open the mouse moves the
-        // cursor, not the view.
-        closeChat(context);
-        followingFriend = true;
-        // The arrival is six blocks up, so the player falls to the floor. The camera follows the
-        // friend the whole way down and through the landing, as a player turning their mouse
-        // would: each client tick turns it to the friend from where the tick left it, and the
-        // client draws the turn across the tick's frames, so the friend stays framed while the
-        // drop reads and the landing's damage is taken.
+        typeCommand(context, "tpa " + FRIEND_NAME, 4);
+        // The arrival is six blocks up, so the player falls to the floor while the friend stays.
         context.waitTicks(LONG_DROP_TAIL_TICKS);
-        followingFriend = false;
 
         endStage(context);
         reset(context, server, playerName);
@@ -959,22 +808,7 @@ public final class SimpleTPAFilm {
                     look(player, PLAYER_POSITION, SHORT_DROP_POSITION);
                 });
         startStage(context, SHORT_DROP);
-        typeCommandWithoutEnter(context, "tpa " + FRIEND_NAME);
-        // The arrival lands inside the friend's head, and the friend has to stay visible here, so
-        // the step back goes out in the same server block as the request: both teleports reach the
-        // client in one flush and no frame is drawn from inside the friend's head.
-        server.runOnServer(
-                minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    ServerPlayer target = friend(minecraftServer);
-                    player.level()
-                            .getServer()
-                            .getCommands()
-                            .performPrefixedCommand(
-                                    player.createCommandSourceStack(), "tpa " + FRIEND_NAME);
-                    stepBackFrom(player, target);
-                });
-        closeChat(context);
+        typeCommand(context, "tpa " + FRIEND_NAME);
         context.waitTicks(16);
 
         endStage(context);
@@ -1003,26 +837,8 @@ public final class SimpleTPAFilm {
                     look(player, PLAYER_POSITION, MAGMA_POSITION);
                 });
         startStage(context, CREATIVE);
-        typeCommandWithoutEnter(context, "tpa " + FRIEND_NAME);
-        // The arrival lands inside the friend's head. A step back from the end-of-tick event goes
-        // out in a later flush than the arrival, so the client draws the arrival first. Hiding the
-        // friend and stepping back in the same server block as the request puts both teleports in
-        // one flush, as the accept stage does, so no frame is drawn from inside the friend's head.
-        server.runOnServer(
-                minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    ServerPlayer target = friend(minecraftServer);
-                    target.setInvisible(true);
-                    player.level()
-                            .getServer()
-                            .getCommands()
-                            .performPrefixedCommand(
-                                    player.createCommandSourceStack(), "tpa " + FRIEND_NAME);
-                    stepBackFrom(player, target);
-                });
-        closeChat(context);
-        showFriendAfterSlide(context, server);
-        context.waitTicks(13);
+        typeCommand(context, "tpa " + FRIEND_NAME);
+        holdTogether(context, server, playerName, ARRIVAL_HOLD_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
@@ -1043,25 +859,18 @@ public final class SimpleTPAFilm {
                     ServerPlayer player = player(minecraftServer, playerName);
                     ServerPlayer target = friend(minecraftServer);
                     placeTarget(target, SNOW_POSITION, WEST, 0.0F);
-                    target.setInvisible(true);
                     setupCommand(player, "gamerule simpletpa:landing_checks false");
                     look(player, PLAYER_POSITION, SNOW_POSITION);
                 });
         startStage(context, LANDING_CHECKS_OFF);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(1);
-        server.runOnServer(
-                minecraftServer ->
-                        stepBackFrom(player(minecraftServer, playerName), friend(minecraftServer)));
-        showFriendAfterSlide(context, server);
-        context.waitTicks(13);
+        context.waitTicks(ARRIVAL_HOLD_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
         server.runOnServer(
                 minecraftServer -> {
                     ServerPlayer player = player(minecraftServer, playerName);
-                    friend(minecraftServer).setInvisible(true);
                     setupCommand(player, "gamerule simpletpa:reset_fall false");
                     // The carried fall counts as a long drop, so with safety on the request would
                     // warn instead of arriving. Safety is turned off so the stage shows what
@@ -1079,24 +888,15 @@ public final class SimpleTPAFilm {
                 minecraftServer -> player(minecraftServer, playerName).setNoGravity(false));
         typeCommandWithoutEnter(context, "tpa " + FRIEND_NAME, 0);
         waitForFall(context, server, playerName);
-        // The request is answered inside the command, so the arrival lands in this tick and the
-        // step back runs in it too.
-        pendingStepBack =
-                minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    stepBackFrom(player, friend(minecraftServer));
-                };
         context.getInput().pressKey(InputConstants.KEY_RETURN);
-        showFriendAfterSlide(context, server);
         // The arrival keeps the fall, so the landing hurts: the stage ends on the hearts it took.
-        context.waitTicks(17);
+        holdTogether(context, server, playerName, RESET_FALL_OFF_HOLD_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
         server.runOnServer(
                 minecraftServer -> {
                     ServerPlayer player = player(minecraftServer, playerName);
-                    friend(minecraftServer).setInvisible(true);
                     setupCommand(player, "gamerule simpletpa:reset_fall true");
                     player.setNoGravity(true);
                     look(player, FALLING_POSITION, FRIEND_POSITION);
@@ -1106,14 +906,8 @@ public final class SimpleTPAFilm {
                 minecraftServer -> player(minecraftServer, playerName).setNoGravity(false));
         typeCommandWithoutEnter(context, "tpa " + FRIEND_NAME, 0);
         waitForFall(context, server, playerName);
-        pendingStepBack =
-                minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    stepBackFrom(player, friend(minecraftServer));
-                };
         context.getInput().pressKey(InputConstants.KEY_RETURN);
-        showFriendAfterSlide(context, server);
-        context.waitTicks(13);
+        holdTogether(context, server, playerName, ARRIVAL_HOLD_TICKS);
     }
 
     /**
@@ -1155,12 +949,10 @@ public final class SimpleTPAFilm {
         // The chat is cleared between stages: a button from an earlier stage would otherwise sit
         // beside this stage's, and a click would land between the two. The input overlay's typed
         // line is cleared with it, so a stage does not open with the last stage's command in it.
-        // The long drop's narrow field of view is put back too, so no other stage is zoomed.
         context.runOnClient(
                 client -> {
                     client.gui.hud.getChat().clearMessages(false);
                     InputOverlay.clear();
-                    client.options.fov().set(filmFov);
                 });
         context.waitTicks(6);
     }
@@ -1228,68 +1020,39 @@ public final class SimpleTPAFilm {
     }
 
     /**
-     * Moves the player who has just arrived on the friend four blocks back, looking at them, so the
-     * shot shows both of them instead of the inside of the friend's head. The player moves rather
-     * than the friend: the client applies a player's own teleport at once
-     * (ServerGamePacketListenerImpl.java:1328), while another player's move is interpolated over
-     * three ticks, which is the face filling the screen.
-     *
-     * <p>The friend is left as they are, hidden or not. Showing them here put their model in the
-     * frame the arrival was drawn in: the invisibility flag is entity data sent at the end of the
-     * tick (ServerEntity.java:370-375), while the camera's own teleport goes out inside the call. A
-     * stage that wants the friend in shot shows them with {@link #showFriendAfterSlide}.
+     * Waits {@code ticks}, then fails unless the friend and the client's player are at one
+     * position, facing one way. The teleport puts them there (TPRequestCommand.java:268-279) and
+     * nothing in the film moves either of them, so this is the end of the stage as the viewer saw
+     * it.
      */
-    private static void stepBackFrom(ServerPlayer player, ServerPlayer friend) {
-        stepBackFrom(player, friend, 4.0D, 1.4D);
-    }
-
-    /**
-     * Steps the player {@code distance} blocks back along the friend's facing, looking at the point
-     * {@code aimHeight} above their feet.
-     */
-    private static void stepBackFrom(
-            ServerPlayer player, ServerPlayer friend, double distance, double aimHeight) {
-        Vec3 facing =
-                new Vec3(
-                        -Math.sin(Math.toRadians(friend.getYRot())),
-                        0.0D,
-                        Math.cos(Math.toRadians(friend.getYRot())));
-        look(
-                player,
-                friend.position().add(facing.scale(distance)),
-                friend.position().add(0.0D, aimHeight, 0.0D));
-    }
-
-    /**
-     * Moves the friend four blocks along their own facing, away from the player who has just
-     * arrived on them, turns them to face the player, and turns the player to follow. The player
-     * stays where the arrival put them: a player's own teleport is applied by the client at once
-     * and reads as a jump, while another player's move is interpolated over two ticks
-     * (EntityTypes.java:1182, three frames at 30 fps), so the friend slides out of the shot
-     * instead. A caller that wants no frame of the slide hides the friend first; the auto-accept
-     * stage does not, so the slide is watched.
-     */
-    private static void stepAside(ServerPlayer player, ServerPlayer friend) {
-        Vec3 facing =
-                new Vec3(
-                        -Math.sin(Math.toRadians(friend.getYRot())),
-                        0.0D,
-                        Math.cos(Math.toRadians(friend.getYRot())));
-        Vec3 away = friend.position().add(facing.scale(4.0D));
-        // Facing the player, not their own way: a friend who keeps their yaw shows their back for
-        // the rest of the stage, and the shot is meant to show who the player teleported to.
-        float towardsPlayer = yawTowards(away, player.position());
-        SimpleTPAFakePlayerScenario.place(friend, away, towardsPlayer, friend.getXRot());
-        look(player, player.position(), away.add(0.0D, 1.4D, 0.0D));
-    }
-
-    /**
-     * Shows the friend again three ticks after the call, so a slide or a step back has played out.
-     */
-    private static void showFriendAfterSlide(
-            ClientGameTestContext context, TestDedicatedServerContext server) {
-        context.waitTicks(3);
-        server.runOnServer(minecraftServer -> friend(minecraftServer).setInvisible(false));
+    private static void holdTogether(
+            ClientGameTestContext context,
+            TestDedicatedServerContext server,
+            String playerName,
+            int ticks) {
+        context.waitTicks(ticks);
+        server.runOnServer(
+                minecraftServer -> {
+                    ServerPlayer player = player(minecraftServer, playerName);
+                    ServerPlayer target = friend(minecraftServer);
+                    if (player.position().distanceTo(target.position()) > TOGETHER_TOLERANCE
+                            || Math.abs(Mth.wrapDegrees(player.getYRot() - target.getYRot()))
+                                    > TOGETHER_TOLERANCE
+                            || Math.abs(player.getXRot() - target.getXRot()) > TOGETHER_TOLERANCE) {
+                        throw new AssertionError(
+                                "%s and %s did not stay together in %s: %s facing %.1f/%.1f, %s facing %.1f/%.1f."
+                                        .formatted(
+                                                playerName,
+                                                FRIEND_NAME,
+                                                stage,
+                                                player.position(),
+                                                player.getYRot(),
+                                                player.getXRot(),
+                                                target.position(),
+                                                target.getYRot(),
+                                                target.getXRot()));
+                    }
+                });
     }
 
     /** Places {@code player} at {@code position} looking at {@code target}. */
@@ -1299,49 +1062,6 @@ public final class SimpleTPAFilm {
         float reach = (float) Math.sqrt(towards.x * towards.x + towards.z * towards.z);
         float pitch = (float) -Math.toDegrees(Math.atan2(towards.y, reach));
         SimpleTPAFakePlayerScenario.place(player, position, yaw, pitch);
-    }
-
-    /** The yaw that faces {@code from} towards {@code to}, as {@link #look} computes it. */
-    private static float yawTowards(Vec3 from, Vec3 to) {
-        Vec3 towards = to.subtract(from);
-        return (float) Math.toDegrees(Math.atan2(towards.z, towards.x)) - 90.0F;
-    }
-
-    /**
-     * Turns the client's player towards the friend at the end of each client tick while {@link
-     * #followingFriend} is set and the friend is within {@link #FOLLOW_RANGE}, by at most {@link
-     * #FOLLOW_MAX_TURN}. The tick has already moved the player and stored the rotation it started
-     * with (Entity.java:517-522), and the camera draws the rotation interpolated between the two
-     * (Entity.java:1992-1998), so the turn is spread across the tick's frames the way the fall is.
-     */
-    private static void followFriend(Minecraft client) {
-        LocalPlayer player = client.player;
-        if (!followingFriend || player == null || client.level == null) {
-            return;
-        }
-        for (AbstractClientPlayer candidate : client.level.players()) {
-            if (candidate.getScoreboardName().equals(FRIEND_NAME)) {
-                if (player.distanceTo(candidate) > FOLLOW_RANGE) {
-                    return;
-                }
-                Vec3 eye = player.getEyePosition();
-                Vec3 aim = candidate.position().add(0.0D, LONG_DROP_AIM_HEIGHT, 0.0D);
-                float yawTurn = Mth.wrapDegrees(yawTowards(eye, aim) - player.getYRot());
-                float pitchTurn = pitchTowards(eye, aim) - player.getXRot();
-                player.setYRot(
-                        player.getYRot() + Mth.clamp(yawTurn, -FOLLOW_MAX_TURN, FOLLOW_MAX_TURN));
-                player.setXRot(
-                        player.getXRot() + Mth.clamp(pitchTurn, -FOLLOW_MAX_TURN, FOLLOW_MAX_TURN));
-                return;
-            }
-        }
-    }
-
-    /** The pitch that faces {@code from} towards {@code to}, as {@link #look} computes it. */
-    private static float pitchTowards(Vec3 from, Vec3 to) {
-        Vec3 towards = to.subtract(from);
-        double reach = Math.sqrt(towards.x * towards.x + towards.z * towards.z);
-        return (float) -Math.toDegrees(Math.atan2(towards.y, reach));
     }
 
     /** Forgets the client's pending request, so the next scenario starts from a clean slate. */
@@ -1370,13 +1090,14 @@ public final class SimpleTPAFilm {
      * command shows a parse error above it, so the command is entered whole.
      */
     private static void typeCommand(ClientGameTestContext context, String command) {
-        typeCommandWithoutEnter(context, command);
-        context.getInput().pressKey(InputConstants.KEY_RETURN);
+        typeCommand(context, command, COMMAND_VISIBLE_TICKS);
     }
 
-    /** Types the command into the chat box and leaves it there, unsent. */
-    private static void typeCommandWithoutEnter(ClientGameTestContext context, String command) {
-        typeCommandWithoutEnter(context, command, COMMAND_VISIBLE_TICKS);
+    /** Types the command, leaves it in the chat box for {@code visibleTicks}, then sends it. */
+    private static void typeCommand(
+            ClientGameTestContext context, String command, int visibleTicks) {
+        typeCommandWithoutEnter(context, command, visibleTicks);
+        context.getInput().pressKey(InputConstants.KEY_RETURN);
     }
 
     /**
