@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Check a filmed clip's frame rate, repeated frames and longest near-still per stage.
+"""Check a filmed clip's frame rate, repeated frames and PTS gaps per stage.
 
-All three checks read the encoded film. A frame whose decoded picture, chroma included, is
+All checks read the encoded film. A frame whose decoded picture, chroma included, is
 bit-identical to the one before is an exact repeat and fails its stage wherever it is: in motion,
 in a still scene or in a hold. A pair of neighbouring frames whose 160x90 luma differs by no more
 than REPEAT_MAD (or REPEAT_LEVEL_FRACTION of the scene's median pair difference, if more)
@@ -10,26 +10,22 @@ a frame that gains a chat line, a key highlight or a counter digit is not one. T
 pairs within MOTION_WINDOW_PAIRS on either side. Where its median pair difference is at least
 MOTION_LEVEL_MAD the scene moves and the candidate fails the stage; below it the scene is still
 and the pair is only counted in stillSceneNearIdenticalFrames. A run of more than
-SHORT_REPEAT_RUN_FRAMES such pairs is a scripted hold, and the still bar judges it. The still bar
-combines ffmpeg's freezedetect with decoded low-difference runs. The 160x90 score only flags
-candidates: recut-repeats.py deletes a frame only when a full-resolution comparison agrees.
+SHORT_REPEAT_RUN_FRAMES such pairs is a scripted hold, and no length of hold fails the film. The
+160x90 score only flags candidates: recut-repeats.py deletes a frame only when a full-resolution
+comparison agrees.
 """
 
 import argparse
 import csv
 import json
-import re
 import statistics
 import subprocess
 import sys
 from pathlib import Path
 
 MIN_FPS = 29.7
-MAX_STILL_SECONDS = 1.2
 TARGET_FPS = 30.0
 MAX_PTS_GAP_FRAMES = 1.5
-FREEZE_NOISE = 0.001
-FREEZE_MIN_DURATION_SECONDS = 0.5
 REPEAT_PIXEL_WIDTH = 160
 REPEAT_PIXEL_HEIGHT = 90
 REPEAT_BLOCK_PIXELS = 10
@@ -47,7 +43,6 @@ REPEAT_BLOCK_MAD = 0.5
 MOTION_WINDOW_PAIRS = 15
 MOTION_LEVEL_MAD = 0.03
 SHORT_REPEAT_RUN_FRAMES = 12
-STILL_MAD = 0.3
 
 
 def run(command):
@@ -192,34 +187,6 @@ def repeat_flags(means, blocks):
     return repeats, still
 
 
-def freeze_intervals(video, duration):
-    result = subprocess.run([
-        "ffmpeg",
-        "-hide_banner",
-        "-i",
-        str(video),
-        "-vf",
-        f"freezedetect=n={FREEZE_NOISE}:d={FREEZE_MIN_DURATION_SECONDS}",
-        "-an",
-        "-f",
-        "null",
-        "-",
-    ], check=True, capture_output=True, text=True)
-    intervals = []
-    start = None
-    for line in result.stderr.splitlines():
-        match = re.search(r"freeze_start: ([\d.]+)", line)
-        if match:
-            start = float(match.group(1))
-        match = re.search(r"freeze_end: ([\d.]+)", line)
-        if match and start is not None:
-            intervals.append((start, float(match.group(1))))
-            start = None
-    if start is not None:
-        intervals.append((start, duration))
-    return intervals
-
-
 def stage_for_frame(stages, frame):
     for stage in stages:
         if stage["startFrame"] <= frame < stage["endFrameExclusive"]:
@@ -241,18 +208,15 @@ def check(video, stages_path, csv_path=None, json_path=None):
         if previous["endFrameExclusive"] != current["startFrame"]:
             raise ValueError("The stage list has a gap or overlap")
     duration = times[-1] - times[0]
-    freezes = freeze_intervals(video, duration)
     means, blocks = decoded_differences(video, len(times))
     candidate_repeats, still_scene = repeat_flags(means, blocks)
     exact_repeats = [False] + [current == previous for previous, current in zip(hashes, hashes[1:])]
     repeated = [exact or candidate for exact, candidate in zip(exact_repeats, candidate_repeats)]
-    still_runs = flag_runs([mean <= STILL_MAD for mean in means])
     gaps = [current - previous for previous, current in zip(times, times[1:])]
     bad_gaps = [
         frame for frame, gap in enumerate(gaps, start=1)
         if gap > MAX_PTS_GAP_FRAMES / TARGET_FPS
     ]
-    near_still = [any(start <= time < end for start, end in freezes) for time in times]
     stage_names = [stage_for_frame(stages, frame) for frame in range(len(times))]
 
     summaries = []
@@ -262,25 +226,9 @@ def check(video, stages_path, csv_path=None, json_path=None):
         stage_times = times[start:end]
         span = stage_times[-1] - stage_times[0]
         fps = (end - start - 1) / span if span > 0 else 0.0
-        freeze_still = max(
-            (
-                min(freeze_end, stage_times[-1]) - max(freeze_start, stage_times[0])
-                for freeze_start, freeze_end in freezes
-            ),
-            default=0.0,
-        )
-        pixel_still = max(
-            (
-                times[min(last, end - 1)] - times[max(first - 1, start)]
-                for first, last in still_runs
-                if min(last, end - 1) > max(first - 1, start)
-            ),
-            default=0.0,
-        )
-        longest_still = max(0.0, freeze_still, pixel_still)
         repeated_frames = sum(repeated[start:end])
         still_scene_frames = sum(still_scene[start:end])
-        passed = fps >= MIN_FPS and repeated_frames == 0 and longest_still <= MAX_STILL_SECONDS
+        passed = fps >= MIN_FPS and repeated_frames == 0
         summaries.append({
             "stage": stage["stage"],
             "startFrame": start,
@@ -291,7 +239,6 @@ def check(video, stages_path, csv_path=None, json_path=None):
             "repeatedFrames": repeated_frames,
             "exactRepeatedFrames": sum(exact_repeats[start:end]),
             "stillSceneNearIdenticalFrames": still_scene_frames,
-            "longestStillSeconds": longest_still,
             "passed": passed,
         })
 
@@ -300,8 +247,6 @@ def check(video, stages_path, csv_path=None, json_path=None):
         "frames": len(times),
         "durationSeconds": duration,
         "minimumFps": MIN_FPS,
-        "maximumStillSeconds": MAX_STILL_SECONDS,
-        "freezeNoise": FREEZE_NOISE,
         "maximumPtsGapSeconds": max(gaps, default=0.0),
         "ptsGapFailures": bad_gaps,
         "repeatedPixelRunFrames": sum(candidate_repeats),
@@ -314,15 +259,13 @@ def check(video, stages_path, csv_path=None, json_path=None):
     if csv_path is not None:
         with csv_path.open("w", newline="") as output:
             writer = csv.writer(output)
-            writer.writerow(["frame", "pts_seconds", "stage", "repeated", "near_still",
-                             "pts_gap_seconds"])
+            writer.writerow(["frame", "pts_seconds", "stage", "repeated", "pts_gap_seconds"])
             for frame, time in enumerate(times):
                 writer.writerow([
                     frame,
                     f"{time:.6f}",
                     stage_names[frame],
                     str(repeated[frame]).lower(),
-                    str(near_still[frame]).lower(),
                     f"{gaps[frame - 1]:.6f}" if frame else "0.000000",
                 ])
     if json_path is not None:

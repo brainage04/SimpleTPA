@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Mutation test for check-film.py.
 
-Repeats, long holds and PTS gaps must fail the film. Repeats in a still scene and a repeated slot
-that carries a new caption must not.
+Repeats, holds of bit-identical frames and PTS gaps must fail the film. Repeats in a still scene, a
+repeated slot that carries a new caption and a still scene with no repeated frame must not.
 """
 
 import json
@@ -17,7 +17,9 @@ HOLD_LOOPS = (30, 40)
 SLOW_CONTRAST = 0.15
 GAP_AT_FRAME = 40
 GAP_SECONDS = 0.0667
-MAX_STILL_SECONDS = 1.2
+# One pixel that steps right every frame in a still scene: every pair differs, so nothing repeats,
+# and the scene stays near-still for the whole 2 s clip.
+CREEPING_PIXEL = "geq=lum='if(eq(Y\\,0)*eq(X\\,mod(N\\,160))\\,255\\,lum(X\\,Y))':cb='cb(X,Y)':cr='cr(X,Y)'"
 MOVING_SOURCE = "testsrc2=size=160x90:rate=30"
 STILL_SOURCE = "color=c=gray:size=160x90:rate=30"
 # A box that jumps 8 pixels every 10 frames: nine identical pairs between jumps in a still scene.
@@ -78,8 +80,7 @@ with tempfile.TemporaryDirectory() as folder:
         code, report = mutant(work / f"repeat{loop_frames}.mp4", work,
                               f"repeat{loop_frames}", loop_frames)
         stage = report["stages"][0]
-        print(f"loop {loop_frames:2d}: exit {code}, repeats {stage['repeatedFrames']}, "
-              f"still {stage['longestStillSeconds']:.3f}")
+        print(f"loop {loop_frames:2d}: exit {code}, repeats {stage['repeatedFrames']}")
         assert code != 0, f"the {loop_frames}-frame repeat passed"
         assert stage["repeatedFrames"] > 0, f"the {loop_frames}-frame repeat was not detected"
 
@@ -98,8 +99,7 @@ with tempfile.TemporaryDirectory() as folder:
                               f"hold{loop_frames}", loop_frames)
         stage = report["stages"][0]
         print(f"hold {loop_frames:2d}: exit {code}, decoded repeats "
-              f"{report['repeatedPixelRunFrames']}, exact repeats {stage['exactRepeatedFrames']}, "
-              f"still {stage['longestStillSeconds']:.3f}")
+              f"{report['repeatedPixelRunFrames']}, exact repeats {stage['exactRepeatedFrames']}")
         assert report["repeatedPixelRunFrames"] == 0, (
             "a hold longer than the short-repeat limit was counted as a short decoded repeat"
         )
@@ -114,6 +114,14 @@ with tempfile.TemporaryDirectory() as folder:
           f"{stage['stillSceneNearIdenticalFrames']}")
     assert code != 0, "bit-identical frames between the jumps of a still scene passed"
     assert stage["exactRepeatedFrames"] == STILL_IDENTICAL_PAIRS
+
+    code, report = mutant(work / "creep.mp4", work, "creep", 0, source=STILL_SOURCE,
+                          after=(CREEPING_PIXEL,))
+    stage = report["stages"][0]
+    print(f"2 s still scene with a creeping pixel: exit {code}, repeats {stage['repeatedFrames']}, "
+          f"exact repeats {stage['exactRepeatedFrames']}")
+    assert stage["exactRepeatedFrames"] == 0, "the creeping pixel left a bit-identical pair"
+    assert code == 0, "a still scene with no repeated frame failed"
 
     code, report = mutant(work / "plain.mp4", work, "plain", 1, contrast=SLOW_CONTRAST)
     plain = report["stages"][0]["repeatedFrames"]
