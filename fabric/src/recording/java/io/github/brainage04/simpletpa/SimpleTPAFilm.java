@@ -3,14 +3,12 @@ package io.github.brainage04.simpletpa;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
-import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import io.github.brainage04.minecraftmodconventions.InputOverlay;
 import io.github.brainage04.minecraftmodconventions.PerformanceOverlayPlacement;
-import io.github.brainage04.minecraftmodconventions.StepPacing;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
@@ -196,8 +194,12 @@ public final class SimpleTPAFilm {
     /** How far apart two players may be, in blocks or degrees, and still count as together. */
     private static final double TOGETHER_TOLERANCE = 0.01D;
 
-    /** Ticks the typed command stays up before Enter: the pacing rule's half second. */
-    private static final int COMMAND_VISIBLE_TICKS = StepPacing.STEP_BASE_HOLD;
+    /**
+     * Ticks between one scripted action and the next, so the viewer sees each before the next
+     * lands: 12 frames at 30 fps, under the 15 identical frames R3 allows. How long a stage then
+     * stays on screen is the recorder's pacing rule, which holds it at its end.
+     */
+    private static final int STEP_GAP_TICKS = 8;
 
     /** Ticks a stage's scene is given to settle before its caption, so no cut opens mid-move. */
     private static final int SCENE_SETTLE_TICKS = 8;
@@ -360,7 +362,7 @@ public final class SimpleTPAFilm {
             ClientGameTestContext context, TestDedicatedServerContext server, String playerName) {
         startStage(context, DENY);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        stepPause(context);
+        context.waitTicks(STEP_GAP_TICKS);
         server.runOnServer(
                 minecraftServer ->
                         SimpleTPAFakePlayerScenario.executeCommand(
@@ -374,7 +376,7 @@ public final class SimpleTPAFilm {
         reset(context, server, playerName);
         startStage(context, ACCEPT);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        stepPause(context);
+        context.waitTicks(STEP_GAP_TICKS);
         server.runOnServer(
                 minecraftServer ->
                         SimpleTPAFakePlayerScenario.executeCommand(
@@ -392,7 +394,6 @@ public final class SimpleTPAFilm {
                         SimpleTPAFakePlayerScenario.executeCommand(
                                 friend(minecraftServer), "tpa " + playerName));
         context.waitTicks(RESULT_ARRIVAL_TICKS);
-        readChat(context);
         clickChatButton(context, server, "tpdeny");
         closeChat(context);
         context.waitTicks(RESULT_ARRIVAL_TICKS);
@@ -411,7 +412,6 @@ public final class SimpleTPAFilm {
                         SimpleTPAFakePlayerScenario.executeCommand(
                                 friend(minecraftServer), "tpa " + playerName));
         context.waitTicks(RESULT_ARRIVAL_TICKS);
-        readChat(context);
         clickChatButton(context, server, "tpaccept");
         server.runOnServer(
                 minecraftServer ->
@@ -470,10 +470,10 @@ public final class SimpleTPAFilm {
                         + server.computeOnServer(
                                 minecraftServer -> friend(minecraftServer).getUUID());
         context.setScreen(() -> new ChatScreen("", false));
-        stepPause(context);
+        context.waitTicks(STEP_GAP_TICKS);
         double[] button = context.computeOnClient(client -> findRunCommand(client, full));
         context.getInput().setCursorPos(button[0], button[1]);
-        stepPause(context);
+        context.waitTicks(STEP_GAP_TICKS);
         int litBefore = context.computeOnClient(client -> InputOverlay.litFrames(LEFT_CLICK_CAP));
         context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
         context.waitTicks(5);
@@ -512,7 +512,7 @@ public final class SimpleTPAFilm {
         startStage(context, WAITING);
         // The request lands a moment into the stage, so the caption is up before the chat line and
         // the stage is not one long still.
-        stepPause(context);
+        context.waitTicks(STEP_GAP_TICKS);
         server.runOnServer(
                 minecraftServer ->
                         SimpleTPAFakePlayerScenario.executeCommand(
@@ -649,7 +649,7 @@ public final class SimpleTPAFilm {
         reset(context, server, playerName);
         startStage(context, AUTO_ACCEPT);
         typeCommand(context, "tpautoaccept add " + FRIEND_NAME);
-        stepPause(context);
+        context.waitTicks(STEP_GAP_TICKS);
         // The whitelist answers the request inside the command, so the friend has arrived on the
         // player by the end of it.
         server.runOnServer(
@@ -760,11 +760,10 @@ public final class SimpleTPAFilm {
                 });
         startStage(context, LONG_DROP);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        // The warning and the run-again line are read before the repeat. The keys display keeps a
-        // typed line for two seconds (InputOverlayState.java:24), so it is cleared to keep the
-        // first command from sitting beside the repeat.
-        context.waitTicks(RESULT_ARRIVAL_TICKS);
-        readChat(context);
+        // The warning is on screen before the repeat and stays in the chat through the fall. The
+        // keys display keeps a typed line for two seconds (InputOverlayState.java:24), so it is
+        // cleared to keep the first command from sitting beside the repeat.
+        context.waitTicks(STEP_GAP_TICKS);
         context.runOnClient(client -> InputOverlay.clear());
         typeCommand(context, "tpa " + FRIEND_NAME);
         // The arrival is six blocks up, so the player falls to the floor while the friend stays.
@@ -1069,7 +1068,7 @@ public final class SimpleTPAFilm {
      * command shows a parse error above it, so the command is entered whole.
      */
     private static void typeCommand(ClientGameTestContext context, String command) {
-        typeCommand(context, command, COMMAND_VISIBLE_TICKS);
+        typeCommand(context, command, STEP_GAP_TICKS);
     }
 
     /** Types the command, leaves it in the chat box for {@code visibleTicks}, then sends it. */
@@ -1087,22 +1086,8 @@ public final class SimpleTPAFilm {
         context.setScreen(() -> new ChatScreen("", false));
         context.getInput().typeChars("/" + command);
         if (visibleTicks > 0) {
-            ClientGameTestStages.hold(context, visibleTicks);
+            context.waitTicks(visibleTicks);
         }
-    }
-
-    /** One film step with nothing to read yet: the pacing rule's base hold, declared as a hold. */
-    private static void stepPause(ClientGameTestContext context) {
-        ClientGameTestStages.hold(context, StepPacing.STEP_BASE_HOLD);
-    }
-
-    /**
-     * A step whose new text is the chat: the pacing rule's hold for the lines drawn now. The
-     * caption has been up since the stage opened, so it is not counted again here.
-     */
-    private static void readChat(ClientGameTestContext context) {
-        ClientGameTestStages.hold(
-                context, StepPacing.holdTicks(ClientGameTestCommands.visibleChatLines(context)));
     }
 
     /**
