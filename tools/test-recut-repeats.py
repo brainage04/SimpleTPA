@@ -27,7 +27,7 @@ FIRST_STAGE_FRAMES = 45
 GROUND = f"color=c=0x808080:s={WIDTH}x{HEIGHT}"
 BOX = "color=c=white:s=160x160"
 BOX_PLACEMENT = "overlay=x=40+300*t:y=300"
-# Enough separate repeats to overflow ffmpeg's linear select expression depth limit (100 additions),
+# Enough separate repeats to overflow ffmpeg's flat select expression limit (101 terms fail),
 # plus one consecutive repeat so a second round also exercises pair_statistics on the split runs.
 MANY_SECONDS = 12
 MANY_REPEAT_PERIOD = 3

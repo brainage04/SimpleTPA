@@ -10,7 +10,8 @@ differs by more than a little, in luma and in both chroma planes. A candidate th
 comparison is ambiguous and stays. The tool measures the film it has cut, deletes again, and stops
 when no candidate passes. It exits 1 when ambiguous candidates remain, because the cut then still
 fails the film check. The input must be a constant 30 fps: the audio is cut by source time and the
-video is renumbered at 30 fps, so any other cadence would drift apart.
+video is renumbered at 30 fps, so any other cadence would drift apart. It needs ffmpeg 7.0 or
+later, which reads a filter graph from a file through the -/filter_complex option.
 
 The stage list is renumbered for the shorter film. The report gives each stage's frames before and
 after, the speed its world plays at, the frames dropped with their full-resolution differences, and
@@ -85,8 +86,8 @@ def balanced_sum(terms):
 
 
 def select_expression(runs):
-    # FFmpeg's libavutil expression parser rejects flat sums past 100 additions with ENOMEM;
-    # a balanced tree keeps expression depth at ceil(log2(len(runs))).
+    # FFmpeg 8.1.3's expression parser rejects a flat sum of 101 or more terms with ENOMEM
+    # (100 pass). A balanced tree keeps expression depth at ceil(log2(len(runs))).
     return balanced_sum([f"between(n,{first},{last})" for first, last in runs])
 
 
