@@ -300,7 +300,7 @@ public final class SimpleTPAFilm {
                         ClientGameTestStages.allowSettingForTake(
                                 context,
                                 "cameraType",
-                                "every SimpleTPA scenario is filmed in third person (A-3498)");
+                                "Thomas 2 Dec 10:44: film every SimpleTPA scenario in third person (A-3498)");
                         context.runOnClient(
                                 client ->
                                         client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
