@@ -75,10 +75,25 @@ def require_constant_fps(check_film, video, times):
         raise ValueError(f"The frame spacing is not a constant {fps} fps")
 
 
+def balanced_sum(terms):
+    if not terms:
+        return "0"
+    if len(terms) == 1:
+        return terms[0]
+    middle = len(terms) // 2
+    return f"({balanced_sum(terms[:middle])}+{balanced_sum(terms[middle:])})"
+
+
+def select_expression(runs):
+    # FFmpeg's libavutil expression parser rejects flat sums past 100 additions with ENOMEM;
+    # a balanced tree keeps expression depth at ceil(log2(len(runs))).
+    return balanced_sum([f"between(n,{first},{last})" for first, last in runs])
+
+
 def encode(check_film, video, kept, times, out_path):
     runs = check_film.frame_runs(kept)
     frame_seconds = 1 / check_film.TARGET_FPS
-    select = check_film.select_expression(kept)
+    select = select_expression(runs)
     fps = round(check_film.TARGET_FPS)
     graph = [f"[0:v]select='{select}',settb=1/{fps},setpts=N[vout]"]
     pieces = []
@@ -89,12 +104,16 @@ def encode(check_film, video, kept, times, out_path):
         )
         pieces.append(f"[a{index}]")
     graph.append("".join(pieces) + f"concat=n={len(pieces)}:v=0:a=1[aout]")
-    subprocess.run([
-        "ffmpeg", "-v", "error", "-y", "-i", str(video), "-filter_complex", ";".join(graph),
-        "-map", "[vout]", "-map", "[aout]", "-fps_mode", "passthrough",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "128k", str(out_path),
-    ], check=True)
+    with tempfile.TemporaryDirectory() as folder:
+        script_path = Path(folder) / "encode.filter"
+        script_path.write_text(";\n".join(graph) + "\n")
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-y", "-i", str(video),
+            "-/filter_complex", str(script_path),
+            "-map", "[vout]", "-map", "[aout]", "-fps_mode", "passthrough",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "128k", str(out_path),
+        ], check=True)
 
 
 def read_signalstats(path):
@@ -114,11 +133,13 @@ def pair_statistics(check_film, video, kept, width, height):
     luma_area = width * height
     chroma_area = (width // 2) * (height // 2)
     amplified = f"clip(val*{BLOCK_GAIN},0,255)"
+    runs = check_film.frame_runs(kept)
     with tempfile.TemporaryDirectory() as folder:
         counts_path = Path(folder) / "counts.txt"
         blocks_path = Path(folder) / "blocks.txt"
+        script_path = Path(folder) / "stats.filter"
         graph = (
-            f"[0:v]select='{check_film.select_expression(kept)}',tblend=all_mode=difference,"
+            f"[0:v]select='{select_expression(runs)}',tblend=all_mode=difference,"
             "split=2[counted][blocked];"
             f"[counted]lutyuv=y='if(gt(val,{LUMA_JUMP}),255,0)':u='if(gt(val,{CHROMA_JUMP}),255,0)'"
             f":v='if(gt(val,{CHROMA_JUMP}),255,0)',signalstats,"
@@ -127,8 +148,10 @@ def pair_statistics(check_film, video, kept, width, height):
             f"scale={BLOCK_GRID_WIDTH}:{BLOCK_GRID_HEIGHT}:flags=area,signalstats,"
             f"metadata=mode=print:file={blocks_path}[blocks]"
         )
+        script_path.write_text(graph + "\n")
         subprocess.run([
-            "ffmpeg", "-v", "error", "-i", str(video), "-an", "-filter_complex", graph,
+            "ffmpeg", "-v", "error", "-i", str(video), "-an",
+            "-/filter_complex", str(script_path),
             "-map", "[counts]", "-fps_mode", "passthrough", "-f", "null", "-",
             "-map", "[blocks]", "-fps_mode", "passthrough", "-f", "null", "-",
         ], check=True)
