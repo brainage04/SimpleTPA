@@ -39,7 +39,8 @@ final class PoseProof implements HudElement {
     /** Two rotations closer than this, in degrees, count as the same. */
     static final double ROTATION_TOLERANCE = 0.05D;
 
-    private static final Identifier ID = Identifier.fromNamespaceAndPath(SimpleTPA.MOD_ID, "pose_proof");
+    private static final Identifier ID =
+            Identifier.fromNamespaceAndPath(SimpleTPA.MOD_ID, "pose_proof");
     private static final int MARGIN = 5;
     private static final int LINE_HEIGHT = 10;
     private static final int BACKGROUND = 0xB0000000;
@@ -66,11 +67,13 @@ final class PoseProof implements HudElement {
             double positionDifference,
             double rotationDifference) {
         boolean same() {
-            return positionDifference <= POSITION_TOLERANCE && rotationDifference <= ROTATION_TOLERANCE;
+            return positionDifference <= POSITION_TOLERANCE
+                    && rotationDifference <= ROTATION_TOLERANCE;
         }
     }
 
-    private PoseProof(String playerName, String friendName, Supplier<String> stage, BufferedWriter csv) {
+    private PoseProof(
+            String playerName, String friendName, Supplier<String> stage, BufferedWriter csv) {
         this.playerName = playerName;
         this.friendName = friendName;
         this.stage = stage;
@@ -227,6 +230,12 @@ final class PoseProof implements HudElement {
 
     private static String format(double[] pose) {
         return String.format(
-                Locale.ROOT, "%.3f %.3f %.3f   %.1f / %.1f", pose[0], pose[1], pose[2], pose[3], pose[4]);
+                Locale.ROOT,
+                "%.3f %.3f %.3f   %.1f / %.1f",
+                pose[0],
+                pose[1],
+                pose[2],
+                pose[3],
+                pose[4]);
     }
 }
