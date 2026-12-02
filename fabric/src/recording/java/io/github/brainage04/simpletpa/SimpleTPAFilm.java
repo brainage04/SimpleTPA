@@ -182,9 +182,6 @@ public final class SimpleTPAFilm {
     /** Ticks the landing-check-off stage runs after the request: the fall and what follows it. */
     private static final int LANDING_OFF_FALL_TICKS = 42;
 
-    /** Ticks the player is given to settle on the happy ghast before the film checks they stand. */
-    private static final int GHAST_SETTLE_TICKS = 16;
-
     /**
      * The long drop target's pitch, which the arrival hands to the player: looking up, so the
      * camera behind the player points at the target hovering above as the player falls away.
@@ -752,7 +749,10 @@ public final class SimpleTPAFilm {
         // the friend's seat, so the two players are not on one spot here, and the film leaves them
         // where the mod put them.
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(GHAST_SETTLE_TICKS);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
+        // The check runs after the stage's pacing hold, so it proves the player stayed on the
+        // ghast to the end of the scenario, and the picture is not left still while it waits.
+        endStage(context);
         assertOnGhast(context, server, friend);
 
         endStage(context);
