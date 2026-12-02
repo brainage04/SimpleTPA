@@ -58,6 +58,7 @@ final class FriendFrameCheck implements HudElement {
     private final Supplier<String> stage;
     private double worst;
     private String worstStage = "none";
+    private String worstWhere = "none";
     private int measured;
     private double worstTurn;
     private String worstTurnStage = "none";
@@ -96,8 +97,8 @@ final class FriendFrameCheck implements HudElement {
     /** Prints the worst frame and the count, so a passing take still shows what it measured. */
     void report() {
         System.out.println(
-                "FRIEND_FRAME_CHECK worst=%.3f stage=%s measured=%d limit=%.2f"
-                        .formatted(worst, worstStage, measured, MAX_FRACTION));
+                "FRIEND_FRAME_CHECK worst=%.3f stage=%s (%s) measured=%d limit=%.2f"
+                        .formatted(worst, worstStage, worstWhere, measured, MAX_FRACTION));
         System.out.println(
                 "CAMERA_TURN_CHECK worst=%.2f stage=%s frame=%d limit=%.2f"
                         .formatted(worstTurn, worstTurnStage, worstTurnFrame, MAX_TURN_DEGREES));
@@ -176,6 +177,8 @@ final class FriendFrameCheck implements HudElement {
         if (fraction > worst) {
             worst = fraction;
             worstStage = current;
+            worstWhere =
+                    "camera %s, friend %s, frame %d".formatted(eye, friend.position(), frame);
         }
     }
 

@@ -1193,6 +1193,13 @@ public final class SimpleTPAFilm {
                 BlockPos.containing(SNOW_POSITION).below(),
                 Blocks.POWDER_SNOW.defaultBlockState(),
                 3);
+        // The stage floor is one block thick over open air. Without a block under the snow a
+        // player who arrives in it sinks through and falls out of the bottom of the world, taking
+        // the third-person camera with them.
+        level.setBlock(
+                BlockPos.containing(SNOW_POSITION).below(2),
+                Blocks.POLISHED_DEEPSLATE.defaultBlockState(),
+                3);
         for (int x = -10; x <= -7; x++) {
             for (int z = -1; z <= 2; z++) {
                 level.setBlock(
