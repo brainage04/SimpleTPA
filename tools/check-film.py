@@ -9,14 +9,18 @@ overall and by no more than REPEAT_BLOCK_MAD in every 10x10-pixel block is a can
 a frame that gains a chat line, a key highlight or a counter digit is not one. The scene is the
 pairs within MOTION_WINDOW_PAIRS on either side. Where its median pair difference is at least
 MOTION_LEVEL_MAD the scene moves and the candidate fails the stage, and below it the scene is still
-and the pair is only counted in stillSceneNearIdenticalFrames. When --events gives the recording's
-mmc-events-1 log, candidate repeats inside a declared hold (hold_start to hold_end) are judged as
-still-scene frames instead of repeats in a moving scene, while exact repeats still fail everywhere.
-A run of more than SHORT_REPEAT_RUN_FRAMES such pairs is a scripted hold, and no length of hold
-fails the film. The
-encoded film cannot tell a long hold from a freeze, so a long freeze is for MMC's runtime rule R3
-to catch at record time, where every scripted hold is declared. The 160x90 score only flags
-candidates: recut-repeats.py deletes a frame only when a full-resolution comparison agrees.
+and the pair is only counted in stillSceneNearIdenticalFrames.
+
+When --events gives the recording's mmc-events-1 log, candidate repeats inside a declared hold
+(hold_start to hold_end) are judged as still-scene frames instead of repeats in a moving scene,
+while exact repeats still fail everywhere. The --events option expects the uncut stage timeline
+that trim_stages.py wrote (with sourceStartMillis on every stage), not a film recut-repeats.py
+has edited. A run of more than SHORT_REPEAT_RUN_FRAMES candidate pairs is a scripted hold, and no
+length of hold fails the film. MMC's rule R3 runs after recording (scripts/flipbook.py:892-914)
+to catch freezes outside declared holds, and excuses declared holds (scripts/flipbook.py:897,
+904-905). Inside a declared hold, a freeze whose encoded frames are not hash-identical therefore
+passes both checks. The 160x90 score only flags candidates: recut-repeats.py deletes a frame only
+when a full-resolution comparison agrees.
 """
 
 import argparse
@@ -32,9 +36,15 @@ MIN_FPS = 29.7
 TARGET_FPS = 30.0
 MILLIS_PER_SECOND = 1000.0
 MAX_PTS_GAP_FRAMES = 1.5
-# A stage's pacing hold ends right before stage_end, and trim_stages.py appends a short trail after
-# stage_end. A hold that ends within one game tick (50 ms at 20 TPS) of stage_end covers that trail.
+# ClientGameTestStages.endStage finishes the pacing hold right before stage_end and then waits
+# holdAfterTicks (ClientGameTestStages.java:147-155), while trim_stages.py appends TRAIL (0.12 s,
+# scripts/trim_stages.py:29,249-250) after stage_end. A hold ending within one game tick (50 ms at
+# 20 TPS) of stage_end covers that trail.
 STAGE_END_HOLD_TOLERANCE_MS = 50.0
+# The captured screen lags the event log by one frame (scripts/flipbook.py:107), so the first
+# post-hold pair can still show the held frame one frame past ceil(hold_end).
+HOLD_END_SCREEN_LAG_FRAMES = 1
+# trim_stages.py joins touching or overlapping stage windows with "+" (scripts/trim_stages.py:265).
 MERGED_STAGE_SEPARATOR = "+"
 REPEAT_PIXEL_WIDTH = 160
 REPEAT_PIXEL_HEIGHT = 90
@@ -225,6 +235,11 @@ def read_stage_holds(events_path):
             stage_id = event.get("stage_id")
             if not isinstance(stage_id, str) or not stage_id:
                 raise ValueError(f"{events_path} line {line_number} is a stage_start with no stage_id")
+            if current_stage is not None:
+                raise ValueError(
+                    f"{events_path} line {line_number} opens stage {stage_id} "
+                    f"while stage {current_stage['stage']} is still open"
+                )
             time_ms = event_time_millis(event, events_path, line_number, kind)
             current_stage = {"stage": stage_id, "start": time_ms, "end": None, "holds": []}
             stages_by_id.setdefault(stage_id, []).append(current_stage)
@@ -246,25 +261,47 @@ def read_stage_holds(events_path):
             if open_hold_start is not None:
                 raise ValueError(f"{events_path} line {line_number} ends a stage with an unclosed hold")
             stage_id = event.get("stage_id")
-            if current_stage is not None and current_stage["stage"] == stage_id:
-                time_ms = event_time_millis(event, events_path, line_number, kind)
-                if time_ms < current_stage["start"]:
-                    raise ValueError(f"{events_path} line {line_number} has stage_end before stage_start")
-                current_stage["end"] = time_ms
-                current_stage = None
+            if not isinstance(stage_id, str) or not stage_id:
+                raise ValueError(f"{events_path} line {line_number} is a stage_end with no stage_id")
+            if current_stage is None:
+                raise ValueError(f"{events_path} line {line_number} has stage_end for {stage_id} without stage_start")
+            if current_stage["stage"] != stage_id:
+                raise ValueError(
+                    f"{events_path} line {line_number} ends stage {stage_id} "
+                    f"while stage {current_stage['stage']} is open"
+                )
+            time_ms = event_time_millis(event, events_path, line_number, kind)
+            if time_ms < current_stage["start"]:
+                raise ValueError(f"{events_path} line {line_number} has stage_end before stage_start")
+            current_stage["end"] = time_ms
+            current_stage = None
     if open_hold_start is not None:
         raise ValueError(f"{events_path} ends with an unclosed hold")
     return stages_by_id
 
 
+def stage_source_start_millis(stage):
+    value = stage.get("sourceStartMillis")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(
+            f"Stage {stage['stage']} has no valid sourceStartMillis: "
+            "re-run trim_stages.py to record each clip's source start time"
+        )
+    return float(value)
+
+
 def declared_hold_frames(stages, events_path, frame_count):
     """Boolean mask of film frames covered by a declared hold in the events log.
 
-    trim_stages.py starts each stage on the first source frame at or after STAGE_START (up to one
-    frame interval after stage_start) and runs at TARGET_FPS. Using floor for hold_start and ceil
-    for hold_end covers every pair (frame - 1, frame) that overlaps the hold regardless of sub-frame
-    start phase. Frame startFrame itself pairs across the cut from the previous stage and is not
-    marked.
+    trim_stages.py starts each clip on its opening caption frame (scripts/trim_stages.py:189-211)
+    and records that first kept frame's source timestamp as sourceStartMillis
+    (scripts/trim_stages.py:550,559-565). Frame k of the stage sits at
+    sourceStartMillis + (k - startFrame) / TARGET_FPS * 1000. Using floor for hold_start and
+    ceil plus HOLD_END_SCREEN_LAG_FRAMES for hold_end covers every pair (frame - 1, frame) that
+    shows the held scene. A hold ending within STAGE_END_HOLD_TOLERANCE_MS of a component stage's
+    stage_end extends through the clip's trail for the final component, or up to the next
+    component's stage_start in a merged stage. Frame startFrame itself pairs across the cut from
+    the previous stage and is not marked.
     """
     stages_by_id = read_stage_holds(events_path)
     consumed = {}
@@ -272,6 +309,7 @@ def declared_hold_frames(stages, events_path, frame_count):
     for stage in stages:
         start_frame = stage["startFrame"]
         end_frame = stage["endFrameExclusive"]
+        origin_ms = stage_source_start_millis(stage)
         part_records = []
         for part_id in stage["stage"].split(MERGED_STAGE_SEPARATOR):
             records = stages_by_id.get(part_id, [])
@@ -280,14 +318,29 @@ def declared_hold_frames(stages, events_path, frame_count):
                 raise ValueError(f"Events log has no stage_start for stage {part_id}")
             consumed[part_id] = index + 1
             part_records.append(records[index])
-        origin_ms = part_records[0]["start"]
-        clip_end_ms = part_records[-1]["end"]
-        for record in part_records:
+        for record_index, record in enumerate(part_records):
+            is_final_part = record_index == len(part_records) - 1
             for hold_start_ms, hold_end_ms in record["holds"]:
-                first_rel = math.floor((hold_start_ms - origin_ms) / MILLIS_PER_SECOND * TARGET_FPS)
-                last_rel = math.ceil((hold_end_ms - origin_ms) / MILLIS_PER_SECOND * TARGET_FPS)
-                if clip_end_ms is not None and clip_end_ms - hold_end_ms <= STAGE_END_HOLD_TOLERANCE_MS:
+                first_rel = math.floor(
+                    (hold_start_ms - origin_ms) / MILLIS_PER_SECOND * TARGET_FPS
+                )
+                near_stage_end = (
+                    record["end"] is not None
+                    and record["end"] - hold_end_ms <= STAGE_END_HOLD_TOLERANCE_MS
+                )
+                if near_stage_end and is_final_part:
                     last_rel = end_frame - start_frame - 1
+                elif near_stage_end:
+                    next_start_ms = part_records[record_index + 1]["start"]
+                    trail_end_ms = max(hold_end_ms, next_start_ms)
+                    last_rel = math.floor(
+                        (trail_end_ms - origin_ms) / MILLIS_PER_SECOND * TARGET_FPS
+                    )
+                else:
+                    last_rel = (
+                        math.ceil((hold_end_ms - origin_ms) / MILLIS_PER_SECOND * TARGET_FPS)
+                        + HOLD_END_SCREEN_LAG_FRAMES
+                    )
                 first = max(start_frame + 1, start_frame + first_rel)
                 last = min(end_frame - 1, start_frame + last_rel)
                 for frame in range(first, last + 1):
