@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Mutation test for check-film.py.
+"""Mutation and fixture tests for check-film.py.
 
-Repeats in a moving scene, bit-identical frames anywhere and PTS gaps must fail the film. A
-repeated slot that carries a new caption, a slowly creeping still scene and a still scene with no
-repeated frame must not.
+Repeats in a moving scene, bit-identical frames anywhere (including inside declared holds) and PTS
+gaps must fail the film. A repeated slot that carries a new caption, a slowly creeping still scene,
+a still scene with no repeated frame and near-identical frames inside a declared hold (when
+--events is given) must not.
 """
 
 import json
@@ -37,6 +38,29 @@ FAINT_CAPTION = f"drawbox=x=40:y=40:w=3:h=3:color=0x909090:t=fill:enable='gte(n,
 # slot with a different error, up to 0.05 over the frame and 1.2 in a block of a busy scene; the
 # bars' allowance for that comes from take 12, not from these clips.
 TEST_ENCODE = ("-c:v", "libx264", "-crf", "0", "-pix_fmt", "yuv420p")
+TESTDATA = Path(__file__).with_name("testdata")
+# Extracted from take 4's simpletpa.accept stage (frames 121-240 of t4-new/film.mp4):
+#   ffmpeg -v error -y -i t4-new/film.mp4 \
+#     -vf "select='between(n,121,240)',settb=1/30,setpts=N,scale=480:270" \
+#     -fps_mode passthrough -an -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p \
+#     tools/testdata/accept-take4.mp4
+# Events are the stage_start, hold_start, hold_end and stage_end lines for simpletpa.accept.
+ACCEPT_VIDEO = TESTDATA / "accept-take4.mp4"
+ACCEPT_STAGES = TESTDATA / "accept-take4.stages.json"
+ACCEPT_EVENTS = TESTDATA / "accept-take4.events.jsonl"
+ACCEPT_STAGE = "simpletpa.accept"
+ACCEPT_FPS = 30
+# Frame 60 sits inside the 58-tick post-teleport hold (about frames 30-119 of accept-take4.mp4).
+HOLD_EXACT_DUPLICATE_FRAME = 60
+
+
+def run_check(video, stages, report_path, events=None):
+    command = ["python3", str(CHECK), str(video), str(stages), "--report-json", str(report_path)]
+    if events is not None:
+        command += ["--events", str(events)]
+    result = subprocess.run(command, capture_output=True, text=True)
+    report = json.loads(report_path.read_text()) if report_path.exists() else None
+    return result.returncode, report, result.stderr
 
 
 def run(command):
@@ -137,3 +161,52 @@ with tempfile.TemporaryDirectory() as folder:
     print(f"gap: exit {code}, failures {report['ptsGapFailures']}")
     assert code != 0, "the PTS gap passed"
     assert GAP_AT_FRAME in report["ptsGapFailures"], "the PTS gap was not detected"
+
+    code, report, stderr = run_check(ACCEPT_VIDEO, ACCEPT_STAGES, work / "accept-plain.report.json")
+    assert report is not None, f"check-film wrote no report without --events: {stderr}"
+    stage = report["stages"][0]
+    plain_repeats = stage["repeatedFrames"]
+    plain_still = stage["stillSceneNearIdenticalFrames"]
+    print(f"accept window without --events: exit {code}, repeats {plain_repeats}, "
+          f"exact repeats {stage['exactRepeatedFrames']}")
+    assert code != 0, "the accept window passed without --events"
+    assert plain_repeats > 0, "the accept window had no candidate repeats without --events"
+    assert stage["exactRepeatedFrames"] == 0, "the accept fixture contains an exact repeat"
+
+    code, report, stderr = run_check(
+        ACCEPT_VIDEO, ACCEPT_STAGES, work / "accept-events.report.json", events=ACCEPT_EVENTS,
+    )
+    assert code == 0 and report is not None, (
+        f"the accept window failed with --events (exit {code}): {stderr}"
+    )
+    stage = report["stages"][0]
+    print(f"accept window with --events: exit {code}, repeats {stage['repeatedFrames']}, "
+          f"still-scene near-identical {stage['stillSceneNearIdenticalFrames']}")
+    assert stage["repeatedFrames"] == 0, "candidate repeats inside declared holds still failed"
+    assert report["repeatedPixelRunFrames"] == 0, (
+        "candidate repeats inside declared holds were still counted in repeatedPixelRunFrames"
+    )
+    assert stage["stillSceneNearIdenticalFrames"] == plain_repeats + plain_still, (
+        "candidate repeats inside declared holds were not counted as still-scene frames"
+    )
+
+    hold_dup = work / "accept-hold-dup.mp4"
+    run([
+        "ffmpeg", "-v", "error", "-y", "-i", str(ACCEPT_VIDEO),
+        "-vf", f"loop=loop=1:size=1:start={HOLD_EXACT_DUPLICATE_FRAME},settb=1/{ACCEPT_FPS},setpts=N",
+        "-fps_mode", "passthrough", "-an", *TEST_ENCODE, str(hold_dup),
+    ])
+    hold_dup_stages = work / "accept-hold-dup.stages.json"
+    hold_dup_stages.write_text(json.dumps([
+        {"stage": ACCEPT_STAGE, "startFrame": 0, "endFrameExclusive": frame_count(hold_dup)}
+    ]))
+    code, report, stderr = run_check(
+        hold_dup, hold_dup_stages, work / "accept-hold-dup.report.json", events=ACCEPT_EVENTS,
+    )
+    assert report is not None, f"check-film wrote no report on hold exact duplicate: {stderr}"
+    stage = report["stages"][0]
+    print(f"accept window with an exact duplicate inside the hold: exit {code}, "
+          f"repeats {stage['repeatedFrames']}, exact repeats {stage['exactRepeatedFrames']}")
+    assert code != 0, "an exact duplicate inside a declared hold passed with --events"
+    assert stage["exactRepeatedFrames"] == 1, "the exact duplicate inside the hold was not found"
+    assert stage["repeatedFrames"] == 1, "the exact duplicate inside the hold did not fail the stage"

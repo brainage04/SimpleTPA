@@ -1,0 +1,8 @@
+{"tick":116,"client_tick":133,"time_millis":1796233656938,"event":"stage_start","stage_id":"simpletpa.accept"}
+{"tick":116,"client_tick":133,"time_millis":1796233656943,"event":"hold_start","ticks":8}
+{"tick":124,"client_tick":141,"time_millis":1796233657338,"event":"hold_end","ticks":8}
+{"tick":125,"client_tick":142,"time_millis":1796233657374,"event":"hold_start","ticks":8}
+{"tick":133,"client_tick":150,"time_millis":1796233657772,"event":"hold_end","ticks":8}
+{"tick":136,"client_tick":153,"time_millis":1796233657939,"event":"hold_start","ticks":58}
+{"tick":194,"client_tick":211,"time_millis":1796233660830,"event":"hold_end","ticks":58}
+{"tick":194,"client_tick":211,"time_millis":1796233660830,"event":"stage_end","stage_id":"simpletpa.accept"}
