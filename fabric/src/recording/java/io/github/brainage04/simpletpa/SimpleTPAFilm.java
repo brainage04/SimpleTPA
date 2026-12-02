@@ -187,7 +187,7 @@ public final class SimpleTPAFilm {
 
     /**
      * The long drop target's pitch, which the arrival hands to the player: looking up, so the
-     * camera behind the player keeps the target hovering above in view as the player falls away.
+     * camera behind the player points at the target hovering above as the player falls away.
      */
     private static final float LONG_DROP_PITCH = -40.0F;
 
@@ -752,8 +752,7 @@ public final class SimpleTPAFilm {
                     ServerPlayer target = friend(minecraftServer);
                     // Without gravity the target stays six blocks up while the warning is read, so
                     // the repeat is still answered over the drop rather than over the floor they
-                    // would have fallen to. They look up, and the arrival takes that look, so the
-                    // camera behind the falling player keeps them in view.
+                    // would have fallen to. They look up, and the arrival takes that look.
                     target.setNoGravity(true);
                     placeTarget(target, LOW_AIR_POSITION, WEST, LONG_DROP_PITCH);
                     look(player, LONG_DROP_VIEW, LONG_DROP_AIM);
@@ -761,8 +760,7 @@ public final class SimpleTPAFilm {
         startStage(context, LONG_DROP);
         typeCommand(context, "tpa " + FRIEND_NAME);
         // The warning is on screen before the repeat and stays in the chat through the fall. The
-        // keys display keeps a typed line for two seconds (InputOverlayState.java:24), so it is
-        // cleared to keep the first command from sitting beside the repeat.
+        // keys display is cleared so the first command does not sit beside the repeat.
         context.waitTicks(STEP_GAP_TICKS);
         context.runOnClient(client -> InputOverlay.clear());
         typeCommand(context, "tpa " + FRIEND_NAME);
@@ -842,7 +840,7 @@ public final class SimpleTPAFilm {
                 });
         startStage(context, LANDING_CHECKS_OFF);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(RESULT_ARRIVAL_TICKS);
+        holdTogether(context, server, playerName, RESULT_ARRIVAL_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
@@ -1175,7 +1173,7 @@ public final class SimpleTPAFilm {
                 Blocks.POWDER_SNOW.defaultBlockState(),
                 3);
         // The stage floor is one block thick over open air. Without a block under the snow a
-        // player who arrives in it sinks through and falls out of the bottom of the world, taking
+        // player who arrives in it sinks through and falls to the ground far below the stage, taking
         // the third-person camera with them.
         level.setBlock(
                 BlockPos.containing(SNOW_POSITION).below(2),
@@ -1223,7 +1221,9 @@ public final class SimpleTPAFilm {
         if (ghast == null) {
             throw new AssertionError("Could not create the film's happy ghast.");
         }
-        ghast.setPos(GHAST_POSITION.x, GHAST_POSITION.y, GHAST_POSITION.z);
+        // Parked from the start: the first stage opens with no reset, and the ghast over the
+        // friend would hang in the top of its frame.
+        ghast.setPos(GHAST_PARKED.x, GHAST_PARKED.y, GHAST_PARKED.z);
         ghast.setNoAi(true);
         ghast.setPersistenceRequired();
         ghast.setItemSlot(EquipmentSlot.BODY, new ItemStack(Items.HARNESS.pick(DyeColor.WHITE)));

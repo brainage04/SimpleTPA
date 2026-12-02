@@ -178,7 +178,7 @@ final class FriendFrameCheck implements HudElement {
             worst = fraction;
             worstStage = current;
             worstWhere =
-                    "camera %s, friend %s, frame %d".formatted(eye, friend.position(), frame);
+                    "camera %s, friend %s, frame %d".formatted(eye, friend.position(), frame - 1);
         }
     }
 
