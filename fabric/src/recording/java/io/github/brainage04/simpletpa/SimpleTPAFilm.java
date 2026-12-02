@@ -182,9 +182,6 @@ public final class SimpleTPAFilm {
     /** Ticks the landing-check-off stage runs after the request: the fall and what follows it. */
     private static final int LANDING_OFF_FALL_TICKS = 42;
 
-    /** Ticks the player is given to settle on the happy ghast before the film checks they stand. */
-    private static final int GHAST_SETTLE_TICKS = 16;
-
     /**
      * The long drop target's pitch, which the arrival hands to the player: looking up, so the
      * camera behind the player points at the target hovering above as the player falls away.
@@ -266,6 +263,13 @@ public final class SimpleTPAFilm {
 
     /** A powder snow block the target stands in: a dangerous block that hurts nobody at once. */
     private static final Vec3 SNOW_POSITION = new Vec3(2.5D, STAGE_Y, -12.5D);
+
+    /**
+     * Where a player rests inside the powder snow, on the block under it. A player who arrives on
+     * top of the snow sinks until they reach that block, which would take them off the spot the
+     * target stands on, so the target stands where the arrival comes to rest.
+     */
+    private static final Vec3 SNOW_SUNK_POSITION = new Vec3(2.5D, STAGE_Y - 1, -12.5D);
 
     /**
      * Where the requester is when the request is sent: sixteen blocks up over a pool, already
@@ -741,7 +745,10 @@ public final class SimpleTPAFilm {
         // the friend's seat, so the two players are not on one spot here, and the film leaves them
         // where the mod put them.
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(GHAST_SETTLE_TICKS);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
+        // The check runs after the stage's pacing hold, so it proves the player stayed on the
+        // ghast to the end of the scenario, and the picture is not left still while it waits.
+        endStage(context);
         assertOnGhast(context, server, friend);
 
         endStage(context);
@@ -834,7 +841,7 @@ public final class SimpleTPAFilm {
                 minecraftServer -> {
                     ServerPlayer player = player(minecraftServer, playerName);
                     ServerPlayer target = friend(minecraftServer);
-                    placeTarget(target, SNOW_POSITION, WEST, 0.0F);
+                    placeTarget(target, SNOW_SUNK_POSITION, WEST, 0.0F);
                     setupCommand(player, "gamerule simpletpa:landing_checks false");
                     look(player, PLAYER_POSITION, SNOW_POSITION);
                 });
