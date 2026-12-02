@@ -11,8 +11,9 @@ pairs within MOTION_WINDOW_PAIRS on either side. Where its median pair differenc
 MOTION_LEVEL_MAD the scene moves and the candidate fails the stage; below it the scene is still
 and the pair is only counted in stillSceneNearIdenticalFrames. A run of more than
 SHORT_REPEAT_RUN_FRAMES such pairs is a scripted hold, and no length of hold fails the film. The
-160x90 score only flags candidates: recut-repeats.py deletes a frame only when a full-resolution
-comparison agrees.
+encoded film cannot tell a long hold from a freeze, so a long freeze is for MMC's runtime rule R3
+to catch at record time, where every scripted hold is declared. The 160x90 score only flags
+candidates: recut-repeats.py deletes a frame only when a full-resolution comparison agrees.
 """
 
 import argparse

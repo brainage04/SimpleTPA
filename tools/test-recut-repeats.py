@@ -22,8 +22,8 @@ CHANGED_SLOT = REPEATED_SLOTS[0]
 PLAIN_SLOT = REPEATED_SLOTS[1]
 AUDIO_TOLERANCE_SECONDS = 0.05
 FIRST_STAGE_FRAMES = 45
-# Gray ground and a 160-pixel white box moving 10 pixels a frame: 0.4 mean pair difference, above
-# the checker's still bar of 0.3.
+# Gray ground and a 160-pixel white box moving 10 pixels a frame: 0.4 mean pair difference, well
+# above the checker's motion level of 0.03.
 GROUND = f"color=c=0x808080:s={WIDTH}x{HEIGHT}"
 BOX = "color=c=white:s=160x160"
 BOX_PLACEMENT = "overlay=x=40+300*t:y=300"

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Mutation test for check-film.py.
 
-Repeats, holds of bit-identical frames and PTS gaps must fail the film. Repeats in a still scene, a
-repeated slot that carries a new caption and a still scene with no repeated frame must not.
+Repeats in a moving scene, bit-identical frames anywhere and PTS gaps must fail the film. A
+repeated slot that carries a new caption, a slowly creeping still scene and a still scene with no
+repeated frame must not.
 """
 
 import json
