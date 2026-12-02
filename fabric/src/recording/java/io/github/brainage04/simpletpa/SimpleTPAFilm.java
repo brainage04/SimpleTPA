@@ -3,12 +3,14 @@ package io.github.brainage04.simpletpa;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import io.github.brainage04.minecraftmodconventions.InputOverlay;
 import io.github.brainage04.minecraftmodconventions.PerformanceOverlayPlacement;
+import io.github.brainage04.minecraftmodconventions.StepPacing;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
@@ -17,7 +19,6 @@ import java.util.function.BiConsumer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
 import net.minecraft.client.CameraType;
-import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.Font;
@@ -173,14 +174,21 @@ public final class SimpleTPAFilm {
     /** Ticks the world is given to be ready before the film fails. */
     private static final int WORLD_READY_TIMEOUT_TICKS = 200;
 
-    /** Ticks a stage runs after a teleport, so the viewer sees where it left both players. */
-    private static final int ARRIVAL_HOLD_TICKS = 16;
+    /**
+     * Ticks the server's answer or a teleport has to reach the client before the stage's end hold
+     * counts the text on screen: the command runs in the tick it is sent and its chat line or
+     * position update arrives with the next.
+     */
+    private static final int RESULT_ARRIVAL_TICKS = 3;
 
     /** Ticks the landing-check-off stage runs after the request: the fall and what follows it. */
     private static final int LANDING_OFF_FALL_TICKS = 42;
 
-    /** Ticks the fall-kept stage runs after the arrival, so it ends on the hearts the fall took. */
-    private static final int RESET_FALL_OFF_HOLD_TICKS = 20;
+    /** Ticks the player is given to settle on the happy ghast before the film checks they stand. */
+    private static final int GHAST_SETTLE_TICKS = 16;
+
+    /** Lines in the long drop's warning, which the pacing rule counts as one block each. */
+    private static final int LONG_DROP_WARNING_LINES = 3;
 
     /**
      * The long drop target's pitch, which the arrival hands to the player: looking up, so the
@@ -191,26 +199,8 @@ public final class SimpleTPAFilm {
     /** How far apart two players may be, in blocks or degrees, and still count as together. */
     private static final double TOGETHER_TOLERANCE = 0.01D;
 
-    /** Ticks the typed command stays up before Enter: 12 ticks at 20 TPS is 0.6 s. */
-    private static final int COMMAND_VISIBLE_TICKS = 12;
-
-    /** Film-added wait after the auto-accept command, long enough to read the reply. */
-    private static final int AUTO_ACCEPT_HOLD_TICKS = 6;
-
-    /** Film-added wait after the flying refusal command, long enough to read the reply. */
-    private static final int FLYING_REFUSAL_HOLD_TICKS = 18;
-
-    /** Film-added wait after the magma refusal command, long enough to read the reply. */
-    private static final int MAGMA_REFUSAL_HOLD_TICKS = 18;
-
-    /**
-     * Film-added wait after the TPA command, before the friend denies or accepts. It outlasts the
-     * typed command and is short enough that the unchanged chat stays under the 1.2 s still bar.
-     */
-    private static final int REPLY_WAIT_TICKS = 15;
-
-    /** Frames a stage keeps after its end marker, so a cut never lands on the next scene. */
-    private static final int STAGE_HOLD_TICKS = 6;
+    /** Ticks the typed command stays up before Enter: the pacing rule's half second. */
+    private static final int COMMAND_VISIBLE_TICKS = StepPacing.STEP_BASE_HOLD;
 
     /** Ticks a stage's scene is given to settle before its caption, so no cut opens mid-move. */
     private static final int SCENE_SETTLE_TICKS = 8;
@@ -294,15 +284,8 @@ public final class SimpleTPAFilm {
             ClientGameTestContext context,
             BiConsumer<ServerPlayer, ServerPlayer> afterClickedAccept) {
         String playerName = context.computeOnClient(client -> client.getUser().getName());
-        // Command suggestions would cover the chat while a command sits in the chat box. Clouds are
-        // off so none crosses the sky in the stages that look up at a target in the air. The
-        // camera is the game's third-person one, so the player is in every shot.
-        context.runOnClient(
-                client -> {
-                    client.options.autoSuggestions().set(false);
-                    client.options.cloudStatus().set(CloudStatus.OFF);
-                    client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-                });
+        // The camera is the game's third-person one, so the player is in every shot. Every other
+        // client setting comes from the film profile.
         Properties serverProperties = ClientGameTestServers.flatServerProperties();
         // The friend joins first and takes a slot, so the client needs a second one.
         serverProperties.setProperty("max-players", "2");
@@ -314,6 +297,13 @@ public final class SimpleTPAFilm {
                 server -> friend[0] = prepareWorld(server, playerName),
                 server -> {
                     try {
+                        ClientGameTestStages.allowSettingForTake(
+                                context,
+                                "cameraType",
+                                "every SimpleTPA scenario is filmed in third person (A-3498)");
+                        context.runOnClient(
+                                client ->
+                                        client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
                         context.runOnClient(
                                 client -> {
                                     client.gui.hud.getChat().clearMessages(false);
@@ -356,7 +346,7 @@ public final class SimpleTPAFilm {
                         showLandingChecks(context, server, playerName, friend[0]);
                     } finally {
                         if (stage != null) {
-                            ClientGameTestStages.endStage(context, stage, STAGE_HOLD_TICKS);
+                            ClientGameTestStages.endStage(context, stage);
                             stage = null;
                         }
                         FriendFrameCheck[] stopped = new FriendFrameCheck[1];
@@ -373,12 +363,12 @@ public final class SimpleTPAFilm {
             ClientGameTestContext context, TestDedicatedServerContext server, String playerName) {
         startStage(context, DENY);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(REPLY_WAIT_TICKS);
+        stepPause(context);
         server.runOnServer(
                 minecraftServer ->
                         SimpleTPAFakePlayerScenario.executeCommand(
                                 friend(minecraftServer), "tpdeny"));
-        context.waitTicks(16);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
     }
 
     private static void showAcceptedRequest(
@@ -387,12 +377,12 @@ public final class SimpleTPAFilm {
         reset(context, server, playerName);
         startStage(context, ACCEPT);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(REPLY_WAIT_TICKS);
+        stepPause(context);
         server.runOnServer(
                 minecraftServer ->
                         SimpleTPAFakePlayerScenario.executeCommand(
                                 friend(minecraftServer), "tpaccept"));
-        holdTogether(context, server, playerName, ARRIVAL_HOLD_TICKS);
+        holdTogether(context, server, playerName, RESULT_ARRIVAL_TICKS);
     }
 
     private static void showClickedDeny(
@@ -404,10 +394,11 @@ public final class SimpleTPAFilm {
                 minecraftServer ->
                         SimpleTPAFakePlayerScenario.executeCommand(
                                 friend(minecraftServer), "tpa " + playerName));
-        context.waitTicks(18);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
+        readChat(context);
         clickChatButton(context, server, "tpdeny");
         closeChat(context);
-        context.waitTicks(16);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
     }
 
     private static void showClickedAccept(
@@ -422,9 +413,8 @@ public final class SimpleTPAFilm {
                 minecraftServer ->
                         SimpleTPAFakePlayerScenario.executeCommand(
                                 friend(minecraftServer), "tpa " + playerName));
-        // The request line is read again while the cursor moves to the button, so 0.9 s alone on
-        // it is enough; 25 ticks made a 1.2 s still.
-        context.waitTicks(18);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
+        readChat(context);
         clickChatButton(context, server, "tpaccept");
         server.runOnServer(
                 minecraftServer ->
@@ -432,9 +422,9 @@ public final class SimpleTPAFilm {
                                 friend(minecraftServer), player(minecraftServer, playerName)));
         // The click's command opens the chat screen again, so it is closed to leave the world in
         // view.
-        context.waitTicks(10);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
         closeChat(context);
-        holdTogether(context, server, playerName, ARRIVAL_HOLD_TICKS);
+        holdTogether(context, server, playerName, RESULT_ARRIVAL_TICKS);
     }
 
     /**
@@ -483,12 +473,10 @@ public final class SimpleTPAFilm {
                         + server.computeOnServer(
                                 minecraftServer -> friend(minecraftServer).getUUID());
         context.setScreen(() -> new ChatScreen("", false));
-        context.waitTicks(10);
+        stepPause(context);
         double[] button = context.computeOnClient(client -> findRunCommand(client, full));
         context.getInput().setCursorPos(button[0], button[1]);
-        // 0.7 s on the button: in a run whose client ran slow (this stage took 4.67 s against
-        // 3.80 s) 20 ticks here made a 1.27 s still.
-        context.waitTicks(14);
+        stepPause(context);
         int litBefore = context.computeOnClient(client -> InputOverlay.litFrames(LEFT_CLICK_CAP));
         context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
         context.waitTicks(5);
@@ -527,12 +515,12 @@ public final class SimpleTPAFilm {
         startStage(context, WAITING);
         // The request lands a moment into the stage, so the caption is up before the chat line and
         // the stage is not one long still.
-        context.waitTicks(12);
+        stepPause(context);
         server.runOnServer(
                 minecraftServer ->
                         SimpleTPAFakePlayerScenario.executeCommand(
                                 friend(minecraftServer), "tpa " + playerName));
-        context.waitTicks(16);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
     }
 
     /**
@@ -664,15 +652,14 @@ public final class SimpleTPAFilm {
         reset(context, server, playerName);
         startStage(context, AUTO_ACCEPT);
         typeCommand(context, "tpautoaccept add " + FRIEND_NAME);
-        // The whitelist answers inside the command; this only leaves the reply on screen.
-        context.waitTicks(AUTO_ACCEPT_HOLD_TICKS);
+        stepPause(context);
         // The whitelist answers the request inside the command, so the friend has arrived on the
         // player by the end of it.
         server.runOnServer(
                 minecraftServer ->
                         SimpleTPAFakePlayerScenario.executeCommand(
                                 friend(minecraftServer), "tpa " + playerName));
-        holdTogether(context, server, playerName, ARRIVAL_HOLD_TICKS);
+        holdTogether(context, server, playerName, RESULT_ARRIVAL_TICKS);
     }
 
     /**
@@ -698,7 +685,7 @@ public final class SimpleTPAFilm {
                 });
         startStage(context, NOTHING_TO_LAND_ON);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(16);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
@@ -732,7 +719,7 @@ public final class SimpleTPAFilm {
                 });
         startStage(context, FLYING_TARGET);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(FLYING_REFUSAL_HOLD_TICKS);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
@@ -757,9 +744,8 @@ public final class SimpleTPAFilm {
         // the friend's seat, so the two players are not on one spot here, and the film leaves them
         // where the mod put them.
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(16);
+        context.waitTicks(GHAST_SETTLE_TICKS);
         assertOnGhast(context, server, friend);
-        context.waitTicks(6);
 
         endStage(context);
         reset(context, server, playerName);
@@ -785,7 +771,7 @@ public final class SimpleTPAFilm {
         // had before. The repeat is sent four ticks after it is typed rather than twenty, so its
         // line is still up when the stage ends: the arrival, the fall and the landing take 1.4 s,
         // and the line lasts two.
-        context.waitTicks(20);
+        ClientGameTestStages.hold(context, StepPacing.holdTicks(LONG_DROP_WARNING_LINES));
         context.runOnClient(client -> InputOverlay.clear());
         typeCommand(context, "tpa " + FRIEND_NAME, 4);
         // The arrival is six blocks up, so the player falls to the floor while the friend stays.
@@ -809,7 +795,7 @@ public final class SimpleTPAFilm {
                 });
         startStage(context, SHORT_DROP);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(16);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
@@ -822,7 +808,7 @@ public final class SimpleTPAFilm {
                 });
         startStage(context, ON_MAGMA);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(MAGMA_REFUSAL_HOLD_TICKS);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
@@ -838,7 +824,7 @@ public final class SimpleTPAFilm {
                 });
         startStage(context, CREATIVE);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        holdTogether(context, server, playerName, ARRIVAL_HOLD_TICKS);
+        holdTogether(context, server, playerName, RESULT_ARRIVAL_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
@@ -850,7 +836,7 @@ public final class SimpleTPAFilm {
                 });
         startStage(context, ON_POWDER_SNOW);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(16);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
@@ -864,7 +850,7 @@ public final class SimpleTPAFilm {
                 });
         startStage(context, LANDING_CHECKS_OFF);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(ARRIVAL_HOLD_TICKS);
+        context.waitTicks(RESULT_ARRIVAL_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
@@ -890,7 +876,7 @@ public final class SimpleTPAFilm {
         waitForFall(context, server, playerName);
         context.getInput().pressKey(InputConstants.KEY_RETURN);
         // The arrival keeps the fall, so the landing hurts: the stage ends on the hearts it took.
-        holdTogether(context, server, playerName, RESET_FALL_OFF_HOLD_TICKS);
+        holdTogether(context, server, playerName, RESULT_ARRIVAL_TICKS);
 
         endStage(context);
         reset(context, server, playerName);
@@ -907,7 +893,7 @@ public final class SimpleTPAFilm {
         typeCommandWithoutEnter(context, "tpa " + FRIEND_NAME, 0);
         waitForFall(context, server, playerName);
         context.getInput().pressKey(InputConstants.KEY_RETURN);
-        holdTogether(context, server, playerName, ARRIVAL_HOLD_TICKS);
+        holdTogether(context, server, playerName, RESULT_ARRIVAL_TICKS);
     }
 
     /**
@@ -1107,7 +1093,20 @@ public final class SimpleTPAFilm {
             ClientGameTestContext context, String command, int visibleTicks) {
         context.setScreen(() -> new ChatScreen("", false));
         context.getInput().typeChars("/" + command);
-        context.waitTicks(visibleTicks);
+        if (visibleTicks > 0) {
+            ClientGameTestStages.hold(context, visibleTicks);
+        }
+    }
+
+    /** One film step with nothing to read yet: the pacing rule's base hold, declared as a hold. */
+    private static void stepPause(ClientGameTestContext context) {
+        ClientGameTestStages.hold(context, StepPacing.STEP_BASE_HOLD);
+    }
+
+    /** A step whose text is the chat: the pacing rule's hold for the lines drawn now. */
+    private static void readChat(ClientGameTestContext context) {
+        ClientGameTestStages.hold(
+                context, StepPacing.holdTicks(ClientGameTestCommands.visibleChatLines(context)));
     }
 
     /**
@@ -1133,7 +1132,7 @@ public final class SimpleTPAFilm {
      */
     private static void endStage(ClientGameTestContext context) {
         if (stage != null) {
-            ClientGameTestStages.endStage(context, stage, STAGE_HOLD_TICKS);
+            ClientGameTestStages.endStage(context, stage);
             stage = null;
         }
     }
