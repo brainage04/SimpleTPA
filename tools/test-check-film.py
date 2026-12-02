@@ -52,6 +52,70 @@ ACCEPT_STAGE = "simpletpa.accept"
 ACCEPT_FPS = 30
 # Frame 60 sits inside the 58-tick post-teleport hold (about frames 30-119 of accept-take4.mp4).
 HOLD_EXACT_DUPLICATE_FRAME = 60
+MILLIS_PER_SECOND = 1000.0
+SYNTH_DURATION_SECONDS = 4
+SYNTH_CLIP_FRAMES = 60
+MERGED_CLIP_FRAMES = 70
+SYNTH_BASE_MS = 10_000.0
+SECOND_STAGE_OFFSET_MS = 10_000.0
+LUMA_MIDPOINT = 128
+OUTSIDE_HOLD_START_FRAME = 10
+OUTSIDE_HOLD_END_FRAME = 20
+OUTSIDE_HOLD_INSIDE_FRAME = 15
+OUTSIDE_HOLD_OUTSIDE_FRAME = 45
+DELAYED_ORIGIN_SHIFT_FRAMES = 6
+DELAYED_HOLD_START_FRAME = 15
+DELAYED_HOLD_END_FRAME = 27
+DELAYED_INSIDE_TRUE_HOLD_FRAME = 11
+DELAYED_OUTSIDE_TRUE_HOLD_FRAME = 25
+MERGED_A_HOLD_START_FRAME = 15
+MERGED_A_END_FRAME = 30
+MERGED_B_START_FRAME = 33
+MERGED_B_END_FRAME = 66
+MERGED_TRAIL_REPEAT_FRAME = 32
+MERGED_B_MOVING_REPEAT_FRAME = 34
+TWO_STAGE_SPLIT_FRAME = 30
+SECOND_STAGE_HOLD_END_REL_FRAME = 15
+SECOND_STAGE_HOLD_REPEAT_FRAME = 35
+
+
+def frame_millis(base_ms, frame):
+    return base_ms + frame / ACCEPT_FPS * MILLIS_PER_SECOND
+
+
+def write_events(path, records):
+    path.write_text("".join(json.dumps(record) + "\n" for record in records))
+
+
+def synthetic_candidate_clip(video, total_frames, repeat_frames):
+    """Synthesize a 30 fps moving clip with non-exact candidate repeats at `repeat_frames`."""
+    filters = ["format=yuv420p"]
+    for frame in sorted(repeat_frames):
+        filters.append(f"loop=loop=1:size=1:start={frame}")
+    filters.append(f"trim=end_frame={total_frames}")
+    filters.append(f"settb=1/{ACCEPT_FPS}")
+    filters.append("setpts=N")
+    if repeat_frames:
+        condition = "+".join(f"eq(N\\,{frame})" for frame in sorted(repeat_frames))
+        filters.append(
+            f"geq=lum='if(({condition})*eq(X\\,0)*eq(Y\\,0)\\,"
+            f"if(gt(lum(X\\,Y)\\,{LUMA_MIDPOINT})\\,lum(X\\,Y)-1\\,lum(X\\,Y)+1)\\,"
+            f"lum(X\\,Y))':cb='cb(X,Y)':cr='cr(X,Y)'"
+        )
+    run([
+        "ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-t", str(SYNTH_DURATION_SECONDS),
+        "-i", MOVING_SOURCE, "-vf", ",".join(filters), *TEST_ENCODE, str(video),
+    ])
+
+
+def assert_clean_failure(code, report, stderr, label, *expected_tokens):
+    print(f"{label}: exit {code}, stderr {stderr.strip()}")
+    assert code != 0, f"{label} succeeded unexpectedly"
+    assert report is None, f"{label} wrote a report despite failing"
+    assert "Traceback" not in stderr, f"{label} printed a traceback: {stderr}"
+    assert "check-film:" in stderr, f"{label} did not print a check-film error: {stderr}"
+    for token in expected_tokens:
+        assert token in stderr, f"{label} error did not mention {token!r}: {stderr}"
 
 
 def run_check(video, stages, report_path, events=None):
@@ -196,9 +260,15 @@ with tempfile.TemporaryDirectory() as folder:
         "-vf", f"loop=loop=1:size=1:start={HOLD_EXACT_DUPLICATE_FRAME},settb=1/{ACCEPT_FPS},setpts=N",
         "-fps_mode", "passthrough", "-an", *TEST_ENCODE, str(hold_dup),
     ])
+    accept_source_start_ms = json.loads(ACCEPT_STAGES.read_text())[0]["sourceStartMillis"]
     hold_dup_stages = work / "accept-hold-dup.stages.json"
     hold_dup_stages.write_text(json.dumps([
-        {"stage": ACCEPT_STAGE, "startFrame": 0, "endFrameExclusive": frame_count(hold_dup)}
+        {
+            "stage": ACCEPT_STAGE,
+            "startFrame": 0,
+            "endFrameExclusive": frame_count(hold_dup),
+            "sourceStartMillis": accept_source_start_ms,
+        }
     ]))
     code, report, stderr = run_check(
         hold_dup, hold_dup_stages, work / "accept-hold-dup.report.json", events=ACCEPT_EVENTS,
@@ -210,3 +280,212 @@ with tempfile.TemporaryDirectory() as folder:
     assert code != 0, "an exact duplicate inside a declared hold passed with --events"
     assert stage["exactRepeatedFrames"] == 1, "the exact duplicate inside the hold was not found"
     assert stage["repeatedFrames"] == 1, "the exact duplicate inside the hold did not fail the stage"
+
+    outside_video = work / "outside-hold.mp4"
+    synthetic_candidate_clip(
+        outside_video, SYNTH_CLIP_FRAMES, [OUTSIDE_HOLD_INSIDE_FRAME, OUTSIDE_HOLD_OUTSIDE_FRAME],
+    )
+    outside_stages = work / "outside-hold.stages.json"
+    outside_stages.write_text(json.dumps([
+        {
+            "stage": "outside",
+            "startFrame": 0,
+            "endFrameExclusive": SYNTH_CLIP_FRAMES,
+            "sourceStartMillis": SYNTH_BASE_MS,
+        }
+    ]))
+    outside_events = work / "outside-hold.events.jsonl"
+    write_events(outside_events, [
+        {"event": "stage_start", "stage_id": "outside", "time_millis": SYNTH_BASE_MS},
+        {"event": "hold_start", "time_millis": frame_millis(SYNTH_BASE_MS, OUTSIDE_HOLD_START_FRAME)},
+        {"event": "hold_end", "time_millis": frame_millis(SYNTH_BASE_MS, OUTSIDE_HOLD_END_FRAME)},
+        {"event": "stage_end", "stage_id": "outside", "time_millis": frame_millis(SYNTH_BASE_MS, SYNTH_CLIP_FRAMES)},
+    ])
+    code, report, stderr = run_check(
+        outside_video, outside_stages, work / "outside-hold.report.json", events=outside_events,
+    )
+    assert report is not None, f"outside-hold wrote no report: {stderr}"
+    stage = report["stages"][0]
+    print(f"non-exact repeat outside hold with --events: exit {code}, "
+          f"repeats {stage['repeatedFrames']}, exact {stage['exactRepeatedFrames']}, "
+          f"still {stage['stillSceneNearIdenticalFrames']}")
+    assert code != 0, "a non-exact repeat outside a declared hold passed with --events"
+    assert stage["exactRepeatedFrames"] == 0, "synthetic repeat was exact"
+    assert stage["repeatedFrames"] == 1, "only the outside-hold repeat should fail"
+    assert stage["stillSceneNearIdenticalFrames"] == 1, "the inside-hold repeat should count as still"
+
+    delayed_origin_ms = frame_millis(SYNTH_BASE_MS, DELAYED_ORIGIN_SHIFT_FRAMES)
+    delayed_stages = work / "delayed-origin.stages.json"
+    delayed_stages.write_text(json.dumps([
+        {
+            "stage": "delayed",
+            "startFrame": 0,
+            "endFrameExclusive": SYNTH_CLIP_FRAMES,
+            "sourceStartMillis": delayed_origin_ms,
+        }
+    ]))
+    delayed_events = work / "delayed-origin.events.jsonl"
+    write_events(delayed_events, [
+        {"event": "stage_start", "stage_id": "delayed", "time_millis": SYNTH_BASE_MS},
+        {"event": "hold_start", "time_millis": frame_millis(SYNTH_BASE_MS, DELAYED_HOLD_START_FRAME)},
+        {"event": "hold_end", "time_millis": frame_millis(SYNTH_BASE_MS, DELAYED_HOLD_END_FRAME)},
+        {"event": "stage_end", "stage_id": "delayed", "time_millis": frame_millis(delayed_origin_ms, SYNTH_CLIP_FRAMES)},
+    ])
+    delayed_inside_video = work / "delayed-inside.mp4"
+    synthetic_candidate_clip(delayed_inside_video, SYNTH_CLIP_FRAMES, [DELAYED_INSIDE_TRUE_HOLD_FRAME])
+    code, report, stderr = run_check(
+        delayed_inside_video, delayed_stages, work / "delayed-inside.report.json", events=delayed_events,
+    )
+    assert report is not None, f"delayed-origin inside-hold wrote no report: {stderr}"
+    stage = report["stages"][0]
+    print(f"delayed origin inside true hold: exit {code}, repeats {stage['repeatedFrames']}, "
+          f"still {stage['stillSceneNearIdenticalFrames']}")
+    assert code == 0, f"delayed-origin repeat inside true hold failed: {stage}"
+    assert stage["repeatedFrames"] == 0, "delayed-origin hold mapped from stage_start instead of sourceStartMillis"
+    assert stage["stillSceneNearIdenticalFrames"] == 1, "delayed-origin hold repeat was not counted as still"
+
+    delayed_outside_video = work / "delayed-outside.mp4"
+    synthetic_candidate_clip(delayed_outside_video, SYNTH_CLIP_FRAMES, [DELAYED_OUTSIDE_TRUE_HOLD_FRAME])
+    code, report, stderr = run_check(
+        delayed_outside_video, delayed_stages, work / "delayed-outside.report.json", events=delayed_events,
+    )
+    assert report is not None, f"delayed-origin outside-hold wrote no report: {stderr}"
+    stage = report["stages"][0]
+    print(f"delayed origin outside true hold: exit {code}, repeats {stage['repeatedFrames']}, "
+          f"exact {stage['exactRepeatedFrames']}")
+    assert code != 0, "delayed-origin repeat outside true hold was wrongly excused"
+    assert stage["exactRepeatedFrames"] == 0, "synthetic repeat was exact"
+    assert stage["repeatedFrames"] == 1, "delayed-origin repeat outside true hold did not fail"
+
+    merged_stages = work / "merged.stages.json"
+    merged_stages.write_text(json.dumps([
+        {
+            "stage": "a+b",
+            "startFrame": 0,
+            "endFrameExclusive": MERGED_CLIP_FRAMES,
+            "sourceStartMillis": SYNTH_BASE_MS,
+        }
+    ]))
+    merged_events = work / "merged.events.jsonl"
+    write_events(merged_events, [
+        {"event": "stage_start", "stage_id": "a", "time_millis": SYNTH_BASE_MS},
+        {"event": "hold_start", "time_millis": frame_millis(SYNTH_BASE_MS, MERGED_A_HOLD_START_FRAME)},
+        {"event": "hold_end", "time_millis": frame_millis(SYNTH_BASE_MS, MERGED_A_END_FRAME)},
+        {"event": "stage_end", "stage_id": "a", "time_millis": frame_millis(SYNTH_BASE_MS, MERGED_A_END_FRAME)},
+        {"event": "stage_start", "stage_id": "b", "time_millis": frame_millis(SYNTH_BASE_MS, MERGED_B_START_FRAME)},
+        {"event": "stage_end", "stage_id": "b", "time_millis": frame_millis(SYNTH_BASE_MS, MERGED_B_END_FRAME)},
+    ])
+    merged_trail_video = work / "merged-trail.mp4"
+    synthetic_candidate_clip(merged_trail_video, MERGED_CLIP_FRAMES, [MERGED_TRAIL_REPEAT_FRAME])
+    code, report, stderr = run_check(
+        merged_trail_video, merged_stages, work / "merged-trail.report.json", events=merged_events,
+    )
+    assert report is not None, f"merged-stage trail wrote no report: {stderr}"
+    stage = report["stages"][0]
+    print(f"merged stage a+b trail repeat: exit {code}, repeats {stage['repeatedFrames']}, "
+          f"still {stage['stillSceneNearIdenticalFrames']}")
+    assert code == 0, f"merged stage a+b trail repeat failed: {stage}"
+    assert stage["repeatedFrames"] == 0, "a's pacing hold did not cover the trail before b's start"
+    assert stage["stillSceneNearIdenticalFrames"] == 1, "merged trail repeat was not counted as still"
+
+    merged_spill_video = work / "merged-spill.mp4"
+    synthetic_candidate_clip(
+        merged_spill_video, MERGED_CLIP_FRAMES, [MERGED_TRAIL_REPEAT_FRAME, MERGED_B_MOVING_REPEAT_FRAME],
+    )
+    code, report, stderr = run_check(
+        merged_spill_video, merged_stages, work / "merged-spill.report.json", events=merged_events,
+    )
+    assert report is not None, f"merged-stage spill wrote no report: {stderr}"
+    stage = report["stages"][0]
+    print(f"merged stage a+b trail plus b moving repeat: exit {code}, "
+          f"repeats {stage['repeatedFrames']}, exact {stage['exactRepeatedFrames']}, "
+          f"still {stage['stillSceneNearIdenticalFrames']}")
+    assert code != 0, "a's trail extension spilled into b's moving frames"
+    assert stage["exactRepeatedFrames"] == 0, "synthetic repeat was exact"
+    assert stage["repeatedFrames"] == 1, "b's moving repeat did not fail"
+    assert stage["stillSceneNearIdenticalFrames"] == 1, "a's trail repeat should remain still"
+
+    second_origin_ms = SYNTH_BASE_MS + SECOND_STAGE_OFFSET_MS
+    boundary_video = work / "start-frame-boundary.mp4"
+    synthetic_candidate_clip(
+        boundary_video, SYNTH_CLIP_FRAMES, [TWO_STAGE_SPLIT_FRAME, SECOND_STAGE_HOLD_REPEAT_FRAME],
+    )
+    boundary_stages = work / "start-frame-boundary.stages.json"
+    boundary_stages.write_text(json.dumps([
+        {
+            "stage": "first",
+            "startFrame": 0,
+            "endFrameExclusive": TWO_STAGE_SPLIT_FRAME,
+            "sourceStartMillis": SYNTH_BASE_MS,
+        },
+        {
+            "stage": "second",
+            "startFrame": TWO_STAGE_SPLIT_FRAME,
+            "endFrameExclusive": SYNTH_CLIP_FRAMES,
+            "sourceStartMillis": second_origin_ms,
+        },
+    ]))
+    boundary_events = work / "start-frame-boundary.events.jsonl"
+    write_events(boundary_events, [
+        {"event": "stage_start", "stage_id": "first", "time_millis": SYNTH_BASE_MS},
+        {"event": "stage_end", "stage_id": "first", "time_millis": frame_millis(SYNTH_BASE_MS, TWO_STAGE_SPLIT_FRAME)},
+        {"event": "stage_start", "stage_id": "second", "time_millis": second_origin_ms},
+        {"event": "hold_start", "time_millis": second_origin_ms},
+        {"event": "hold_end", "time_millis": frame_millis(second_origin_ms, SECOND_STAGE_HOLD_END_REL_FRAME)},
+        {"event": "stage_end", "stage_id": "second", "time_millis": frame_millis(second_origin_ms, TWO_STAGE_SPLIT_FRAME)},
+    ])
+    code, report, stderr = run_check(
+        boundary_video, boundary_stages, work / "start-frame-boundary.report.json", events=boundary_events,
+    )
+    assert report is not None, f"startFrame boundary wrote no report: {stderr}"
+    second_stage = report["stages"][1]
+    print(f"stage startFrame with hold from stage_start: exit {code}, "
+          f"repeats {second_stage['repeatedFrames']}, exact {second_stage['exactRepeatedFrames']}, "
+          f"still {second_stage['stillSceneNearIdenticalFrames']}")
+    assert code != 0, "a candidate repeat on startFrame was excused by a hold"
+    assert report["stages"][0]["repeatedFrames"] == 0, "first stage had unexpected repeat"
+    assert second_stage["exactRepeatedFrames"] == 0, "synthetic repeat was exact"
+    assert second_stage["repeatedFrames"] == 1, "startFrame repeat was not flagged"
+    assert second_stage["stillSceneNearIdenticalFrames"] == 1, "interior hold repeat should count as still"
+
+    unclosed_hold_events = work / "unclosed-hold.events.jsonl"
+    write_events(unclosed_hold_events, [
+        {"event": "stage_start", "stage_id": "outside", "time_millis": SYNTH_BASE_MS},
+        {"event": "hold_start", "time_millis": frame_millis(SYNTH_BASE_MS, OUTSIDE_HOLD_START_FRAME)},
+    ])
+    code, report, stderr = run_check(
+        outside_video, outside_stages, work / "unclosed-hold.report.json", events=unclosed_hold_events,
+    )
+    assert_clean_failure(code, report, stderr, "unclosed hold", "unclosed hold")
+
+    mismatched_end_events = work / "mismatched-stage-end.events.jsonl"
+    write_events(mismatched_end_events, [
+        {"event": "stage_start", "stage_id": "outside", "time_millis": SYNTH_BASE_MS},
+        {"event": "stage_end", "stage_id": "other", "time_millis": frame_millis(SYNTH_BASE_MS, SYNTH_CLIP_FRAMES)},
+    ])
+    code, report, stderr = run_check(
+        outside_video, outside_stages, work / "mismatched-stage-end.report.json", events=mismatched_end_events,
+    )
+    assert_clean_failure(code, report, stderr, "mismatched stage_end", "other", "outside")
+
+    nested_start_events = work / "nested-stage-start.events.jsonl"
+    write_events(nested_start_events, [
+        {"event": "stage_start", "stage_id": "outside", "time_millis": SYNTH_BASE_MS},
+        {"event": "stage_start", "stage_id": "second", "time_millis": frame_millis(SYNTH_BASE_MS, OUTSIDE_HOLD_START_FRAME)},
+        {"event": "stage_end", "stage_id": "second", "time_millis": frame_millis(SYNTH_BASE_MS, SYNTH_CLIP_FRAMES)},
+    ])
+    code, report, stderr = run_check(
+        outside_video, outside_stages, work / "nested-stage-start.report.json", events=nested_start_events,
+    )
+    assert_clean_failure(code, report, stderr, "nested stage_start", "still open")
+
+    missing_origin_stages = work / "missing-origin.stages.json"
+    missing_origin_stages.write_text(json.dumps([
+        {"stage": "outside", "startFrame": 0, "endFrameExclusive": SYNTH_CLIP_FRAMES}
+    ]))
+    code, report, stderr = run_check(
+        outside_video, missing_origin_stages, work / "missing-origin.report.json", events=outside_events,
+    )
+    assert_clean_failure(
+        code, report, stderr, "missing sourceStartMillis", "sourceStartMillis", "trim_stages.py",
+    )
