@@ -1,20 +1,15 @@
 package io.github.brainage04.simpletpa;
 
+import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.minecraft.client.DeltaTracker;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -25,11 +20,12 @@ import net.minecraft.util.Mth;
  *
  * <p>Every server tick that a stage is open it reads both players from the dedicated server (their
  * {@code position()}, {@code getYRot()} and {@code getXRot()}, not the client's interpolated render
- * values), keeps the latest reading for the on-screen readout and appends one line to the CSV at
- * {@value #CSV_ENV}. The client's own player is driven by the client, so the server's value for it
- * is the position the client last sent.
+ * values), shows them in the recording HUD's top-left table and appends one line to the CSV at
+ * {@value #CSV_ENV}. When no stage is open or when {@link #stop()} runs, it clears the table. The
+ * client's own player is driven by the client, so the server's value for it is the position the
+ * client last sent.
  */
-final class PoseProof implements HudElement {
+final class PoseProof {
     static final String ENABLE_ENV = "SIMPLETPA_SHOW_POSES";
     static final String CSV_ENV = "SIMPLETPA_POSES_CSV";
 
@@ -39,26 +35,18 @@ final class PoseProof implements HudElement {
     /** Two rotations closer than this, in degrees, count as the same. */
     static final double ROTATION_TOLERANCE = 0.05D;
 
-    private static final Identifier ID =
-            Identifier.fromNamespaceAndPath(SimpleTPA.MOD_ID, "pose_proof");
-    private static final int MARGIN = 5;
-    private static final int LINE_HEIGHT = 10;
-    private static final int BACKGROUND = 0xB0000000;
-    private static final int LEGEND_COLOUR = 0xFFAAAAAA;
-    private static final int TEXT_COLOUR = 0xFFFFFFFF;
-    private static final int SAME_COLOUR = 0xFF55FF55;
-    private static final int DIFFERENT_COLOUR = 0xFFFF5555;
+    private static final String TABLE_HEADER = "Server values";
+    private static final List<String> TABLE_COLUMNS = List.of("", "x", "y", "z", "yaw", "pitch");
     private static final String CSV_HEADER =
             "stage,server_tick,epoch_ms,player_x,player_y,player_z,player_yaw,player_pitch,"
                     + "friend_x,friend_y,friend_z,friend_yaw,friend_pitch,pos_diff,rot_diff,same";
 
-    private static PoseProof active;
+    private static volatile PoseProof active;
 
     private final String playerName;
     private final String friendName;
     private final Supplier<String> stage;
     private final BufferedWriter csv;
-    private volatile Reading latest;
 
     private record Reading(
             int tick,
@@ -84,7 +72,7 @@ final class PoseProof implements HudElement {
         return "true".equals(System.getenv(ENABLE_ENV));
     }
 
-    /** Starts reading both players each server tick and drawing the readout. */
+    /** Starts reading both players each server tick and updating the HUD table. */
     static void start(String playerName, String friendName, Supplier<String> stage) {
         if (active != null) {
             throw new IllegalStateException("The pose proof is already running.");
@@ -106,18 +94,17 @@ final class PoseProof implements HudElement {
         PoseProof proof = new PoseProof(playerName, friendName, stage, writer);
         active = proof;
         ServerTickEvents.END_SERVER_TICK.register(proof::readServer);
-        HudElementRegistry.addLast(ID, proof);
     }
 
-    /** Stops drawing and closes the CSV. */
+    /** Stops reading poses, clears the HUD table and closes the CSV. */
     static void stop() {
         PoseProof proof = active;
         if (proof == null) {
             return;
         }
         active = null;
-        HudElementRegistry.removeElement(ID);
         synchronized (proof) {
+            ClientGameTestRecorder.clearTable();
             try {
                 proof.csv.close();
             } catch (IOException exception) {
@@ -130,10 +117,14 @@ final class PoseProof implements HudElement {
         if (active != this) {
             return;
         }
+        String current = stage.get();
+        if (current == null) {
+            ClientGameTestRecorder.clearTable();
+            return;
+        }
         ServerPlayer player = server.getPlayerList().getPlayerByName(playerName);
         ServerPlayer friend = server.getPlayerList().getPlayerByName(friendName);
-        String current = stage.get();
-        if (player == null || friend == null || current == null) {
+        if (player == null || friend == null) {
             return;
         }
         double[] playerPose = pose(player);
@@ -153,7 +144,7 @@ final class PoseProof implements HudElement {
                         friendPose,
                         positionDifference,
                         rotationDifference);
-        latest = reading;
+        updateTable(reading);
         try {
             csv.write(
                     String.format(
@@ -181,61 +172,36 @@ final class PoseProof implements HudElement {
         }
     }
 
+    private static void updateTable(Reading reading) {
+        String status =
+                String.format(
+                        Locale.ROOT,
+                        "Same pos/rot: %s (%.3f blocks, %.1f deg), tick %d",
+                        reading.same() ? "YES" : "NO",
+                        reading.positionDifference(),
+                        reading.rotationDifference(),
+                        reading.tick());
+        ClientGameTestRecorder.showTable(
+                TABLE_HEADER,
+                TABLE_COLUMNS,
+                List.of(row("you", reading.player()), row("friend", reading.friend())),
+                status,
+                reading.same());
+    }
+
+    private static List<String> row(String label, double[] pose) {
+        return List.of(
+                label,
+                String.format(Locale.ROOT, "%.3f", pose[0]),
+                String.format(Locale.ROOT, "%.3f", pose[1]),
+                String.format(Locale.ROOT, "%.3f", pose[2]),
+                String.format(Locale.ROOT, "%.1f", pose[3]),
+                String.format(Locale.ROOT, "%.1f", pose[4]));
+    }
+
     private static double[] pose(ServerPlayer player) {
         return new double[] {
             player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot()
         };
-    }
-
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
-        Reading reading = latest;
-        if (reading == null || stage.get() == null) {
-            return;
-        }
-        Minecraft client = Minecraft.getInstance();
-        Font font = client.font;
-        String[] lines = {
-            "server values   x  y  z   yaw / pitch",
-            "you     " + format(reading.player()),
-            "friend  " + format(reading.friend()),
-            String.format(
-                    Locale.ROOT,
-                    "same pos/rot: %s   (%.3f blocks, %.1f deg)   tick %d",
-                    reading.same() ? "YES" : "NO",
-                    reading.positionDifference(),
-                    reading.rotationDifference(),
-                    reading.tick())
-        };
-        int width = 0;
-        for (String line : lines) {
-            width = Math.max(width, font.width(line));
-        }
-        graphics.fill(
-                MARGIN - 2,
-                MARGIN - 2,
-                MARGIN + width + 2,
-                MARGIN + lines.length * LINE_HEIGHT,
-                BACKGROUND);
-        for (int index = 0; index < lines.length; index++) {
-            int colour =
-                    index == 0
-                            ? LEGEND_COLOUR
-                            : index == lines.length - 1
-                                    ? (reading.same() ? SAME_COLOUR : DIFFERENT_COLOUR)
-                                    : TEXT_COLOUR;
-            graphics.text(font, lines[index], MARGIN, MARGIN + index * LINE_HEIGHT, colour, true);
-        }
-    }
-
-    private static String format(double[] pose) {
-        return String.format(
-                Locale.ROOT,
-                "%.3f %.3f %.3f   %.1f / %.1f",
-                pose[0],
-                pose[1],
-                pose[2],
-                pose[3],
-                pose[4]);
     }
 }
