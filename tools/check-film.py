@@ -277,6 +277,8 @@ def read_stage_holds(events_path):
             current_stage = None
     if open_hold_start is not None:
         raise ValueError(f"{events_path} ends with an unclosed hold")
+    if current_stage is not None:
+        raise ValueError(f"{events_path} ends with an unclosed stage {current_stage['stage']}")
     return stages_by_id
 
 
