@@ -27,6 +27,20 @@ FIRST_STAGE_FRAMES = 45
 GROUND = f"color=c=0x808080:s={WIDTH}x{HEIGHT}"
 BOX = "color=c=white:s=160x160"
 BOX_PLACEMENT = "overlay=x=40+300*t:y=300"
+# Enough separate repeats to overflow ffmpeg's linear select expression depth limit (100 additions),
+# plus one consecutive repeat so a second round also exercises pair_statistics on the split runs.
+MANY_SECONDS = 12
+MANY_REPEAT_PERIOD = 3
+MANY_DOUBLE_REPEAT_FRAME = 4
+MANY_BOX_STEP = 10
+MANY_BOX_SPAN = 1040
+MANY_PLACEMENT = (
+    f"overlay=x=40+mod({MANY_BOX_STEP}*(n-floor(n/{MANY_REPEAT_PERIOD})"
+    f"-gte(n\\,{MANY_DOUBLE_REPEAT_FRAME}))\\,{MANY_BOX_SPAN}):y=300"
+)
+# overlay's frame counter n starts at 1, so n=1..360 has 120 multiples of 3 plus the extra repeat at n=4.
+MANY_DROPPED = MANY_SECONDS * FPS // MANY_REPEAT_PERIOD + 1
+MANY_FIRST_STAGE_FRAMES = MANY_SECONDS * FPS // 2
 # On the slot the loop repeats, luma matches the ground to within 2 and V moves by 21.
 CHROMA_ONLY = f"drawbox=x=100:y=100:w=24:h=24:color=0xA07380:t=fill:enable='gte(n,{CHANGED_SLOT})'"
 # A 5x7 white-ish digit, 60 levels over the ground.
@@ -67,14 +81,15 @@ def probe(video, stream, entry, count_frames=False):
     return run(command).strip()
 
 
-def make_film(video, extra=(), loops=REPEATED_SLOTS, fps=FPS, loop_count=1):
+def make_film(video, extra=(), loops=REPEATED_SLOTS, fps=FPS, loop_count=1,
+              seconds=SECONDS, placement=BOX_PLACEMENT):
     loop_filters = [f"loop=loop={loop_count}:size=1:start={slot}" for slot in loops]
-    chain = ",".join([BOX_PLACEMENT, *loop_filters, *extra])
+    chain = ",".join([placement, *loop_filters, *extra])
     run([
         "ffmpeg", "-v", "error", "-y",
-        "-f", "lavfi", "-t", str(SECONDS), "-i", f"{GROUND}:r={fps}",
-        "-f", "lavfi", "-t", str(SECONDS), "-i", f"{BOX}:r={fps}",
-        "-f", "lavfi", "-t", str(SECONDS), "-i", "sine=frequency=440:sample_rate=48000",
+        "-f", "lavfi", "-t", str(seconds), "-i", f"{GROUND}:r={fps}",
+        "-f", "lavfi", "-t", str(seconds), "-i", f"{BOX}:r={fps}",
+        "-f", "lavfi", "-t", str(seconds), "-i", "sine=frequency=440:sample_rate=48000",
         "-filter_complex", f"[0:v][1:v]{chain}[v]", "-map", "[v]", "-map", "2:a",
         "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
         "-c:a", "aac", str(video),
@@ -164,4 +179,31 @@ with tempfile.TemporaryDirectory() as folder:
     result, report, out, out_stages, frames = recut(work, "slow", film)
     assert result.returncode != 0, "a 25 fps film was recut"
     assert "30 fps" in result.stderr
+
+    film = work / "many.mp4"
+    make_film(film, loops=(), seconds=MANY_SECONDS, placement=MANY_PLACEMENT)
+    result, report, out, out_stages, frames = recut(
+        work, "many", film, stages_frames=MANY_FIRST_STAGE_FRAMES,
+    )
+    assert result.returncode == 0, result.stderr
+    assert report["framesDropped"] == MANY_DROPPED, (
+        f"dropped {report['framesDropped']}, not {MANY_DROPPED}"
+    )
+    assert len(report["droppedPerRound"]) >= 2, (
+        f"expected multiple rounds to exercise pair_statistics on split runs: {report['droppedPerRound']}"
+    )
+    assert int(probe(out, "v:0", "nb_read_frames", count_frames=True)) == frames - MANY_DROPPED
+    audio_before = float(probe(film, "a:0", "duration"))
+    audio_after = float(probe(out, "a:0", "duration"))
+    expected = audio_before - MANY_DROPPED / FPS
+    assert abs(audio_after - expected) <= AUDIO_TOLERANCE_SECONDS, (
+        f"audio {audio_after:.3f}s, expected {expected:.3f}s after dropping {MANY_DROPPED} slots"
+    )
+    new_stages = json.loads(out_stages.read_text())
+    assert new_stages[0]["startFrame"] == 0
+    assert new_stages[0]["endFrameExclusive"] == new_stages[1]["startFrame"]
+    assert new_stages[1]["endFrameExclusive"] == frames - MANY_DROPPED
+    check = subprocess.run(["python3", str(CHECK), str(out), str(out_stages)],
+                           capture_output=True, text=True)
+    assert check.returncode == 0, "the many-cuts recut film still fails the film check:\n" + check.stdout
     print("recut: ok")
