@@ -28,7 +28,7 @@ def _time(event):
 def _ordered(events, kinds):
     found = [(time, event) for event in events if event.get("event") in kinds
              for time in [_time(event)] if time is not None]
-    return sorted(found)
+    return sorted(found, key=lambda pair: pair[0])
 
 
 def _inside(times, start_ms, end_ms):
