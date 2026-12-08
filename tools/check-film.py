@@ -15,8 +15,8 @@ When --events gives the recording's mmc-events-1 log, candidate repeats inside a
 (hold_start to hold_end) are judged as still-scene frames instead of repeats in a moving scene,
 while exact repeats still fail everywhere. Outside a hold a candidate repeat is a warning when
 the events log shows no stall across the pair. Client tick and server_tick_timing events prove
-progress; client tick completion gaps over CLIENT_TICK_STALL_MS, missing server ticks and late
-render or video frames make it a failure. Exact repeats stay failures everywhere. The --events
+progress; client tick completion gaps over CLIENT_TICK_STALL_MS, missing server ticks, late render or
+video frames, and the absence of positive progress evidence make it a failure. Exact repeats stay failures everywhere. The --events
 option expects the uncut stage timeline
 that trim_stages.py wrote (with sourceStartMillis on every stage), not a film recut-repeats.py
 has edited. A run of more than SHORT_REPEAT_RUN_FRAMES candidate pairs is a scripted hold, and no
