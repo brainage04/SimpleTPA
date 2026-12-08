@@ -309,9 +309,10 @@ with tempfile.TemporaryDirectory() as folder:
     print(f"non-exact repeat outside hold with --events: exit {code}, "
           f"repeats {stage['repeatedFrames']}, exact {stage['exactRepeatedFrames']}, "
           f"still {stage['stillSceneNearIdenticalFrames']}")
-    assert code != 0, "a non-exact repeat outside a declared hold passed with --events"
+    assert code == 0, "a non-exact repeat outside a declared hold but with no stall evidence failed"
     assert stage["exactRepeatedFrames"] == 0, "synthetic repeat was exact"
-    assert stage["repeatedFrames"] == 1, "only the outside-hold repeat should fail"
+    assert stage["repeatedFrames"] == 0, "the outside-hold repeat should be a warning without stall evidence"
+    assert stage["nearIdenticalWarnings"] == 1, "the outside-hold repeat should count as a warning"
     assert stage["stillSceneNearIdenticalFrames"] == 1, "the inside-hold repeat should count as still"
 
     delayed_origin_ms = frame_millis(SYNTH_BASE_MS, DELAYED_ORIGIN_SHIFT_FRAMES)
@@ -353,9 +354,10 @@ with tempfile.TemporaryDirectory() as folder:
     stage = report["stages"][0]
     print(f"delayed origin outside true hold: exit {code}, repeats {stage['repeatedFrames']}, "
           f"exact {stage['exactRepeatedFrames']}")
-    assert code != 0, "delayed-origin repeat outside true hold was wrongly excused"
+    assert code == 0, "delayed-origin repeat outside true hold with no stall evidence failed"
     assert stage["exactRepeatedFrames"] == 0, "synthetic repeat was exact"
-    assert stage["repeatedFrames"] == 1, "delayed-origin repeat outside true hold did not fail"
+    assert stage["repeatedFrames"] == 0, "delayed-origin repeat outside true hold should be a warning without stall evidence"
+    assert stage["nearIdenticalWarnings"] == 1, "delayed-origin repeat outside true hold should count as a warning"
 
     merged_stages = work / "merged.stages.json"
     merged_stages.write_text(json.dumps([
@@ -400,9 +402,10 @@ with tempfile.TemporaryDirectory() as folder:
     print(f"merged stage a+b trail plus b moving repeat: exit {code}, "
           f"repeats {stage['repeatedFrames']}, exact {stage['exactRepeatedFrames']}, "
           f"still {stage['stillSceneNearIdenticalFrames']}")
-    assert code != 0, "a's trail extension spilled into b's moving frames"
+    assert code == 0, "b's moving repeat without stall evidence failed"
     assert stage["exactRepeatedFrames"] == 0, "synthetic repeat was exact"
-    assert stage["repeatedFrames"] == 1, "b's moving repeat did not fail"
+    assert stage["repeatedFrames"] == 0, "b's moving repeat should be a warning without stall evidence"
+    assert stage["nearIdenticalWarnings"] == 1, "b's moving repeat should count as a warning"
     assert stage["stillSceneNearIdenticalFrames"] == 1, "a's trail repeat should remain still"
 
     second_origin_ms = SYNTH_BASE_MS + SECOND_STAGE_OFFSET_MS
@@ -442,11 +445,83 @@ with tempfile.TemporaryDirectory() as folder:
     print(f"stage startFrame with hold from stage_start: exit {code}, "
           f"repeats {second_stage['repeatedFrames']}, exact {second_stage['exactRepeatedFrames']}, "
           f"still {second_stage['stillSceneNearIdenticalFrames']}")
-    assert code != 0, "a candidate repeat on startFrame was excused by a hold"
+    assert code == 0, "a candidate repeat on startFrame with no stall evidence failed"
     assert report["stages"][0]["repeatedFrames"] == 0, "first stage had unexpected repeat"
     assert second_stage["exactRepeatedFrames"] == 0, "synthetic repeat was exact"
-    assert second_stage["repeatedFrames"] == 1, "startFrame repeat was not flagged"
+    assert second_stage["repeatedFrames"] == 0, "startFrame repeat should be a warning without stall evidence"
+    assert second_stage["nearIdenticalWarnings"] == 1, "startFrame repeat should count as a warning"
     assert second_stage["stillSceneNearIdenticalFrames"] == 1, "interior hold repeat should count as still"
+
+    progress_video = work / "progress-candidate.mp4"
+    PROGRESS_REPEAT_FRAME = 30
+    synthetic_candidate_clip(progress_video, SYNTH_CLIP_FRAMES, [PROGRESS_REPEAT_FRAME])
+    progress_stages = work / "progress-candidate.stages.json"
+    progress_stages.write_text(json.dumps([
+        {
+            "stage": "progress",
+            "startFrame": 0,
+            "endFrameExclusive": SYNTH_CLIP_FRAMES,
+            "sourceStartMillis": SYNTH_BASE_MS,
+        }
+    ]))
+    progress_events = work / "progress-candidate.events.jsonl"
+    write_events(progress_events, [
+        {"event": "stage_start", "stage_id": "progress", "time_millis": SYNTH_BASE_MS},
+        {"event": "tick", "client_tick": 1, "time_millis": frame_millis(SYNTH_BASE_MS, PROGRESS_REPEAT_FRAME)},
+        {"event": "stage_end", "stage_id": "progress", "time_millis": frame_millis(SYNTH_BASE_MS, SYNTH_CLIP_FRAMES)},
+    ])
+    code, report, stderr = run_check(
+        progress_video, progress_stages, work / "progress-candidate.report.json", events=progress_events,
+    )
+    assert report is not None, f"progress candidate wrote no report: {stderr}"
+    stage = report["stages"][0]
+    print(f"candidate repeat with tick progress: exit {code}, repeats {stage['repeatedFrames']}, "
+          f"warnings {stage.get('nearIdenticalWarnings')}")
+    assert code == 0, "a near-identical pair whose events log shows tick progress failed"
+    assert stage["exactRepeatedFrames"] == 0, "synthetic repeat was exact"
+    assert stage["repeatedFrames"] == 0, "a progressed near-identical pair counted as a failure"
+    assert stage["nearIdenticalWarnings"] == 1, "the progressed pair was not reported as a warning"
+    assert report["repeatedPixelRunFrames"] == 1, "the candidate pair itself disappeared"
+
+    stalled_events = work / "stalled-candidate.events.jsonl"
+    write_events(stalled_events, [
+        {"event": "stage_start", "stage_id": "progress", "time_millis": SYNTH_BASE_MS},
+        {"event": "tick", "client_tick": 1, "time_millis": frame_millis(SYNTH_BASE_MS, PROGRESS_REPEAT_FRAME - 2)},
+        {"event": "tick", "client_tick": 2, "time_millis": frame_millis(SYNTH_BASE_MS, PROGRESS_REPEAT_FRAME + 2)},
+        {"event": "stage_end", "stage_id": "progress", "time_millis": frame_millis(SYNTH_BASE_MS, SYNTH_CLIP_FRAMES)},
+    ])
+    code, report, stderr = run_check(
+        progress_video, progress_stages, work / "stalled-candidate.report.json", events=stalled_events,
+    )
+    assert report is not None, f"stalled candidate wrote no report: {stderr}"
+    stage = report["stages"][0]
+    print(f"candidate repeat across a tick stall: exit {code}, repeats {stage['repeatedFrames']}, "
+          f"warnings {stage.get('nearIdenticalWarnings')}")
+    assert code != 0, "a near-identical pair across a client tick stall passed"
+    assert stage["repeatedFrames"] == 1, "the stalled pair did not fail"
+    assert stage["nearIdenticalWarnings"] == 0, "the stalled pair was only a warning"
+
+    exact_video = work / "progress-exact.mp4"
+    mutant(exact_video, work, "progress-exact", 1)
+    exact_stages = work / "progress-exact.stages.json"
+    exact_stages.write_text(json.dumps([
+        {
+            "stage": "progress",
+            "startFrame": 0,
+            "endFrameExclusive": frame_count(exact_video),
+            "sourceStartMillis": SYNTH_BASE_MS,
+        }
+    ]))
+    code, report, stderr = run_check(
+        exact_video, exact_stages, work / "progress-exact.report.json", events=progress_events,
+    )
+    assert report is not None, f"exact repeat with progress wrote no report: {stderr}"
+    stage = report["stages"][0]
+    print(f"exact repeat with tick progress: exit {code}, repeats {stage['repeatedFrames']}, "
+          f"exact {stage['exactRepeatedFrames']}")
+    assert code != 0, "an exact repeat passed because the game advanced"
+    assert stage["exactRepeatedFrames"] > 0, "the exact repeat was not found"
+    assert stage["repeatedFrames"] > 0, "the exact repeat did not fail"
 
     unclosed_hold_events = work / "unclosed-hold.events.jsonl"
     write_events(unclosed_hold_events, [

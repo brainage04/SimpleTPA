@@ -13,7 +13,11 @@ and the pair is only counted in stillSceneNearIdenticalFrames.
 
 When --events gives the recording's mmc-events-1 log, candidate repeats inside a declared hold
 (hold_start to hold_end) are judged as still-scene frames instead of repeats in a moving scene,
-while exact repeats still fail everywhere. The --events option expects the uncut stage timeline
+while exact repeats still fail everywhere. Outside a hold a candidate repeat is a warning when
+the events log shows no stall across the pair. Client tick and server_tick_timing events prove
+progress; client tick completion gaps over CLIENT_TICK_STALL_MS, missing server ticks and late
+render or video frames make it a failure. Exact repeats stay failures everywhere. The --events
+option expects the uncut stage timeline
 that trim_stages.py wrote (with sourceStartMillis on every stage), not a film recut-repeats.py
 has edited. A run of more than SHORT_REPEAT_RUN_FRAMES candidate pairs is a scripted hold, and no
 length of hold fails the film. MMC's rule R3 runs after recording (scripts/flipbook.py:892-914)
@@ -31,6 +35,8 @@ import statistics
 import subprocess
 import sys
 from pathlib import Path
+
+from frame_progress import frame_progress
 
 MIN_FPS = 29.7
 TARGET_FPS = 30.0
@@ -350,6 +356,67 @@ def declared_hold_frames(stages, events_path, frame_count):
     return held
 
 
+def read_event_records(events_path):
+    """The JSON objects of an mmc-events-1 log."""
+    events = []
+    for line_number, line in enumerate(events_path.read_text(errors="replace").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError as error:
+            raise ValueError(f"{events_path} line {line_number} is not valid JSON: {error}") from error
+        if not isinstance(event, dict):
+            raise ValueError(f"{events_path} line {line_number} is not a JSON object")
+        events.append(event)
+    return events
+
+
+def film_source_times_millis(stages, frame_count):
+    """The uncut recording time of every film frame, from each clip's sourceStartMillis."""
+    source_ms = [None] * frame_count
+    for stage in stages:
+        origin_ms = stage_source_start_millis(stage)
+        for frame in range(stage["startFrame"], stage["endFrameExclusive"]):
+            source_ms[frame] = origin_ms + (frame - stage["startFrame"]) / TARGET_FPS * MILLIS_PER_SECOND
+    return source_ms
+
+
+def classify_candidate_repeats(stages, events, candidate_repeats, late_frames):
+    """Split moving-scene candidate repeats into failures with stall evidence and warnings without it."""
+    source_ms = film_source_times_millis(stages, len(candidate_repeats))
+    failures = [False] * len(candidate_repeats)
+    warnings = [False] * len(candidate_repeats)
+    details = []
+    for frame, candidate in enumerate(candidate_repeats):
+        if not candidate:
+            continue
+        start_ms = source_ms[frame - 1]
+        end_ms = source_ms[frame]
+        progress = frame_progress(events, start_ms, end_ms)
+        evidence = progress.evidence
+        stalled = progress.stalled
+        if frame in late_frames:
+            stalled = True
+            evidence = (evidence + "; " if evidence else "") + "the video frame itself is late"
+        if stalled:
+            failures[frame] = True
+            classification = "failure"
+        else:
+            warnings[frame] = True
+            classification = "warning"
+        details.append({
+            "frame": frame,
+            "stage": stage_for_frame(stages, frame),
+            "sourceStartMillis": start_ms,
+            "sourceEndMillis": end_ms,
+            "gameAdvanced": progress.advanced,
+            "classification": classification,
+            "evidence": evidence,
+        })
+    return failures, warnings, details
+
+
 def stage_for_frame(stages, frame):
     for stage in stages:
         if stage["startFrame"] <= frame < stage["endFrameExclusive"]:
@@ -379,11 +446,27 @@ def check(video, stages_path, csv_path=None, json_path=None, events_path=None):
     means, blocks = decoded_differences(video, len(times))
     candidate_repeats, still_scene = repeat_flags(means, blocks, hold_frames)
     exact_repeats = [False] + [current == previous for previous, current in zip(hashes, hashes[1:])]
-    repeated = [exact or candidate for exact, candidate in zip(exact_repeats, candidate_repeats)]
     gaps = [current - previous for previous, current in zip(times, times[1:])]
     bad_gaps = [
         frame for frame, gap in enumerate(gaps, start=1)
         if gap > MAX_PTS_GAP_FRAMES / TARGET_FPS
+    ]
+    if events_path is None:
+        candidate_failures = candidate_repeats
+        progress_warnings = [False] * len(times)
+        progress_details = []
+    else:
+        candidate_failures, progress_warnings, progress_details = classify_candidate_repeats(
+            stages, read_event_records(events_path), candidate_repeats, set(bad_gaps),
+        )
+    progress_warnings = [warning and not exact for warning, exact in zip(progress_warnings, exact_repeats)]
+    for detail in progress_details:
+        if exact_repeats[detail["frame"]]:
+            detail["classification"] = "failure"
+            detail["evidence"] = "the encoded frame is bit-identical to the one before"
+    repeated = [
+        exact or (candidate and failure)
+        for exact, candidate, failure in zip(exact_repeats, candidate_repeats, candidate_failures)
     ]
     stage_names = [stage_for_frame(stages, frame) for frame in range(len(times))]
 
@@ -407,6 +490,7 @@ def check(video, stages_path, csv_path=None, json_path=None, events_path=None):
             "repeatedFrames": repeated_frames,
             "exactRepeatedFrames": sum(exact_repeats[start:end]),
             "stillSceneNearIdenticalFrames": still_scene_frames,
+            "nearIdenticalWarnings": sum(progress_warnings[start:end]),
             "passed": passed,
         })
 
@@ -420,6 +504,9 @@ def check(video, stages_path, csv_path=None, json_path=None, events_path=None):
         "repeatedPixelRunFrames": sum(candidate_repeats),
         "exactRepeatedFrames": sum(exact_repeats),
         "stillSceneNearIdenticalFrames": sum(still_scene),
+        "nearIdenticalWarnings": sum(progress_warnings),
+        "nearIdenticalWarningDetails": [detail for detail in progress_details if detail["classification"] == "warning"],
+        "nearIdenticalRepeatDetails": progress_details,
         "shortRepeatRunLimitFrames": SHORT_REPEAT_RUN_FRAMES,
         "stages": summaries,
         "passed": all(stage["passed"] for stage in summaries) and not bad_gaps,
@@ -427,13 +514,14 @@ def check(video, stages_path, csv_path=None, json_path=None, events_path=None):
     if csv_path is not None:
         with csv_path.open("w", newline="") as output:
             writer = csv.writer(output)
-            writer.writerow(["frame", "pts_seconds", "stage", "repeated", "pts_gap_seconds"])
+            writer.writerow(["frame", "pts_seconds", "stage", "repeated", "near_identical_warning", "pts_gap_seconds"])
             for frame, time in enumerate(times):
                 writer.writerow([
                     frame,
                     f"{time:.6f}",
                     stage_names[frame],
                     str(repeated[frame]).lower(),
+                    str(progress_warnings[frame]).lower(),
                     f"{gaps[frame - 1]:.6f}" if frame else "0.000000",
                 ])
     if json_path is not None:
