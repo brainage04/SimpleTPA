@@ -26,6 +26,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public final class Landing {
     /** Far past any safe fall distance, so the search for a floor stops well inside it. */
     private static final double MAX_SCAN = 128.0;
+
     private static final double BLOCK_SCAN_EPSILON = 1.0E-4;
     private static final double FALL_DAMAGE_EPSILON = 1.0E-6;
     private static final double SLOW_FALLING_GRAVITY_CAP = 0.01;
