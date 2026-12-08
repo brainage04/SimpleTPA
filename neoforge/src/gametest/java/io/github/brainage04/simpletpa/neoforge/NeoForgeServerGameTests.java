@@ -23,7 +23,7 @@ public final class NeoForgeServerGameTests {
     private NeoForgeServerGameTests() {}
 
     @SubscribeEvent
-    public static void registerTestFunctions(RegisterEvent event) {
+    public static void registerTestFunctions(final RegisterEvent event) {
         register(event, "accept_flows", SimpleTPAGameTests::acceptFlows);
         register(event, "tpa_alias_accept_flow", SimpleTPAGameTests::tpaAliasAcceptFlow);
         register(event, "tpa_tab_completion", SimpleTPAGameTests::tpaTabCompletion);
@@ -137,8 +137,8 @@ public final class NeoForgeServerGameTests {
                 NeoForgeServerGameTests::brainageLibDependencyStopsBelowNextMajor);
     }
 
-    private static void brainageLibDependencyStopsBelowNextMajor(GameTestHelper helper) {
-        VersionRange range =
+    private static void brainageLibDependencyStopsBelowNextMajor(final GameTestHelper helper) {
+        final VersionRange range =
                 ModList.get()
                         .getModContainerById(SimpleTPA.MOD_ID)
                         .orElseThrow()
@@ -149,7 +149,7 @@ public final class NeoForgeServerGameTests {
                         .findFirst()
                         .orElseThrow()
                         .getVersionRange();
-        ArtifactVersion built =
+        final ArtifactVersion built =
                 ModList.get()
                         .getModContainerById("brainagelib")
                         .orElseThrow()
@@ -165,7 +165,7 @@ public final class NeoForgeServerGameTests {
     }
 
     private static void register(
-            RegisterEvent event, String path, Consumer<GameTestHelper> function) {
+            final RegisterEvent event, final String path, final Consumer<GameTestHelper> function) {
         event.register(
                 BuiltInRegistries.TEST_FUNCTION.key(),
                 Identifier.fromNamespaceAndPath(SimpleTPA.MOD_ID, path),

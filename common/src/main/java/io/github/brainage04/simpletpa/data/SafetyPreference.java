@@ -27,7 +27,7 @@ public final class SafetyPreference {
 
     private SafetyPreference() {}
 
-    public static synchronized void load(MinecraftServer server) {
+    public static synchronized void load(final MinecraftServer server) {
         file = safetyFile(server);
         REFUSES_DANGEROUS_DROP.clear();
 
@@ -40,7 +40,7 @@ public final class SafetyPreference {
         }
 
         for (Map.Entry<String, Boolean> entry : saved.entrySet()) {
-            UUID player = parseUuid(entry.getKey());
+            final UUID player = parseUuid(entry.getKey());
             if (player != null && entry.getValue() != null) {
                 REFUSES_DANGEROUS_DROP.put(player, entry.getValue());
             }
@@ -52,7 +52,7 @@ public final class SafetyPreference {
             return false;
         }
 
-        Map<String, Boolean> saved = new TreeMap<>();
+        final Map<String, Boolean> saved = new TreeMap<>();
         REFUSES_DANGEROUS_DROP.forEach((player, refuses) -> saved.put(player.toString(), refuses));
         return file.save(saved).saved();
     }
@@ -63,7 +63,7 @@ public final class SafetyPreference {
         REFUSES_DANGEROUS_DROP.clear();
     }
 
-    private static JsonFile<Map<String, Boolean>> safetyFile(MinecraftServer server) {
+    private static JsonFile<Map<String, Boolean>> safetyFile(final MinecraftServer server) {
         return JsonFile.builder(
                         server.getWorldPath(LevelResource.ROOT).resolve("simpletpa-safety.json"),
                         GSON,
@@ -74,17 +74,17 @@ public final class SafetyPreference {
     }
 
     /** Whether {@code player}'s requests are refused while the drop below the target would hurt. */
-    public static synchronized boolean refusesDangerousDrop(ServerPlayer player) {
+    public static synchronized boolean refusesDangerousDrop(final ServerPlayer player) {
         return REFUSES_DANGEROUS_DROP.getOrDefault(player.getUUID(), true);
     }
 
     public static synchronized boolean setRefusesDangerousDrop(
-            ServerPlayer player, boolean refuses) {
-        Boolean previous = REFUSES_DANGEROUS_DROP.put(player.getUUID(), refuses);
+            final ServerPlayer player, final boolean refuses) {
+        final Boolean previous = REFUSES_DANGEROUS_DROP.put(player.getUUID(), refuses);
         return (previous == null || previous) != refuses;
     }
 
-    private static UUID parseUuid(String value) {
+    private static UUID parseUuid(final String value) {
         if (value == null) {
             return null;
         }

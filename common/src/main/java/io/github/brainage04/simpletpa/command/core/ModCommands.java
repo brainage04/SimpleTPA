@@ -27,8 +27,8 @@ import net.minecraft.server.level.ServerPlayer;
 public final class ModCommands {
     private ModCommands() {}
 
-    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-        for (TPResponseCommand.Response response : TPResponseCommand.Response.values()) {
+    public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
+        for (TPResponseCommand.EnumResponse response : TPResponseCommand.EnumResponse.values()) {
             dispatcher.register(
                     literal(response.command())
                             .executes(
@@ -43,16 +43,16 @@ public final class ModCommands {
                                                             source, player, response))));
         }
 
-        LiteralCommandNode<CommandSourceStack> tpa =
+        final LiteralCommandNode<CommandSourceStack> tpa =
                 dispatcher.register(literal("tpa").then(player(TPRequestCommand::execute)));
 
         // Legacy name kept for existing users; redirects into /tpa's argument tree so it parses,
         // suggests and executes identically.
         dispatcher.register(literal("tprequest").redirect(tpa));
 
-        Command<CommandSourceStack> acceptAll =
+        final Command<CommandSourceStack> acceptAll =
                 context -> TPAutoAcceptCommand.acceptAll(context.getSource(), context.getInput());
-        LiteralCommandNode<CommandSourceStack> tpautoaccept =
+        final LiteralCommandNode<CommandSourceStack> tpautoaccept =
                 dispatcher.register(
                         literal("tpautoaccept")
                                 .executes(acceptAll)
@@ -113,8 +113,8 @@ public final class ModCommands {
                 .register(dispatcher);
     }
 
-    private static List<String> whitelistedNames(CommandSourceStack source) {
-        ServerPlayer owner = source.getPlayer();
+    private static List<String> whitelistedNames(final CommandSourceStack source) {
+        final ServerPlayer owner = source.getPlayer();
         return owner == null ? List.of() : InstantTpaWhitelist.removalArguments(owner);
     }
 
@@ -123,8 +123,8 @@ public final class ModCommands {
      * player, and it reads a name such as {@code @r} as that name.
      */
     private static RequiredArgumentBuilder<CommandSourceStack, String> name(
-            Function<CommandSourceStack, List<String>> suggestions,
-            ToIntBiFunction<CommandSourceStack, String> command) {
+            final Function<CommandSourceStack, List<String>> suggestions,
+            final ToIntBiFunction<CommandSourceStack, String> command) {
         return argument("name", StringArgumentType.greedyString())
                 .suggests(
                         (context, builder) ->
@@ -138,7 +138,7 @@ public final class ModCommands {
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, EntitySelector> player(
-            ToIntBiFunction<CommandSourceStack, ServerPlayer> command) {
+            final ToIntBiFunction<CommandSourceStack, ServerPlayer> command) {
         return argument("name", EntityArgument.player())
                 .executes(
                         context ->

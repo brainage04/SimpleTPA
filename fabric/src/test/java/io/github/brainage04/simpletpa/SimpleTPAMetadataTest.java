@@ -21,8 +21,8 @@ class SimpleTPAMetadataTest {
 
     @Test
     void fabricLoaderCanResolveModMetadata() {
-        ModContainer mod = simpleTpa();
-        ModMetadata metadata = mod.getMetadata();
+        final ModContainer mod = simpleTpa();
+        final ModMetadata metadata = mod.getMetadata();
 
         assertAll(
                 () -> assertEquals(SimpleTPA.MOD_ID, metadata.getId()),
@@ -33,7 +33,7 @@ class SimpleTPAMetadataTest {
 
     @Test
     void brainageLibDependencyStopsBelowTheNextMajorVersion() throws Exception {
-        ModDependency brainageLib =
+        final ModDependency brainageLib =
                 simpleTpa().getMetadata().getDependencies().stream()
                         .filter(dependency -> dependency.getKind() == ModDependency.Kind.DEPENDS)
                         .filter(dependency -> dependency.getModId().equals("brainagelib"))
@@ -42,7 +42,7 @@ class SimpleTPAMetadataTest {
                                 () ->
                                         new AssertionError(
                                                 "SimpleTPA does not depend on BrainageLib."));
-        Version built =
+        final Version built =
                 FabricLoader.getInstance()
                         .getModContainer("brainagelib")
                         .orElseThrow()

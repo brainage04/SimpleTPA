@@ -13,11 +13,11 @@ import net.minecraft.server.level.ServerPlayer;
 @SuppressWarnings("UnstableApiUsage")
 public final class SimpleTPAClientGameTest implements FabricClientGameTest {
     @Override
-    public void runTest(ClientGameTestContext context) {
+    public void runTest(final ClientGameTestContext context) {
         SimpleTPAFilm.run(context, SimpleTPAClientGameTest::assertLandedOn);
     }
 
-    private static void assertLandedOn(ServerPlayer friend, ServerPlayer player) {
+    private static void assertLandedOn(final ServerPlayer friend, final ServerPlayer player) {
         if (!friend.position().equals(player.position())
                 || friend.getYRot() != player.getYRot()
                 || friend.getXRot() != player.getXRot()) {

@@ -7,15 +7,15 @@ import net.minecraft.server.level.ServerPlayer;
 
 /** The requester's own choice of whether a long drop below the target stops their TP request. */
 public class TPSafetyCommand {
-    public static int show(CommandSourceStack source) {
-        ServerPlayer player = SimpleTPA.FEEDBACK.requirePlayer(source);
+    public static int show(final CommandSourceStack source) {
+        final ServerPlayer player = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (player == null) {
             return -1;
         }
         return show(player);
     }
 
-    private static int show(ServerPlayer player) {
+    private static int show(final ServerPlayer player) {
         SimpleTPA.FEEDBACK.neutral(
                 player,
                 "Your TP requests %s while the player you teleport to is in the air above a long drop.",
@@ -23,8 +23,8 @@ public class TPSafetyCommand {
         return 1;
     }
 
-    public static int set(CommandSourceStack source, boolean refuses) {
-        ServerPlayer player = SimpleTPA.FEEDBACK.requirePlayer(source);
+    public static int set(final CommandSourceStack source, final boolean refuses) {
+        final ServerPlayer player = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (player == null) {
             return -1;
         }

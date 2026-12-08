@@ -2,7 +2,7 @@ package io.github.brainage04.simpletpa.fabric;
 
 import com.mojang.brigadier.CommandDispatcher;
 import io.github.brainage04.simpletpa.SimpleTPA;
-import io.github.brainage04.simpletpa.platform.ServerPlatform;
+import io.github.brainage04.simpletpa.platform.IServerPlatform;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -16,7 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRuleCategory;
 
-public final class SimpleTPAFabric implements ModInitializer, ServerPlatform {
+public final class SimpleTPAFabric implements ModInitializer, IServerPlatform {
     @Override
     public void onInitialize() {
         SimpleTPA.initialize(this);
@@ -36,33 +36,35 @@ public final class SimpleTPAFabric implements ModInitializer, ServerPlatform {
 
     @Override
     public void registerCommands(
-            java.util.function.Consumer<CommandDispatcher<CommandSourceStack>> registration) {
+            final java.util.function.Consumer<CommandDispatcher<CommandSourceStack>> registration) {
         CommandRegistrationCallback.EVENT.register(
                 (dispatcher, registryAccess, environment) -> registration.accept(dispatcher));
     }
 
     @Override
-    public void registerEndServerTick(java.util.function.Consumer<MinecraftServer> callback) {
+    public void registerEndServerTick(final java.util.function.Consumer<MinecraftServer> callback) {
         ServerTickEvents.END_SERVER_TICK.register(callback::accept);
     }
 
     @Override
-    public void registerServerStarting(java.util.function.Consumer<MinecraftServer> callback) {
+    public void registerServerStarting(
+            final java.util.function.Consumer<MinecraftServer> callback) {
         ServerLifecycleEvents.SERVER_STARTING.register(callback::accept);
     }
 
     @Override
-    public void registerServerStarted(java.util.function.Consumer<MinecraftServer> callback) {
+    public void registerServerStarted(final java.util.function.Consumer<MinecraftServer> callback) {
         ServerLifecycleEvents.SERVER_STARTED.register(callback::accept);
     }
 
     @Override
-    public void registerServerStopping(java.util.function.Consumer<MinecraftServer> callback) {
+    public void registerServerStopping(
+            final java.util.function.Consumer<MinecraftServer> callback) {
         ServerLifecycleEvents.SERVER_STOPPING.register(callback::accept);
     }
 
     @Override
-    public void registerPlayerJoin(java.util.function.Consumer<ServerPlayer> callback) {
+    public void registerPlayerJoin(final java.util.function.Consumer<ServerPlayer> callback) {
         ServerPlayConnectionEvents.JOIN.register(
                 (handler, sender, server) -> callback.accept(handler.getPlayer()));
     }
