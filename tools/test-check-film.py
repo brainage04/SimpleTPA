@@ -299,6 +299,7 @@ with tempfile.TemporaryDirectory() as folder:
         {"event": "stage_start", "stage_id": "outside", "time_millis": SYNTH_BASE_MS},
         {"event": "hold_start", "time_millis": frame_millis(SYNTH_BASE_MS, OUTSIDE_HOLD_START_FRAME)},
         {"event": "hold_end", "time_millis": frame_millis(SYNTH_BASE_MS, OUTSIDE_HOLD_END_FRAME)},
+        {"event": "tick", "client_tick": 1, "time_millis": frame_millis(SYNTH_BASE_MS, OUTSIDE_HOLD_OUTSIDE_FRAME)},
         {"event": "stage_end", "stage_id": "outside", "time_millis": frame_millis(SYNTH_BASE_MS, SYNTH_CLIP_FRAMES)},
     ])
     code, report, stderr = run_check(
@@ -330,6 +331,7 @@ with tempfile.TemporaryDirectory() as folder:
         {"event": "stage_start", "stage_id": "delayed", "time_millis": SYNTH_BASE_MS},
         {"event": "hold_start", "time_millis": frame_millis(SYNTH_BASE_MS, DELAYED_HOLD_START_FRAME)},
         {"event": "hold_end", "time_millis": frame_millis(SYNTH_BASE_MS, DELAYED_HOLD_END_FRAME)},
+        {"event": "tick", "client_tick": 1, "time_millis": frame_millis(delayed_origin_ms, DELAYED_OUTSIDE_TRUE_HOLD_FRAME)},
         {"event": "stage_end", "stage_id": "delayed", "time_millis": frame_millis(delayed_origin_ms, SYNTH_CLIP_FRAMES)},
     ])
     delayed_inside_video = work / "delayed-inside.mp4"
@@ -375,6 +377,7 @@ with tempfile.TemporaryDirectory() as folder:
         {"event": "hold_end", "time_millis": frame_millis(SYNTH_BASE_MS, MERGED_A_END_FRAME)},
         {"event": "stage_end", "stage_id": "a", "time_millis": frame_millis(SYNTH_BASE_MS, MERGED_A_END_FRAME)},
         {"event": "stage_start", "stage_id": "b", "time_millis": frame_millis(SYNTH_BASE_MS, MERGED_B_START_FRAME)},
+        {"event": "tick", "client_tick": 1, "time_millis": frame_millis(SYNTH_BASE_MS, MERGED_B_MOVING_REPEAT_FRAME)},
         {"event": "stage_end", "stage_id": "b", "time_millis": frame_millis(SYNTH_BASE_MS, MERGED_B_END_FRAME)},
     ])
     merged_trail_video = work / "merged-trail.mp4"
@@ -433,6 +436,7 @@ with tempfile.TemporaryDirectory() as folder:
         {"event": "stage_start", "stage_id": "first", "time_millis": SYNTH_BASE_MS},
         {"event": "stage_end", "stage_id": "first", "time_millis": frame_millis(SYNTH_BASE_MS, TWO_STAGE_SPLIT_FRAME)},
         {"event": "stage_start", "stage_id": "second", "time_millis": second_origin_ms},
+        {"event": "tick", "client_tick": 1, "time_millis": second_origin_ms},
         {"event": "hold_start", "time_millis": second_origin_ms},
         {"event": "hold_end", "time_millis": frame_millis(second_origin_ms, SECOND_STAGE_HOLD_END_REL_FRAME)},
         {"event": "stage_end", "stage_id": "second", "time_millis": frame_millis(second_origin_ms, TWO_STAGE_SPLIT_FRAME)},
@@ -482,6 +486,22 @@ with tempfile.TemporaryDirectory() as folder:
     assert stage["repeatedFrames"] == 0, "a progressed near-identical pair counted as a failure"
     assert stage["nearIdenticalWarnings"] == 1, "the progressed pair was not reported as a warning"
     assert report["repeatedPixelRunFrames"] == 1, "the candidate pair itself disappeared"
+
+    no_progress_events = work / "no-progress-candidate.events.jsonl"
+    write_events(no_progress_events, [
+        {"event": "stage_start", "stage_id": "progress", "time_millis": SYNTH_BASE_MS},
+        {"event": "stage_end", "stage_id": "progress", "time_millis": frame_millis(SYNTH_BASE_MS, SYNTH_CLIP_FRAMES)},
+    ])
+    code, report, stderr = run_check(
+        progress_video, progress_stages, work / "no-progress-candidate.report.json", events=no_progress_events,
+    )
+    assert report is not None, f"no-progress candidate wrote no report: {stderr}"
+    stage = report["stages"][0]
+    print(f"candidate repeat with no progress evidence: exit {code}, repeats {stage['repeatedFrames']}, "
+          f"warnings {stage.get('nearIdenticalWarnings')}")
+    assert code != 0, "a near-identical pair with no positive progress evidence passed"
+    assert stage["repeatedFrames"] == 1, "the unproven pair did not fail"
+    assert stage["nearIdenticalWarnings"] == 0, "the unproven pair was called a warning"
 
     stalled_events = work / "stalled-candidate.events.jsonl"
     write_events(stalled_events, [

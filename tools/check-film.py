@@ -399,9 +399,11 @@ def classify_candidate_repeats(stages, events, candidate_repeats, late_frames):
         if frame in late_frames:
             stalled = True
             evidence = (evidence + "; " if evidence else "") + "the video frame itself is late"
-        if stalled:
+        if stalled or not progress.advanced:
             failures[frame] = True
             classification = "failure"
+            if not stalled:
+                evidence = (evidence + "; " if evidence else "") + "no positive tick or server timing evidence"
         else:
             warnings[frame] = True
             classification = "warning"
