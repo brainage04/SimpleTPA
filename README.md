@@ -50,10 +50,6 @@ The `simpletpa:auto_accept` gamerule (default `true`) is described under Command
 
 Each player's choice of the landing check is kept in `simpletpa-safety.json` in the world folder, and each player's auto-accept whitelist in `simpletpa-instant-accept-whitelist.json`. A file the mod cannot read is left as it is, and the choices apply until the server stops.
 
-## Compatibility
-
-No known incompatibilities.
-
 ## Documentation
 
 Everything is in this README.
