@@ -39,7 +39,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 
 SimpleTPA also uses the `/servermods` commands of [BrainageLib](https://github.com/brainage04/BrainageLib#commands).
 
-## Configuration
+## Config
 
 The `simpletpa:auto_accept` gamerule (default `true`) is described under Commands. SimpleTPA 1.1.0 and earlier called it `simpletpa:allow_instant_tpa_accepting`. A world that set the old name keeps its value the first time it starts with a later version.
 
@@ -47,5 +47,6 @@ Each player's choice of the drop check is kept in `simpletpa-safety.json` in the
 
 ## Documentation
 
-- [Release automation](docs/RELEASE.md)
-- [Modrinth publishing](docs/MODRINTH.md)
+- [Building and GameTests](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/GRADLE_RUN_TASKS.md)
+- [Releases](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/RELEASE.md)
+- [Modrinth and CurseForge publishing](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/MODRINTH.md)
