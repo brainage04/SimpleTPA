@@ -37,7 +37,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - `/tpasafety [on | off]` - `on` makes your requests wait while the player you teleport to is in the air above a long drop and tells you why, `off` lets them through so you fall when you arrive, and without an argument it prints which one is set
 - `/gamerule simpletpa:auto_accept true | false` - when `true`, a player can teleport to another player instantly if that player has them on their "auto-accept" whitelist
 
-SimpleTPA also uses BrainageLib's `/servermods` commands, listed in [BrainageLib's README](https://github.com/brainage04/BrainageLib#commands).
+SimpleTPA also uses the `/servermods` commands of [BrainageLib](https://github.com/brainage04/BrainageLib#commands).
 
 ## Configuration
 
