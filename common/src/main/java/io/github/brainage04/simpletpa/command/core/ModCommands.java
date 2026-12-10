@@ -28,7 +28,7 @@ public final class ModCommands {
     private ModCommands() {}
 
     public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
-        for (TPResponseCommand.Response response : TPResponseCommand.Response.values()) {
+        for (TPResponseCommand.EnumResponse response : TPResponseCommand.EnumResponse.values()) {
             dispatcher.register(
                     literal(response.command())
                             .executes(

@@ -6,14 +6,14 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class TPResponseCommand {
-    public enum Response {
+    public enum EnumResponse {
         ACCEPT("accept", "accepted"),
         DENY("deny", "denied");
 
         private final String verb;
         private final String pastTense;
 
-        Response(final String verb, final String pastTense) {
+        EnumResponse(final String verb, final String pastTense) {
             this.verb = verb;
             this.pastTense = pastTense;
         }
@@ -25,7 +25,7 @@ public final class TPResponseCommand {
 
     private TPResponseCommand() {}
 
-    public static int respond(final CommandSourceStack source, final Response response) {
+    public static int respond(final CommandSourceStack source, final EnumResponse response) {
         final ServerPlayer to = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (to == null) {
             return -1;
@@ -57,7 +57,7 @@ public final class TPResponseCommand {
 
     /** {@code player} is the name or UUID of a player with a request to the source, any case. */
     public static int respond(
-            final CommandSourceStack source, final String player, final Response response) {
+            final CommandSourceStack source, final String player, final EnumResponse response) {
         final ServerPlayer to = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (to == null) {
             return -1;
@@ -92,14 +92,14 @@ public final class TPResponseCommand {
             final CommandSourceStack source,
             final ServerPlayer to,
             final TPRequestCommand.TPRequest request,
-            final Response response) {
+            final EnumResponse response) {
         final ServerPlayer from = source.getServer().getPlayerList().getPlayer(request.fromId());
         if (from == null) {
             SimpleTPA.FEEDBACK.failure(source, "%s is not online!", request.fromName());
             return -1;
         }
 
-        if (response == Response.ACCEPT) {
+        if (response == EnumResponse.ACCEPT) {
             // A requester who cannot move is checked first: for a dead one the spot check answered
             // "somewhere unsafe" in a GameTest, blaming the accepting player's position.
             final String blocked =
@@ -131,10 +131,10 @@ public final class TPResponseCommand {
 
     private static void tell(
             final ServerPlayer player,
-            final Response response,
+            final EnumResponse response,
             final String message,
             final Object... arguments) {
-        if (response == Response.ACCEPT) {
+        if (response == EnumResponse.ACCEPT) {
             SimpleTPA.FEEDBACK.success(player, message, arguments);
         } else {
             SimpleTPA.FEEDBACK.error(player, message, arguments);

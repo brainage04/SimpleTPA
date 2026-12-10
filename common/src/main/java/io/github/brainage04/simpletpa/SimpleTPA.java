@@ -10,7 +10,7 @@ import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.LegacyGameRule;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
 import io.github.brainage04.simpletpa.event.ModTickEvents;
-import io.github.brainage04.simpletpa.platform.ServerPlatform;
+import io.github.brainage04.simpletpa.platform.IServerPlatform;
 import net.minecraft.world.level.gamerules.GameRule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,7 +24,7 @@ public final class SimpleTPA {
 
     private SimpleTPA() {}
 
-    public static void initialize(final ServerPlatform platform) {
+    public static void initialize(final IServerPlatform platform) {
         LOGGER.info("{} initializing on {}...", MOD_NAME, platform.loaderName());
         AUTO_ACCEPT = platform.registerAutoAcceptGameRule();
         platform.registerCommands(ModCommands::register);

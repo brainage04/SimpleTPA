@@ -2,7 +2,7 @@ package io.github.brainage04.simpletpa.fabric;
 
 import com.mojang.brigadier.CommandDispatcher;
 import io.github.brainage04.simpletpa.SimpleTPA;
-import io.github.brainage04.simpletpa.platform.ServerPlatform;
+import io.github.brainage04.simpletpa.platform.IServerPlatform;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -16,7 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRuleCategory;
 
-public final class SimpleTPAFabric implements ModInitializer, ServerPlatform {
+public final class SimpleTPAFabric implements ModInitializer, IServerPlatform {
     @Override
     public void onInitialize() {
         SimpleTPA.initialize(this);

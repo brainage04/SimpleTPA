@@ -6,7 +6,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.gamerules.GameRule;
 
-public interface ServerPlatform {
+public interface IServerPlatform {
     String loaderName();
 
     GameRule<Boolean> registerAutoAcceptGameRule();

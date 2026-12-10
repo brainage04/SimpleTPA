@@ -2,7 +2,7 @@ package io.github.brainage04.simpletpa.neoforge;
 
 import com.mojang.brigadier.CommandDispatcher;
 import io.github.brainage04.simpletpa.SimpleTPA;
-import io.github.brainage04.simpletpa.platform.ServerPlatform;
+import io.github.brainage04.simpletpa.platform.IServerPlatform;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
@@ -24,7 +24,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 @Mod(SimpleTPA.MOD_ID)
-public final class SimpleTPANeoForge implements ServerPlatform {
+public final class SimpleTPANeoForge implements IServerPlatform {
     private static final DeferredRegister<GameRule<?>> GAME_RULES =
             DeferredRegister.create(Registries.GAME_RULE, SimpleTPA.MOD_ID);
     private static final DeferredHolder<GameRule<?>, GameRule<Boolean>> AUTO_ACCEPT =
