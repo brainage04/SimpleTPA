@@ -6,14 +6,14 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 
 - Requests expire after 60 seconds, and denying one expires it at once
 - Accepting a request teleports the requester to the accepting player's position
-- A request stays open, and an auto-accept waits for `/tpaccept`, while either player is dead or watching the End credits, or while the accepting player is in spectator mode or in the air by flight or elytra (unless the requester can fly)
+- A request stays open, and an auto-accept waits for `/tpaccept`, while the accepting player is dead, watching the End credits, in spectator mode or in the air by flight or elytra (unless the requester can fly), and an auto-accept from a requester who is dead or watching the End credits fails with a message and queues nothing
 - A request waits while the requester could not land safely: inside blocks, in or on dangerous blocks (fire, lava, lava cauldrons, magma, lit campfires, cactus, sweet berry bushes, wither roses, powder snow), outside the world border, or above a drop that would hurt
 - A player riding or standing on something solid, such as a happy ghast with a harness, is a landing spot, and only the drop below it decides: shorter than the safe fall distance (three blocks by default) is fine, so a player sneaking at a block's edge over a short drop is reachable
 - Drops into water or powder snow, or through cobwebs, ladders, vines and other blocks that reset a fall, do not hurt, and a fall below such a block counts again from its bottom
 - Slow Falling covers the part of a fall it lasts through, but the check ignores network delay, so a requester with a high ping may take some fall damage when it runs out mid-fall
 - Landing and flight checks are skipped for a creative or spectator requester
 - `/tpasafety` turns the drop check on or off for yourself (on by default), and off lets the request through so the requester falls
-- The sender and the accepting player are told why a request waited
+- The player sending or accepting a request is told why it waits
 - Each player has an "auto-accept" whitelist (`/tpautoaccept`) of players who may teleport to them without acceptance, controlled by the `simpletpa:auto_accept` gamerule (on by default)
 
 ## Requirements
@@ -31,7 +31,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - `/tpautoaccept list` - prints your "auto-accept" whitelist of players who can automatically teleport to you without their requests having to be accepted. A name that two entries share is followed by each player's UUID
 - `/tpautoaccept add <player>` - allow a specific player to teleport to you immediately (if `simpletpa:auto_accept` is `true`)
 - `/tpautoaccept remove <player>` - remove a player from your "auto-accept" whitelist, whether they are online or not. `<player>` is an online player's name, a name from `/tpautoaccept list` or the player's UUID. A name that two offline entries share removes neither of them, so remove them by UUID
-- `/tpautoaccept clear`
+- `/tpautoaccept clear` - clear your "auto-accept" whitelist
 - `/tpautoaccept [*]` - auto-accept requests from everyone (if `simpletpa:auto_accept` is `true`). Run it twice within 30 seconds to turn it on, and again to turn it off
 - `/tpauto` - short for `/tpautoaccept`, with all the same subcommands
 - `/tpasafety [on | off]` - `on` makes your requests wait while the player you teleport to is in the air above a long drop and tells you why, `off` lets them through so you fall when you arrive, and without an argument it prints which one is set
