@@ -41,7 +41,7 @@ public final class InstantTpaWhitelist {
 
     private InstantTpaWhitelist() {}
 
-    public static synchronized void load(MinecraftServer server) {
+    public static synchronized void load(final MinecraftServer server) {
         file = whitelistFile(server);
         WHITELISTS.clear();
         ACCEPT_ALL.clear();
@@ -54,13 +54,13 @@ public final class InstantTpaWhitelist {
         }
 
         for (Map.Entry<String, List<Entry>> ownerEntry : saved.entrySet()) {
-            UUID ownerId = parseUuid(ownerEntry.getKey());
+            final UUID ownerId = parseUuid(ownerEntry.getKey());
 
             if (ownerId == null || ownerEntry.getValue() == null) {
                 continue;
             }
 
-            Map<UUID, String> allowedPlayers = new HashMap<>();
+            final Map<UUID, String> allowedPlayers = new HashMap<>();
 
             for (Entry allowedEntry : ownerEntry.getValue()) {
                 if (allowedEntry == null) {
@@ -70,7 +70,7 @@ public final class InstantTpaWhitelist {
                     ACCEPT_ALL.add(ownerId);
                     continue;
                 }
-                UUID allowedId = parseUuid(allowedEntry.uuid);
+                final UUID allowedId = parseUuid(allowedEntry.uuid);
 
                 if (allowedId != null) {
                     allowedPlayers.put(
@@ -90,16 +90,16 @@ public final class InstantTpaWhitelist {
             return false;
         }
 
-        Map<String, List<Entry>> saved = new TreeMap<>();
+        final Map<String, List<Entry>> saved = new TreeMap<>();
 
         for (UUID ownerId : ACCEPT_ALL) {
-            List<Entry> entries = new ArrayList<>();
+            final List<Entry> entries = new ArrayList<>();
             entries.add(new Entry(ACCEPT_ALL_MARKER, "everyone"));
             saved.put(ownerId.toString(), entries);
         }
 
         for (Map.Entry<UUID, Map<UUID, String>> ownerEntry : WHITELISTS.entrySet()) {
-            List<Entry> entries =
+            final List<Entry> entries =
                     saved.computeIfAbsent(
                             ownerEntry.getKey().toString(), ignored -> new ArrayList<>());
 
@@ -122,7 +122,7 @@ public final class InstantTpaWhitelist {
         ACCEPT_ALL.clear();
     }
 
-    private static JsonFile<Map<String, List<Entry>>> whitelistFile(MinecraftServer server) {
+    private static JsonFile<Map<String, List<Entry>>> whitelistFile(final MinecraftServer server) {
         return JsonFile.builder(
                         server.getWorldPath(LevelResource.ROOT)
                                 .resolve("simpletpa-instant-accept-whitelist.json"),
@@ -133,18 +133,20 @@ public final class InstantTpaWhitelist {
                 .build();
     }
 
-    public static synchronized boolean allows(ServerPlayer owner, ServerPlayer requester) {
+    public static synchronized boolean allows(
+            final ServerPlayer owner, final ServerPlayer requester) {
         return ACCEPT_ALL.contains(owner.getUUID())
                 || WHITELISTS
                         .getOrDefault(owner.getUUID(), Map.of())
                         .containsKey(requester.getUUID());
     }
 
-    public static synchronized boolean acceptsAll(ServerPlayer owner) {
+    public static synchronized boolean acceptsAll(final ServerPlayer owner) {
         return ACCEPT_ALL.contains(owner.getUUID());
     }
 
-    public static synchronized void setAcceptAll(ServerPlayer owner, boolean acceptAll) {
+    public static synchronized void setAcceptAll(
+            final ServerPlayer owner, final boolean acceptAll) {
         if (acceptAll) {
             ACCEPT_ALL.add(owner.getUUID());
         } else {
@@ -152,7 +154,7 @@ public final class InstantTpaWhitelist {
         }
     }
 
-    public static synchronized boolean add(ServerPlayer owner, ServerPlayer requester) {
+    public static synchronized boolean add(final ServerPlayer owner, final ServerPlayer requester) {
         return WHITELISTS
                         .computeIfAbsent(owner.getUUID(), ignored -> new HashMap<>())
                         .put(requester.getUUID(), requester.getScoreboardName())
@@ -160,11 +162,11 @@ public final class InstantTpaWhitelist {
     }
 
     /** Updates {@code player}'s stored name in every whitelist that has them, and saves. */
-    public static synchronized void refreshName(ServerPlayer player) {
-        String name = player.getScoreboardName();
+    public static synchronized void refreshName(final ServerPlayer player) {
+        final String name = player.getScoreboardName();
         boolean changed = false;
         for (Map<UUID, String> allowedPlayers : WHITELISTS.values()) {
-            String stored = allowedPlayers.get(player.getUUID());
+            final String stored = allowedPlayers.get(player.getUUID());
             if (stored != null && !stored.equals(name)) {
                 allowedPlayers.put(player.getUUID(), name);
                 changed = true;
@@ -179,7 +181,7 @@ public final class InstantTpaWhitelist {
      * The UUIDs on {@code owner}'s whitelist whose stored name or UUID is {@code player}, ignoring
      * case, in UUID order.
      */
-    public static synchronized List<UUID> find(ServerPlayer owner, String player) {
+    public static synchronized List<UUID> find(final ServerPlayer owner, final String player) {
         return WHITELISTS.getOrDefault(owner.getUUID(), Map.of()).entrySet().stream()
                 .filter(
                         entry ->
@@ -191,37 +193,38 @@ public final class InstantTpaWhitelist {
     }
 
     /** Removes {@code player} from {@code owner}'s whitelist and returns their stored name. */
-    public static synchronized @Nullable String remove(ServerPlayer owner, UUID player) {
-        Map<UUID, String> allowedPlayers = WHITELISTS.get(owner.getUUID());
+    public static synchronized @Nullable String remove(
+            final ServerPlayer owner, final UUID player) {
+        final Map<UUID, String> allowedPlayers = WHITELISTS.get(owner.getUUID());
         if (allowedPlayers == null) {
             return null;
         }
 
-        String removed = allowedPlayers.remove(player);
+        final String removed = allowedPlayers.remove(player);
         if (allowedPlayers.isEmpty()) {
             WHITELISTS.remove(owner.getUUID());
         }
         return removed;
     }
 
-    public static synchronized boolean clear(ServerPlayer owner) {
+    public static synchronized boolean clear(final ServerPlayer owner) {
         return WHITELISTS.remove(owner.getUUID()) != null;
     }
 
     /** The stored names, sorted; a name stored more than once is followed by the UUID. */
-    public static synchronized List<String> list(ServerPlayer owner) {
+    public static synchronized List<String> list(final ServerPlayer owner) {
         return entries(owner, (id, name) -> name + " (" + id + ")");
     }
 
     /** For each entry, what {@code remove} takes: the stored name, or the UUID if it repeats. */
-    public static synchronized List<String> removalArguments(ServerPlayer owner) {
+    public static synchronized List<String> removalArguments(final ServerPlayer owner) {
         return entries(owner, (id, name) -> id.toString());
     }
 
     private static List<String> entries(
-            ServerPlayer owner, BiFunction<UUID, String, String> repeatedName) {
-        Map<UUID, String> allowedPlayers = WHITELISTS.getOrDefault(owner.getUUID(), Map.of());
-        Map<String, Long> uses =
+            final ServerPlayer owner, final BiFunction<UUID, String, String> repeatedName) {
+        final Map<UUID, String> allowedPlayers = WHITELISTS.getOrDefault(owner.getUUID(), Map.of());
+        final Map<String, Long> uses =
                 allowedPlayers.values().stream()
                         .collect(
                                 Collectors.groupingBy(
@@ -237,7 +240,7 @@ public final class InstantTpaWhitelist {
                 .toList();
     }
 
-    private static UUID parseUuid(String value) {
+    private static UUID parseUuid(final String value) {
         if (value == null) {
             return null;
         }

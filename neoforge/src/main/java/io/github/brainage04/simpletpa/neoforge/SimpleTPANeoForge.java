@@ -41,7 +41,7 @@ public final class SimpleTPANeoForge implements ServerPlatform {
                                     true,
                                     FeatureFlagSet.of()));
 
-    public SimpleTPANeoForge(IEventBus modEventBus) {
+    public SimpleTPANeoForge(final IEventBus modEventBus) {
         GAME_RULES.register(modEventBus);
         modEventBus.addListener((FMLCommonSetupEvent event) -> SimpleTPA.initialize(this));
     }
@@ -58,37 +58,39 @@ public final class SimpleTPANeoForge implements ServerPlatform {
 
     @Override
     public void registerCommands(
-            java.util.function.Consumer<CommandDispatcher<CommandSourceStack>> registration) {
+            final java.util.function.Consumer<CommandDispatcher<CommandSourceStack>> registration) {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (RegisterCommandsEvent event) -> registration.accept(event.getDispatcher()));
     }
 
     @Override
-    public void registerEndServerTick(java.util.function.Consumer<MinecraftServer> callback) {
+    public void registerEndServerTick(final java.util.function.Consumer<MinecraftServer> callback) {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (ServerTickEvent.Post event) -> callback.accept(event.getServer()));
     }
 
     @Override
-    public void registerServerStarting(java.util.function.Consumer<MinecraftServer> callback) {
+    public void registerServerStarting(
+            final java.util.function.Consumer<MinecraftServer> callback) {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (ServerAboutToStartEvent event) -> callback.accept(event.getServer()));
     }
 
     @Override
-    public void registerServerStarted(java.util.function.Consumer<MinecraftServer> callback) {
+    public void registerServerStarted(final java.util.function.Consumer<MinecraftServer> callback) {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (ServerStartedEvent event) -> callback.accept(event.getServer()));
     }
 
     @Override
-    public void registerServerStopping(java.util.function.Consumer<MinecraftServer> callback) {
+    public void registerServerStopping(
+            final java.util.function.Consumer<MinecraftServer> callback) {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (ServerStoppingEvent event) -> callback.accept(event.getServer()));
     }
 
     @Override
-    public void registerPlayerJoin(java.util.function.Consumer<ServerPlayer> callback) {
+    public void registerPlayerJoin(final java.util.function.Consumer<ServerPlayer> callback) {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (PlayerEvent.PlayerLoggedInEvent event) -> {
                     if (event.getEntity() instanceof ServerPlayer player) {

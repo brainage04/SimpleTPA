@@ -22,8 +22,8 @@ import org.jspecify.annotations.Nullable;
 public class TPRequestCommand {
     public static final List<TPRequest> TP_REQUESTS = new ArrayList<>();
 
-    public static int execute(CommandSourceStack source, ServerPlayer to) {
-        ServerPlayer from = SimpleTPA.FEEDBACK.requirePlayer(source);
+    public static int execute(final CommandSourceStack source, final ServerPlayer to) {
+        final ServerPlayer from = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (from == null) {
             return -1;
         }
@@ -33,11 +33,11 @@ public class TPRequestCommand {
             return -1;
         }
 
-        TPRequest request = TPRequest.create(to, from, source.getLevel().getGameTime());
+        final TPRequest request = TPRequest.create(to, from, source.getLevel().getGameTime());
 
         if (source.getServer().getGameRules().get(SimpleTPA.AUTO_ACCEPT)
                 && InstantTpaWhitelist.allows(to, from)) {
-            String blocked = canBeMoved(from) ? blockedReason(from, to) : null;
+            final String blocked = canBeMoved(from) ? blockedReason(from, to) : null;
             if (blocked == null) {
                 if (!teleport(from, to)) {
                     SimpleTPA.FEEDBACK.failure(
@@ -83,8 +83,8 @@ public class TPRequestCommand {
      * The buttons name the sender by UUID: an offline-mode name may be up to 16 printable
      * characters without spaces (StringUtil.java:66-68), such as {@code @r}.
      */
-    public static MutableComponent incomingRequestMessage(ServerPlayer from) {
-        String fromName = from.getScoreboardName();
+    public static MutableComponent incomingRequestMessage(final ServerPlayer from) {
+        final String fromName = from.getScoreboardName();
         return Component.literal(
                         "%s has sent you a TP request. Use /tpaccept to accept, or /tpdeny to deny. "
                                 .formatted(fromName))
@@ -104,7 +104,10 @@ public class TPRequestCommand {
     }
 
     private static MutableComponent button(
-            String label, ChatFormatting color, String command, String hover) {
+            final String label,
+            final ChatFormatting color,
+            final String command,
+            final String hover) {
         return Component.literal(label)
                 .withStyle(
                         style ->
@@ -136,7 +139,7 @@ public class TPRequestCommand {
      * and it judges the drop below the arrival spot, so a target standing over a one or two block
      * drop still passes ({@link Landing#dropHurts}).
      */
-    public static @Nullable String blockedReason(ServerPlayer from, ServerPlayer to) {
+    public static @Nullable String blockedReason(final ServerPlayer from, final ServerPlayer to) {
         if (to.isRemoved()) {
             return "not in a world";
         }
@@ -157,8 +160,8 @@ public class TPRequestCommand {
                 return "flying";
             }
         }
-        ServerLevel level = to.level();
-        AABB arrival =
+        final ServerLevel level = to.level();
+        final AABB arrival =
                 from.getBoundingBox().move(Landing.arrival(from, to).subtract(from.position()));
         if (!level.noBlockCollision(from, arrival)
                 || level.getBlockStates(arrival).anyMatch(from.getType()::isBlockDangerous)
@@ -175,13 +178,13 @@ public class TPRequestCommand {
     }
 
     /** Whether {@code from} can be moved at all: alive and in a level. */
-    public static boolean canBeMoved(ServerPlayer from) {
+    public static boolean canBeMoved(final ServerPlayer from) {
         return !from.isDeadOrDying() && !from.isRemoved();
     }
 
     /** Puts {@code from} on {@code to}; false when {@code from} cannot be moved. */
-    public static boolean teleport(ServerPlayer from, ServerPlayer to) {
-        Vec3 arrival = Landing.arrival(from, to);
+    public static boolean teleport(final ServerPlayer from, final ServerPlayer to) {
+        final Vec3 arrival = Landing.arrival(from, to);
         return canBeMoved(from)
                 && from.teleportTo(
                         to.level(),
@@ -195,7 +198,8 @@ public class TPRequestCommand {
     }
 
     public record TPRequest(UUID toId, String toName, UUID fromId, String fromName, long created) {
-        public static TPRequest create(ServerPlayer to, ServerPlayer from, long created) {
+        public static TPRequest create(
+                final ServerPlayer to, final ServerPlayer from, final long created) {
             return new TPRequest(
                     to.getUUID(),
                     to.getScoreboardName(),
@@ -204,7 +208,7 @@ public class TPRequestCommand {
                     created);
         }
 
-        public boolean matches(UUID toId, UUID fromId) {
+        public boolean matches(final UUID toId, final UUID fromId) {
             return this.toId.equals(toId) && this.fromId.equals(fromId);
         }
     }

@@ -17,13 +17,13 @@ final class SimpleTPAFakePlayerScenario {
     private SimpleTPAFakePlayerScenario() {}
 
     /** Joins a survival player with the offline identity of {@code name}. Close it when done. */
-    static GameTestPlayer join(ServerLevel level, String name) {
+    static GameTestPlayer join(final ServerLevel level, final String name) {
         return GameTestPlayer.join(level, UUIDUtil.createOfflineProfile(name))
                 .gameMode(GameType.SURVIVAL);
     }
 
-    static void colorName(ServerLevel level, String name, String color) {
-        String team = teamName(name);
+    static void colorName(final ServerLevel level, final String name, final String color) {
+        final String team = teamName(name);
         executeServerCommand(level, Vec3.ZERO, "team add " + team);
         executeServerCommand(level, Vec3.ZERO, "team modify %s color %s".formatted(team, color));
         executeServerCommand(
@@ -31,7 +31,8 @@ final class SimpleTPAFakePlayerScenario {
         executeServerCommand(level, Vec3.ZERO, "team join %s %s".formatted(team, name));
     }
 
-    static void place(ServerPlayer player, Vec3 position, float yaw, float pitch) {
+    static void place(
+            final ServerPlayer player, final Vec3 position, final float yaw, final float pitch) {
         player.teleportTo(
                 player.level(), position.x, position.y, position.z, Set.of(), yaw, pitch, true);
         player.setYHeadRot(yaw);
@@ -39,8 +40,8 @@ final class SimpleTPAFakePlayerScenario {
     }
 
     /** Runs {@code command} as {@code player} and shows it in the other players' chat. */
-    static void executeCommand(ServerPlayer player, String command) {
-        Component line =
+    static void executeCommand(final ServerPlayer player, final String command) {
+        final Component line =
                 Component.literal("<")
                         .append(player.getDisplayName())
                         .append("> ")
@@ -53,12 +54,13 @@ final class SimpleTPAFakePlayerScenario {
         player.connection.handleChatCommand(new ServerboundChatCommandPacket(command));
     }
 
-    private static String teamName(String name) {
+    private static String teamName(final String name) {
         return "simpletpa_" + name;
     }
 
-    private static void executeServerCommand(ServerLevel level, Vec3 position, String command) {
-        CommandSourceStack source =
+    private static void executeServerCommand(
+            final ServerLevel level, final Vec3 position, final String command) {
+        final CommandSourceStack source =
                 level.getServer()
                         .createCommandSourceStack()
                         .withLevel(level)

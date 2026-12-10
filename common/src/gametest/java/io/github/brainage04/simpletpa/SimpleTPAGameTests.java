@@ -84,7 +84,7 @@ public final class SimpleTPAGameTests {
 
     private SimpleTPAGameTests() {}
 
-    public static void acceptFlows(GameTestHelper helper) {
+    public static void acceptFlows(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
@@ -98,12 +98,13 @@ public final class SimpleTPAGameTests {
                             helper,
                             2,
                             () -> {
-                                ServerPlayer mover = players[0];
-                                ServerPlayer target = players[1];
+                                final ServerPlayer mover = players[0];
+                                final ServerPlayer target = players[1];
                                 if (mover.position().equals(target.position())
                                         && mover.getYRot() == target.getYRot()
-                                        && mover.getXRot() == target.getXRot()) succeed(helper);
-                                else
+                                        && mover.getXRot() == target.getXRot()) {
+                                    succeed(helper);
+                                } else {
                                     fail(
                                             helper,
                                             "accepted request did not put the sender on the receiver, facing their way: "
@@ -112,11 +113,12 @@ public final class SimpleTPAGameTests {
                                                     + mover.getYRot()
                                                     + "/"
                                                     + mover.getXRot());
+                                }
                             });
                 });
     }
 
-    public static void tpaAliasAcceptFlow(GameTestHelper helper) {
+    public static void tpaAliasAcceptFlow(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
@@ -128,23 +130,26 @@ public final class SimpleTPAGameTests {
                             helper,
                             2,
                             () -> {
-                                if (players[0].blockPosition().equals(players[1].blockPosition()))
+                                if (players[0].blockPosition().equals(players[1].blockPosition())) {
                                     succeed(helper);
-                                else fail(helper, "/tpa request did not teleport after /tpaccept");
+                                } else {
+                                    fail(helper, "/tpa request did not teleport after /tpaccept");
+                                }
                             });
                 });
     }
 
-    public static void tpaTabCompletion(GameTestHelper helper) {
+    public static void tpaTabCompletion(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    var dispatcher = helper.getLevel().getServer().getCommands().getDispatcher();
-                    String target = players[1].getScoreboardName();
+                    final var dispatcher =
+                            helper.getLevel().getServer().getCommands().getDispatcher();
+                    final String target = players[1].getScoreboardName();
                     for (String literal : new String[] {"tpa ", "tprequest "}) {
-                        var parse =
+                        final var parse =
                                 dispatcher.parse(literal, players[0].createCommandSourceStack());
-                        boolean suggested =
+                        final boolean suggested =
                                 dispatcher.getCompletionSuggestions(parse).join().getList().stream()
                                         .anyMatch(
                                                 suggestion -> suggestion.getText().equals(target));
@@ -166,12 +171,12 @@ public final class SimpleTPAGameTests {
      * A request older than the lifetime expires and both players are told; a younger one stays. The
      * requests are backdated instead of waiting a minute.
      */
-    public static void requestsExpire(GameTestHelper helper) {
-        List<ServerPlayer[]> pairs = new ArrayList<>();
+    public static void requestsExpire(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
         pair(helper, pairs::add);
         pair(helper, pairs::add);
-        ServerPlayer[] old = pairs.get(0);
-        ServerPlayer[] young = pairs.get(1);
+        final ServerPlayer[] old = pairs.get(0);
+        final ServerPlayer[] young = pairs.get(1);
         command(old[0], "tpa " + old[1].getScoreboardName());
         command(young[0], "tpa " + young[1].getScoreboardName());
         backdate(old, ModTickEvents.REQUEST_LIFETIME_TICKS);
@@ -180,27 +185,29 @@ public final class SimpleTPAGameTests {
                 helper,
                 2,
                 () -> {
-                    if (pending(old[1], old[0]))
+                    if (pending(old[1], old[0])) {
                         fail(helper, "a request older than its lifetime is still open");
-                    else if (!pending(young[1], young[0]))
+                    } else if (!pending(young[1], young[0])) {
                         fail(helper, "a request expired before its lifetime");
-                    else if (!received(
+                    } else if (!received(
                             old[1],
                             "[SimpleTPA] The TP request that "
                                     + old[0].getScoreboardName()
-                                    + " sent you has expired."))
+                                    + " sent you has expired.")) {
                         fail(helper, "receiver was not told, got " + texts(old[1]));
-                    else if (!received(
+                    } else if (!received(
                             old[0],
                             "[SimpleTPA] The TP request that you sent to "
                                     + old[1].getScoreboardName()
-                                    + " has expired."))
+                                    + " has expired.")) {
                         fail(helper, "sender was not told, got " + texts(old[0]));
-                    else succeed(helper);
+                    } else {
+                        succeed(helper);
+                    }
                 });
     }
 
-    private static void backdate(ServerPlayer[] players, int ticks) {
+    private static void backdate(final ServerPlayer[] players, final int ticks) {
         TPRequestCommand.TP_REQUESTS.replaceAll(
                 request ->
                         request.matches(players[1].getUUID(), players[0].getUUID())
@@ -213,7 +220,7 @@ public final class SimpleTPAGameTests {
                                 : request);
     }
 
-    public static void denyFlows(GameTestHelper helper) {
+    public static void denyFlows(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
@@ -225,14 +232,16 @@ public final class SimpleTPAGameTests {
                             helper,
                             2,
                             () -> {
-                                if (players[0].blockPosition().equals(new BlockPos(0, 0, 0)))
+                                if (players[0].blockPosition().equals(new BlockPos(0, 0, 0))) {
                                     succeed(helper);
-                                else fail(helper, "denied request teleported");
+                                } else {
+                                    fail(helper, "denied request teleported");
+                                }
                             });
                 });
     }
 
-    public static void namedDenyFlow(GameTestHelper helper) {
+    public static void namedDenyFlow(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
@@ -265,15 +274,15 @@ public final class SimpleTPAGameTests {
      * What /tpaccept and /tpdeny answer without exactly one online request to answer; each names
      * its own command.
      */
-    public static void responseNeedsOneOnlineRequest(GameTestHelper helper) {
+    public static void responseNeedsOneOnlineRequest(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    ServerPlayer sender = players[0];
-                    ServerPlayer receiver = players[1];
-                    ServerPlayer secondSender = player(helper, "second" + playerPairCounter);
-                    ServerPlayer bystander = player(helper, "bystander" + playerPairCounter);
-                    String receiverName = receiver.getScoreboardName();
+                    final ServerPlayer sender = players[0];
+                    final ServerPlayer receiver = players[1];
+                    final ServerPlayer secondSender = player(helper, "second" + playerPairCounter);
+                    final ServerPlayer bystander = player(helper, "bystander" + playerPairCounter);
+                    final String receiverName = receiver.getScoreboardName();
                     at(
                             helper,
                             1,
@@ -302,8 +311,8 @@ public final class SimpleTPAGameTests {
                             helper,
                             8,
                             () -> {
-                                String secondName = secondSender.getScoreboardName();
-                                List<String> missing =
+                                final String secondName = secondSender.getScoreboardName();
+                                final List<String> missing =
                                         Stream.of(
                                                         "[SimpleTPA] You have no incoming TP requests!",
                                                         "[SimpleTPA] You have more than 1 incoming TP request, specifically from:",
@@ -341,7 +350,7 @@ public final class SimpleTPAGameTests {
                 });
     }
 
-    public static void instantAutoAcceptFlow(GameTestHelper helper) {
+    public static void instantAutoAcceptFlow(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
@@ -370,15 +379,17 @@ public final class SimpleTPAGameTests {
                             helper,
                             4,
                             () -> {
-                                if (players[0].blockPosition().equals(players[1].blockPosition()))
+                                if (players[0].blockPosition().equals(players[1].blockPosition())) {
                                     succeed(helper);
-                                else fail(helper, "whitelist did not auto accept");
+                                } else {
+                                    fail(helper, "whitelist did not auto accept");
+                                }
                             });
                 });
     }
 
     /** A request sent before the receiver whitelisted its sender does not block auto-accept. */
-    public static void autoAcceptAnswersPendingRequest(GameTestHelper helper) {
+    public static void autoAcceptAnswersPendingRequest(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
@@ -403,14 +414,16 @@ public final class SimpleTPAGameTests {
                             helper,
                             4,
                             () -> {
-                                if (!players[0].position().equals(players[1].position()))
+                                if (!players[0].position().equals(players[1].position())) {
                                     fail(
                                             helper,
                                             "a pending request blocked auto-accept, got "
                                                     + texts(players[0]));
-                                else if (pending(players[1], players[0]))
+                                } else if (pending(players[1], players[0])) {
                                     fail(helper, "auto-accept left the earlier request open");
-                                else succeed(helper);
+                                } else {
+                                    succeed(helper);
+                                }
                             });
                 });
     }
@@ -461,7 +474,7 @@ public final class SimpleTPAGameTests {
      * A whitelisted requester is not put on a receiver who cannot be teleported to; the request
      * waits for /tpaccept instead.
      */
-    public static void autoAcceptWaitsForBlockedTarget(GameTestHelper helper) {
+    public static void autoAcceptWaitsForBlockedTarget(final GameTestHelper helper) {
         checkBlocked(
                 helper,
                 List.of(DEAD, IN_END_CREDITS, SPECTATOR, GLIDING, FLYING, INSIDE_A_BLOCK, ON_MAGMA),
@@ -479,7 +492,7 @@ public final class SimpleTPAGameTests {
     }
 
     /** /tpaccept leaves the request open while the receiver cannot be teleported to. */
-    public static void acceptWaitsForBlockedTarget(GameTestHelper helper) {
+    public static void acceptWaitsForBlockedTarget(final GameTestHelper helper) {
         checkBlocked(
                 helper,
                 List.of(SPECTATOR, GLIDING, FLYING, INSIDE_A_BLOCK, ON_MAGMA),
@@ -497,7 +510,7 @@ public final class SimpleTPAGameTests {
     }
 
     /** /tpaccept leaves the request open while the requester cannot be moved. */
-    public static void acceptWaitsForSenderWhoCannotMove(GameTestHelper helper) {
+    public static void acceptWaitsForSenderWhoCannotMove(final GameTestHelper helper) {
         checkBlocked(
                 helper,
                 List.of(DEAD, IN_END_CREDITS),
@@ -521,8 +534,8 @@ public final class SimpleTPAGameTests {
      * players start on one spot, so each target is moved away first; otherwise a refused teleport
      * would leave the requester on the target too.
      */
-    public static void teleportsWhenNobodyFalls(GameTestHelper helper) {
-        List<NoFall> cases =
+    public static void teleportsWhenNobodyFalls(final GameTestHelper helper) {
+        final List<NoFall> cases =
                 List.of(
                         new NoFall(
                                 "a creative requester to a flying target",
@@ -552,15 +565,15 @@ public final class SimpleTPAGameTests {
                                             true,
                                             false);
                                 }));
-        List<ServerPlayer[]> pairs = new ArrayList<>();
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
         cases.forEach(ignored -> pair(helper, pairs::add));
         at(
                 helper,
                 1,
                 () -> {
                     for (int i = 0; i < cases.size(); i++) {
-                        ServerPlayer from = pairs.get(i)[0];
-                        ServerPlayer to = pairs.get(i)[1];
+                        final ServerPlayer from = pairs.get(i)[0];
+                        final ServerPlayer to = pairs.get(i)[1];
                         cases.get(i).setUp().accept(from, to);
                         if (from.position().equals(to.position())) {
                             fail(helper, cases.get(i).name() + " started on the target");
@@ -580,8 +593,8 @@ public final class SimpleTPAGameTests {
     }
 
     /** A harnessed happy ghast at {@code relativePos}, staying where it is put. */
-    private static HappyGhast happyGhast(GameTestHelper helper, BlockPos relativePos) {
-        HappyGhast ghast = helper.spawn(EntityTypes.HAPPY_GHAST, relativePos);
+    private static HappyGhast happyGhast(final GameTestHelper helper, final BlockPos relativePos) {
+        final HappyGhast ghast = helper.spawn(EntityTypes.HAPPY_GHAST, relativePos);
         ghast.setNoAi(true);
         ghast.setItemSlot(EquipmentSlot.BODY, new ItemStack(Items.HARNESS.pick(DyeColor.WHITE)));
         return ghast;
@@ -591,7 +604,7 @@ public final class SimpleTPAGameTests {
      * A stone floor around the structure, so a test owns the drop below the spot it measures. The
      * test level is ordinary terrain, so its own ground would be at a height a test cannot predict.
      */
-    private static void floorBelow(GameTestHelper helper, int relativeY) {
+    private static void floorBelow(final GameTestHelper helper, final int relativeY) {
         for (int x = 0; x <= 2; x++) {
             for (int z = 0; z <= 2; z++) {
                 helper.setBlock(new BlockPos(x, relativeY, z), Blocks.STONE);
@@ -604,7 +617,8 @@ public final class SimpleTPAGameTests {
      * The drop check refuses a spot in the air above a drop that would hurt, and the test level's
      * own ground under these coordinates is far below.
      */
-    private static void standOnStone(GameTestHelper helper, ServerPlayer player, Vec3 position) {
+    private static void standOnStone(
+            final GameTestHelper helper, final ServerPlayer player, final Vec3 position) {
         player.setPos(position);
         helper.getLevel()
                 .setBlockAndUpdate(
@@ -616,24 +630,24 @@ public final class SimpleTPAGameTests {
      * ghast's top rather than in the rider's seat, where the client would not hold them
      * (HappyGhast.java:576-585), and the long floor below does not refuse the request.
      */
-    public static void teleportsOntoHappyGhast(GameTestHelper helper) {
+    public static void teleportsOntoHappyGhast(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    ServerPlayer from = players[0];
-                    ServerPlayer to = players[1];
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
                     at(
                             helper,
                             1,
                             () -> {
-                                HappyGhast ghast = happyGhast(helper, new BlockPos(1, 2, 1));
+                                final HappyGhast ghast = happyGhast(helper, new BlockPos(1, 2, 1));
                                 to.startRiding(ghast, true, false);
                                 if (to.getVehicle() != ghast) {
                                     fail(helper, "the target did not get on the ghast");
                                     return;
                                 }
-                                double top = ghast.getBoundingBox().maxY;
-                                AABB seat =
+                                final double top = ghast.getBoundingBox().maxY;
+                                final AABB seat =
                                         from.getBoundingBox()
                                                 .move(to.position().subtract(from.position()));
                                 if (!Landing.dropHurts(to.level(), from, seat)) {
@@ -642,8 +656,8 @@ public final class SimpleTPAGameTests {
                                 }
                                 InstantTpaWhitelist.add(to, from);
                                 command(from, "tpa " + to.getScoreboardName());
-                                AABB box = ghast.getBoundingBox();
-                                Vec3 expected =
+                                final AABB box = ghast.getBoundingBox();
+                                final Vec3 expected =
                                         new Vec3(
                                                 (box.minX + box.maxX) / 2.0,
                                                 top,
@@ -668,13 +682,13 @@ public final class SimpleTPAGameTests {
      * A target in the air above a drop that would hurt is refused while the requester's safety
      * check is on, and the same request goes through once they turn it off.
      */
-    public static void refusesLongDrop(GameTestHelper helper) {
+    public static void refusesLongDrop(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    ServerPlayer from = players[0];
-                    ServerPlayer to = players[1];
-                    Vec3 start = from.position();
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
+                    final Vec3 start = from.position();
                     at(
                             helper,
                             1,
@@ -690,7 +704,7 @@ public final class SimpleTPAGameTests {
                             helper,
                             2,
                             () -> {
-                                String expected =
+                                final String expected =
                                         "[SimpleTPA] "
                                                 + to.getScoreboardName()
                                                 + " is in the air above a long drop, so your TP request was not accepted automatically.";
@@ -715,7 +729,7 @@ public final class SimpleTPAGameTests {
                             helper,
                             3,
                             () -> {
-                                String off =
+                                final String off =
                                         "[SimpleTPA] Your TP requests go through while the player you teleport to is in the air above a long drop, so you will fall when you arrive.";
                                 if (!received(from, off)) {
                                     fail(helper, "no safety-off message, got " + texts(from));
@@ -738,8 +752,8 @@ public final class SimpleTPAGameTests {
      * blocks above the floor. Both are shorter than the game's safe fall distance
      * (Attributes.SAFE_FALL_DISTANCE).
      */
-    public static void acceptsShortDrop(GameTestHelper helper) {
-        List<ServerPlayer[]> pairs = new ArrayList<>();
+    public static void acceptsShortDrop(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
         pair(helper, pairs::add);
         pair(helper, pairs::add);
         at(
@@ -748,13 +762,14 @@ public final class SimpleTPAGameTests {
                 () -> {
                     floorBelow(helper, 1);
                     helper.setBlock(new BlockPos(1, 3, 1), Blocks.STONE);
-                    Vec3 ledge = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 4, 1)));
-                    ServerPlayer edgeFrom = pairs.get(0)[0];
-                    ServerPlayer edgeTo = pairs.get(0)[1];
+                    final Vec3 ledge =
+                            Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 4, 1)));
+                    final ServerPlayer edgeFrom = pairs.get(0)[0];
+                    final ServerPlayer edgeTo = pairs.get(0)[1];
                     edgeTo.setShiftKeyDown(true);
                     edgeTo.setPos(ledge.x + 1.02, ledge.y, ledge.z);
-                    ServerPlayer airFrom = pairs.get(1)[0];
-                    ServerPlayer airTo = pairs.get(1)[1];
+                    final ServerPlayer airFrom = pairs.get(1)[0];
+                    final ServerPlayer airTo = pairs.get(1)[1];
                     airTo.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(2, 4, 2))));
                     for (ServerPlayer[] pair : pairs) {
                         InstantTpaWhitelist.add(pair[1], pair[0]);
@@ -780,24 +795,24 @@ public final class SimpleTPAGameTests {
      * stands on a stone block in the Nether with nothing but air below it in the Overworld at the
      * same coordinates, so reading the requester's level would refuse the request as a long drop.
      */
-    public static void teleportsBetweenDimensions(GameTestHelper helper) {
+    public static void teleportsBetweenDimensions(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    ServerPlayer from = players[0];
-                    ServerPlayer to = players[1];
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
                     at(
                             helper,
                             1,
                             () -> {
-                                ServerLevel nether =
+                                final ServerLevel nether =
                                         helper.getLevel().getServer().getLevel(Level.NETHER);
                                 if (nether == null) {
                                     fail(helper, "the test server has no Nether");
                                     return;
                                 }
-                                BlockPos spot = helper.absolutePos(new BlockPos(1, 6, 1));
-                                Vec3 seat = Vec3.atBottomCenterOf(spot);
+                                final BlockPos spot = helper.absolutePos(new BlockPos(1, 6, 1));
+                                final Vec3 seat = Vec3.atBottomCenterOf(spot);
                                 // Nothing within the check's reach below the same coordinates in
                                 // the requester's level, so only the target's level can say the
                                 // drop is short.
@@ -831,17 +846,17 @@ public final class SimpleTPAGameTests {
      * (LivingEntity.java:1856-1857): at a multiplier of 0.5 a four block drop deals floor((4 + 1e-6
      * - 3) * 0.5) = 0 damage, while flooring first would read 1 * 0.5 and refuse.
      */
-    public static void smallFallMultiplierAcceptsAHurtlessDrop(GameTestHelper helper) {
+    public static void smallFallMultiplierAcceptsAHurtlessDrop(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    ServerPlayer from = players[0];
-                    ServerPlayer to = players[1];
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
                     at(
                             helper,
                             1,
                             () -> {
-                                AttributeInstance multiplier =
+                                final AttributeInstance multiplier =
                                         from.getAttribute(Attributes.FALL_DAMAGE_MULTIPLIER);
                                 if (multiplier == null) {
                                     fail(helper, "the requester has no fall damage multiplier");
@@ -873,12 +888,12 @@ public final class SimpleTPAGameTests {
      * for a requester with a long Slow Falling. A requester whose Slow Falling ends at once is
      * still refused.
      */
-    public static void resettingLandingsAndSlowFallingAcceptADrop(GameTestHelper helper) {
-        List<ServerPlayer[]> pairs = new ArrayList<>();
+    public static void resettingLandingsAndSlowFallingAcceptADrop(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
         for (int index = 0; index < 5; index++) {
             pair(helper, pairs::add);
         }
-        List<Vec3> starts = pairs.stream().map(players -> players[0].position()).toList();
+        final List<Vec3> starts = pairs.stream().map(players -> players[0].position()).toList();
         at(
                 helper,
                 1,
@@ -887,7 +902,7 @@ public final class SimpleTPAGameTests {
                     helper.setBlock(new BlockPos(0, 2, 0), Blocks.WATER);
                     helper.setBlock(new BlockPos(0, 3, 2), Blocks.COBWEB);
                     helper.setBlock(new BlockPos(2, 2, 0), Blocks.POWDER_SNOW);
-                    BlockPos[] targets = {
+                    final BlockPos[] targets = {
                         new BlockPos(0, 6, 0),
                         new BlockPos(0, 6, 2),
                         new BlockPos(2, 6, 0),
@@ -897,28 +912,28 @@ public final class SimpleTPAGameTests {
                     pairs.get(3)[0].addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 600));
                     pairs.get(4)[0].addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 1));
                     for (int index = 0; index < pairs.size(); index++) {
-                        ServerPlayer from = pairs.get(index)[0];
-                        ServerPlayer to = pairs.get(index)[1];
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
                         to.setPos(Vec3.atBottomCenterOf(helper.absolutePos(targets[index])));
                         InstantTpaWhitelist.add(to, from);
                         command(from, "tpa " + to.getScoreboardName());
                     }
-                    String[] cases = {
+                    final String[] cases = {
                         "a drop into water",
                         "a drop through a cobweb",
                         "a drop into powder snow",
                         "a drop with a long Slow Falling"
                     };
                     for (int index = 0; index < cases.length; index++) {
-                        ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer from = pairs.get(index)[0];
                         if (!from.position().equals(pairs.get(index)[1].position())) {
                             fail(helper, cases[index] + " was refused, got " + texts(from));
                             return;
                         }
                     }
-                    ServerPlayer shortSlow = pairs.get(4)[0];
-                    ServerPlayer shortSlowTarget = pairs.get(4)[1];
-                    String refusal =
+                    final ServerPlayer shortSlow = pairs.get(4)[0];
+                    final ServerPlayer shortSlowTarget = pairs.get(4)[1];
+                    final String refusal =
                             "[SimpleTPA] "
                                     + shortSlowTarget.getScoreboardName()
                                     + " is in the air above a long drop, so your TP request was not accepted automatically.";
@@ -950,8 +965,8 @@ public final class SimpleTPAGameTests {
      * roof of this empty structure is at y 8, so a target above y 6 would be inside or on it. The
      * powder snow column's floor therefore replaces the barrier below the area.
      */
-    public static void fallBelowResetsAndSlowFallingEdges(GameTestHelper helper) {
-        List<ServerPlayer[]> pairs = new ArrayList<>();
+    public static void fallBelowResetsAndSlowFallingEdges(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
         for (int index = 0; index < 5; index++) {
             pair(helper, pairs::add);
         }
@@ -968,9 +983,10 @@ public final class SimpleTPAGameTests {
                     helper.setBlock(new BlockPos(2, 0, 0), Blocks.STONE);
                     helper.setBlock(new BlockPos(2, 0, 2), Blocks.STONE);
                     helper.setBlock(new BlockPos(2, 1, 2), Blocks.POWDER_SNOW);
-                    ServerLevel level = helper.getLevel();
-                    BlockPos column = helper.absolutePos(new BlockPos(1, 0, 1));
-                    BlockPos top = new BlockPos(column.getX(), level.getMaxY() - 2, column.getZ());
+                    final ServerLevel level = helper.getLevel();
+                    final BlockPos column = helper.absolutePos(new BlockPos(1, 0, 1));
+                    final BlockPos top =
+                            new BlockPos(column.getX(), level.getMaxY() - 2, column.getZ());
                     for (int below = 0; below <= 130; below++) {
                         if (!level.getBlockState(top.below(below)).isAir()) {
                             fail(
@@ -982,7 +998,7 @@ public final class SimpleTPAGameTests {
                             return;
                         }
                     }
-                    Vec3[] targets = {
+                    final Vec3[] targets = {
                         Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(0, 6, 0))),
                         Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(0, 6, 2))),
                         Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(2, 6, 0))),
@@ -992,41 +1008,41 @@ public final class SimpleTPAGameTests {
                     pairs.get(2)[0].addEffect(
                             new MobEffectInstance(
                                     MobEffects.SLOW_FALLING, MobEffectInstance.INFINITE_DURATION));
-                    ServerPlayer booted = pairs.get(3)[0];
+                    final ServerPlayer booted = pairs.get(3)[0];
                     booted.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.LEATHER_BOOTS));
                     standOnStone(
                             helper,
                             booted,
                             Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(5, 4, 5))));
                     pairs.get(4)[0].addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 600));
-                    List<Vec3> requesters =
+                    final List<Vec3> requesters =
                             pairs.stream().map(players -> players[0].position()).toList();
                     for (int index = 0; index < pairs.size(); index++) {
-                        ServerPlayer from = pairs.get(index)[0];
-                        ServerPlayer to = pairs.get(index)[1];
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
                         to.setPos(targets[index]);
                         InstantTpaWhitelist.add(to, from);
                         command(from, "tpa " + to.getScoreboardName());
                     }
-                    String[] cases = {
+                    final String[] cases = {
                         "a fall that goes on four blocks below a single powder snow block",
                         "a drop into deep water",
                         "a drop with an infinite Slow Falling",
                         "a drop onto powder snow in leather boots",
                         "a drop with a long Slow Falling and no floor within 128 blocks"
                     };
-                    boolean[] refused = {true, false, false, false, true};
-                    List<String> failures = new ArrayList<>();
+                    final boolean[] refused = {true, false, false, false, true};
+                    final List<String> failures = new ArrayList<>();
                     for (int index = 0; index < pairs.size(); index++) {
-                        ServerPlayer from = pairs.get(index)[0];
-                        ServerPlayer to = pairs.get(index)[1];
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
                         if (!refused[index]) {
                             if (!from.position().equals(to.position())) {
                                 failures.add(cases[index] + " was refused, got " + texts(from));
                             }
                             continue;
                         }
-                        String refusal =
+                        final String refusal =
                                 "[SimpleTPA] "
                                         + to.getScoreboardName()
                                         + " is in the air above a long drop, so your TP request was not accepted automatically.";
@@ -1052,12 +1068,12 @@ public final class SimpleTPAGameTests {
      * A creative requester skips the landing checks a survival one is held to: they are put in the
      * air above a long drop, and on a spot the spot checks call unsafe.
      */
-    public static void creativeSkipsLandingChecks(GameTestHelper helper) {
-        List<ServerPlayer[]> pairs = new ArrayList<>();
+    public static void creativeSkipsLandingChecks(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
         for (int index = 0; index < 4; index++) {
             pair(helper, pairs::add);
         }
-        List<Vec3> starts = pairs.stream().map(players -> players[0].position()).toList();
+        final List<Vec3> starts = pairs.stream().map(players -> players[0].position()).toList();
         at(
                 helper,
                 1,
@@ -1065,7 +1081,7 @@ public final class SimpleTPAGameTests {
                     floorBelow(helper, 1);
                     helper.setBlock(new BlockPos(5, 1, 5), Blocks.MAGMA_BLOCK);
                     for (int index = 0; index < pairs.size(); index++) {
-                        ServerPlayer to = pairs.get(index)[1];
+                        final ServerPlayer to = pairs.get(index)[1];
                         if (index < 2) {
                             to.setPos(
                                     Vec3.atBottomCenterOf(
@@ -1086,20 +1102,20 @@ public final class SimpleTPAGameTests {
                 helper,
                 2,
                 () -> {
-                    String drop =
+                    final String drop =
                             " is in the air above a long drop, so your TP request was not accepted automatically.";
-                    String unsafe =
+                    final String unsafe =
                             " is somewhere unsafe, so your TP request was not accepted automatically.";
-                    String[][] refusals = {
+                    final String[][] refusals = {
                         {drop, "a survival requester over a long drop was not refused"},
                         {null, "a creative requester over a long drop was refused"},
                         {unsafe, "a survival requester on a dangerous block was not refused"},
                         {null, "a creative requester on a dangerous block was refused"}
                     };
                     for (int index = 0; index < pairs.size(); index++) {
-                        ServerPlayer from = pairs.get(index)[0];
-                        boolean moved = !from.position().equals(starts.get(index));
-                        String refusal = refusals[index][0];
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final boolean moved = !from.position().equals(starts.get(index));
+                        final String refusal = refusals[index][0];
                         if ((refusal == null) != moved) {
                             fail(
                                     helper,
@@ -1125,11 +1141,11 @@ public final class SimpleTPAGameTests {
     }
 
     /** /tpasafety shows the default, turns the check off and on, and says which it is. */
-    public static void safetyCommandShowsAndSets(GameTestHelper helper) {
+    public static void safetyCommandShowsAndSets(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    ServerPlayer from = players[0];
+                    final ServerPlayer from = players[0];
                     at(
                             helper,
                             1,
@@ -1167,7 +1183,7 @@ public final class SimpleTPAGameTests {
                                 }
                                 fixture(from).clearMessages();
                                 command(from, "tpasafety on");
-                                Outbound sent = outbound(from);
+                                final Outbound sent = outbound(from);
                                 if (!sent.messages()
                                         .equals(
                                                 List.of(
@@ -1196,11 +1212,11 @@ public final class SimpleTPAGameTests {
      * The chat messages and UI clicks sent to {@code player} since their connection was last
      * drained. Reading the connection takes the messages away from {@link GameTestPlayer#messages}.
      */
-    private static Outbound outbound(ServerPlayer player) {
-        EmbeddedChannel channel = fixture(player).channel();
+    private static Outbound outbound(final ServerPlayer player) {
+        final EmbeddedChannel channel = fixture(player).channel();
         channel.runPendingTasks();
         channel.flushOutbound();
-        List<String> messages = new ArrayList<>();
+        final List<String> messages = new ArrayList<>();
         int clicks = 0;
         Object packet;
         while ((packet = channel.readOutbound()) != null) {
@@ -1223,14 +1239,14 @@ public final class SimpleTPAGameTests {
      * message}.
      */
     private static void checkBlocked(
-            GameTestHelper helper,
-            List<Blocked> states,
-            BiConsumer<Blocked, ServerPlayer[]> act,
-            BiFunction<Blocked, ServerPlayer[], String> message,
-            Function<ServerPlayer[], ServerPlayer> toldWho) {
-        List<ServerPlayer[]> pairs = new ArrayList<>();
+            final GameTestHelper helper,
+            final List<Blocked> states,
+            final BiConsumer<Blocked, ServerPlayer[]> act,
+            final BiFunction<Blocked, ServerPlayer[], String> message,
+            final Function<ServerPlayer[], ServerPlayer> toldWho) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
         states.forEach(ignored -> pair(helper, pairs::add));
-        List<Vec3> starts = pairs.stream().map(players -> players[0].position()).toList();
+        final List<Vec3> starts = pairs.stream().map(players -> players[0].position()).toList();
         at(
                 helper,
                 1,
@@ -1244,10 +1260,10 @@ public final class SimpleTPAGameTests {
                 2,
                 () -> {
                     for (int i = 0; i < states.size(); i++) {
-                        Blocked blocked = states.get(i);
-                        ServerPlayer[] players = pairs.get(i);
-                        String expected = "[SimpleTPA] " + message.apply(blocked, players);
-                        ServerPlayer told = toldWho.apply(players);
+                        final Blocked blocked = states.get(i);
+                        final ServerPlayer[] players = pairs.get(i);
+                        final String expected = "[SimpleTPA] " + message.apply(blocked, players);
+                        final ServerPlayer told = toldWho.apply(players);
                         if (!players[0].position().equals(starts.get(i))) {
                             fail(helper, "teleported while " + blocked.reason());
                             return;
@@ -1265,12 +1281,12 @@ public final class SimpleTPAGameTests {
                 });
     }
 
-    public static void requestButtons(GameTestHelper helper) {
+    public static void requestButtons(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    String sender = players[0].getScoreboardName();
-                    UUID senderId = players[0].getUUID();
+                    final String sender = players[0].getScoreboardName();
+                    final UUID senderId = players[0].getUUID();
                     players[0].setPos(new Vec3(0, 0, 0));
                     standOnStone(helper, players[1], new Vec3(10, 10, 10));
                     command(players[0], "tpa " + players[1].getScoreboardName());
@@ -1278,7 +1294,7 @@ public final class SimpleTPAGameTests {
                             helper,
                             2,
                             () -> {
-                                Component notice =
+                                final Component notice =
                                         messages(players[1]).stream()
                                                 .filter(
                                                         message ->
@@ -1291,7 +1307,7 @@ public final class SimpleTPAGameTests {
                                     fail(helper, "receiver got no request notice");
                                     return;
                                 }
-                                String expectedText =
+                                final String expectedText =
                                         "[SimpleTPA] "
                                                 + sender
                                                 + " has sent you a TP request. Use /tpaccept to accept, or /tpdeny to deny. [ACCEPT] [DENY]";
@@ -1299,14 +1315,14 @@ public final class SimpleTPAGameTests {
                                     fail(helper, "notice text was \"" + notice.getString() + "\"");
                                     return;
                                 }
-                                String accept =
+                                final String accept =
                                         checkButton(
                                                 notice,
                                                 "[ACCEPT]",
                                                 ChatFormatting.GREEN,
                                                 "/tpaccept " + senderId,
                                                 "Click to accept " + sender + "'s TP request");
-                                String deny =
+                                final String deny =
                                         checkButton(
                                                 notice,
                                                 "[DENY]",
@@ -1317,7 +1333,7 @@ public final class SimpleTPAGameTests {
                                     fail(helper, accept != null ? accept : deny);
                                     return;
                                 }
-                                List<String> offered = suggestions(players[1], "tpaccept ");
+                                final List<String> offered = suggestions(players[1], "tpaccept ");
                                 if (!offered.equals(List.of(sender))) {
                                     fail(helper, "/tpaccept suggested " + offered);
                                     return;
@@ -1330,19 +1346,22 @@ public final class SimpleTPAGameTests {
                             helper,
                             4,
                             () -> {
-                                if (players[0].blockPosition().equals(players[1].blockPosition()))
+                                if (players[0].blockPosition().equals(players[1].blockPosition())) {
                                     succeed(helper);
-                                else fail(helper, "[ACCEPT] button command did not teleport");
+                                } else {
+                                    fail(helper, "[ACCEPT] button command did not teleport");
+                                }
                             });
                 });
     }
 
-    public static void tpautoAlias(GameTestHelper helper) {
+    public static void tpautoAlias(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    var dispatcher = helper.getLevel().getServer().getCommands().getDispatcher();
-                    var subcommands =
+                    final var dispatcher =
+                            helper.getLevel().getServer().getCommands().getDispatcher();
+                    final var subcommands =
                             dispatcher
                                     .getCompletionSuggestions(
                                             dispatcher.parse(
@@ -1357,7 +1376,7 @@ public final class SimpleTPAGameTests {
                         fail(helper, "/tpauto suggested " + subcommands);
                         return;
                     }
-                    boolean playerSuggested =
+                    final boolean playerSuggested =
                             dispatcher
                                     .getCompletionSuggestions(
                                             dispatcher.parse(
@@ -1413,18 +1432,18 @@ public final class SimpleTPAGameTests {
     }
 
     /** A whitelisted player who went offline can be removed by name, in any case. */
-    public static void removeOfflinePlayer(GameTestHelper helper) {
+    public static void removeOfflinePlayer(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    String friend = players[0].getScoreboardName();
+                    final String friend = players[0].getScoreboardName();
                     at(helper, 1, () -> command(players[1], "tpautoaccept add " + friend));
                     at(
                             helper,
                             2,
                             () -> {
                                 fixture(players[0]).close();
-                                List<String> offered =
+                                final List<String> offered =
                                         suggestions(players[1], "tpautoaccept remove ");
                                 if (!offered.equals(List.of(friend))) {
                                     fail(helper, "/tpautoaccept remove suggested " + offered);
@@ -1438,28 +1457,30 @@ public final class SimpleTPAGameTests {
                             helper,
                             3,
                             () -> {
-                                if (!InstantTpaWhitelist.list(players[1]).isEmpty())
+                                if (!InstantTpaWhitelist.list(players[1]).isEmpty()) {
                                     fail(
                                             helper,
                                             "an offline player was not removed, got "
                                                     + texts(players[1]));
-                                else if (!received(
+                                } else if (!received(
                                         players[1],
                                         "[SimpleTPA] "
                                                 + friend
-                                                + " was removed from your auto-accept whitelist."))
+                                                + " was removed from your auto-accept whitelist.")) {
                                     fail(helper, "owner was not told, got " + texts(players[1]));
-                                else succeed(helper);
+                                } else {
+                                    succeed(helper);
+                                }
                             });
                 });
     }
 
     /** A whitelisted player who joins under a new name is listed under that name. */
-    public static void whitelistNamesFollowRenames(GameTestHelper helper) {
-        int id = ++playerPairCounter;
-        ServerPlayer owner = player(helper, "owner" + id);
-        UUID friendId = UUID.randomUUID();
-        ServerPlayer friend = player(helper, "carl" + id, friendId);
+    public static void whitelistNamesFollowRenames(final GameTestHelper helper) {
+        final int id = ++playerPairCounter;
+        final ServerPlayer owner = player(helper, "owner" + id);
+        final UUID friendId = UUID.randomUUID();
+        final ServerPlayer friend = player(helper, "carl" + id, friendId);
         InstantTpaWhitelist.add(owner, friend);
         fixture(friend).close();
         player(helper, "bob" + id, friendId);
@@ -1467,10 +1488,12 @@ public final class SimpleTPAGameTests {
                 helper,
                 1,
                 () -> {
-                    List<String> listed = InstantTpaWhitelist.list(owner);
-                    if (!listed.equals(List.of("bob" + id)))
+                    final List<String> listed = InstantTpaWhitelist.list(owner);
+                    if (!listed.equals(List.of("bob" + id))) {
                         fail(helper, "the whitelist still lists " + listed);
-                    else succeed(helper);
+                    } else {
+                        succeed(helper);
+                    }
                 });
     }
 
@@ -1480,35 +1503,39 @@ public final class SimpleTPAGameTests {
      * {@code bob} before the removal, so a remove that tried stored names first would meet an
      * ambiguous name and fail this test whatever order the whitelist keeps its entries in.
      */
-    public static void removePrefersOnlinePlayer(GameTestHelper helper) {
-        int id = ++playerPairCounter;
-        String bob = "bob" + id;
-        ServerPlayer owner = player(helper, "owner" + id);
-        ServerPlayer formerBob = player(helper, bob);
-        UUID nowBobId = UUID.randomUUID();
-        ServerPlayer carl = player(helper, "carl" + id, nowBobId);
+    public static void removePrefersOnlinePlayer(final GameTestHelper helper) {
+        final int id = ++playerPairCounter;
+        final String bob = "bob" + id;
+        final ServerPlayer owner = player(helper, "owner" + id);
+        final ServerPlayer formerBob = player(helper, bob);
+        final UUID nowBobId = UUID.randomUUID();
+        final ServerPlayer carl = player(helper, "carl" + id, nowBobId);
         InstantTpaWhitelist.add(owner, formerBob);
         InstantTpaWhitelist.add(owner, carl);
         fixture(formerBob).close();
         fixture(carl).close();
-        ServerPlayer nowBob = player(helper, bob, nowBobId);
+        final ServerPlayer nowBob = player(helper, bob, nowBobId);
         at(helper, 1, () -> command(owner, "tpautoaccept remove " + bob));
         at(
                 helper,
                 2,
                 () -> {
-                    List<String> listed = InstantTpaWhitelist.list(owner);
-                    if (InstantTpaWhitelist.allows(owner, nowBob))
+                    final List<String> listed = InstantTpaWhitelist.list(owner);
+                    if (InstantTpaWhitelist.allows(owner, nowBob)) {
                         fail(
                                 helper,
                                 "the online " + bob + " is still whitelisted: " + texts(owner));
-                    else if (listed.size() != 1)
+                    } else if (listed.size() != 1) {
                         fail(helper, "remove did not take exactly one entry: " + listed);
-                    else if (!received(
+                    } else if (!received(
                             owner,
-                            "[SimpleTPA] " + bob + " was removed from your auto-accept whitelist."))
+                            "[SimpleTPA] "
+                                    + bob
+                                    + " was removed from your auto-accept whitelist.")) {
                         fail(helper, "owner was not told, got " + texts(owner));
-                    else succeed(helper);
+                    } else {
+                        succeed(helper);
+                    }
                 });
     }
 
@@ -1516,20 +1543,20 @@ public final class SimpleTPAGameTests {
      * Two offline players stored under one name: {@code remove <name>} takes neither and names both
      * UUIDs, and {@code list} and the suggestions tell the two apart.
      */
-    public static void ambiguousNameIsNotRemoved(GameTestHelper helper) {
-        int id = ++playerPairCounter;
-        String bob = "bob" + id;
-        ServerPlayer owner = player(helper, "owner" + id);
-        UUID firstId = UUID.randomUUID();
-        UUID secondId = UUID.randomUUID();
-        ServerPlayer first = player(helper, bob, firstId);
-        ServerPlayer second = player(helper, "carl" + id, secondId);
+    public static void ambiguousNameIsNotRemoved(final GameTestHelper helper) {
+        final int id = ++playerPairCounter;
+        final String bob = "bob" + id;
+        final ServerPlayer owner = player(helper, "owner" + id);
+        final UUID firstId = UUID.randomUUID();
+        final UUID secondId = UUID.randomUUID();
+        final ServerPlayer first = player(helper, bob, firstId);
+        final ServerPlayer second = player(helper, "carl" + id, secondId);
         InstantTpaWhitelist.add(owner, first);
         InstantTpaWhitelist.add(owner, second);
         fixture(first).close();
         fixture(second).close();
         fixture(player(helper, bob, secondId)).close();
-        List<String> ids =
+        final List<String> ids =
                 Stream.of(firstId, secondId)
                         .map(UUID::toString)
                         .sorted(String.CASE_INSENSITIVE_ORDER)
@@ -1539,26 +1566,29 @@ public final class SimpleTPAGameTests {
                 helper,
                 2,
                 () -> {
-                    List<String> listed = InstantTpaWhitelist.list(owner);
-                    List<String> offered = suggestions(owner, "tpautoaccept remove ");
-                    if (listed.size() != 2)
+                    final List<String> listed = InstantTpaWhitelist.list(owner);
+                    final List<String> offered = suggestions(owner, "tpautoaccept remove ");
+                    if (listed.size() != 2) {
                         fail(helper, "remove took an entry of an ambiguous name: " + listed);
-                    else if (!listed.equals(
-                            ids.stream().map(uuid -> bob + " (" + uuid + ")").toList()))
+                    } else if (!listed.equals(
+                            ids.stream().map(uuid -> bob + " (" + uuid + ")").toList())) {
                         fail(helper, "list does not tell the two apart: " + listed);
-                    else if (!offered.equals(ids)) fail(helper, "remove suggested " + offered);
-                    else if (texts(owner).stream()
+                    } else if (!offered.equals(ids)) {
+                        fail(helper, "remove suggested " + offered);
+                    } else if (texts(owner).stream()
                             .noneMatch(
                                     text ->
                                             text.contains("more than one")
                                                     && text.contains(ids.get(0))
-                                                    && text.contains(ids.get(1))))
+                                                    && text.contains(ids.get(1)))) {
                         fail(helper, "owner was not given the UUIDs, got " + texts(owner));
-                    else succeed(helper);
+                    } else {
+                        succeed(helper);
+                    }
                 });
     }
 
-    public static void acceptAllNeedsConfirmation(GameTestHelper helper) {
+    public static void acceptAllNeedsConfirmation(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
@@ -1595,11 +1625,11 @@ public final class SimpleTPAGameTests {
                 });
     }
 
-    public static void acceptAllConfirmationExpires(GameTestHelper helper) {
+    public static void acceptAllConfirmationExpires(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    int secondRun = 2 + TPAutoAcceptCommand.CONFIRM_WINDOW_TICKS + 2;
+                    final int secondRun = 2 + TPAutoAcceptCommand.CONFIRM_WINDOW_TICKS + 2;
                     at(helper, 2, () -> command(players[1], "tpautoaccept *"));
                     at(
                             helper,
@@ -1612,21 +1642,23 @@ public final class SimpleTPAGameTests {
                             helper,
                             secondRun + 2,
                             () -> {
-                                if (InstantTpaWhitelist.acceptsAll(players[1]))
+                                if (InstantTpaWhitelist.acceptsAll(players[1])) {
                                     fail(helper, "a run after the window confirmed accept-all");
-                                else if (!received(
+                                } else if (!received(
                                         players[1],
-                                        "[SimpleTPA] Run /tpautoaccept * again within 30 seconds to turn it on."))
+                                        "[SimpleTPA] Run /tpautoaccept * again within 30 seconds to turn it on.")) {
                                     fail(
                                             helper,
                                             "late run did not warn again, got "
                                                     + texts(players[1]));
-                                else succeed(helper);
+                                } else {
+                                    succeed(helper);
+                                }
                             });
                 });
     }
 
-    public static void acceptAllTeleports(GameTestHelper helper) {
+    public static void acceptAllTeleports(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
@@ -1665,7 +1697,7 @@ public final class SimpleTPAGameTests {
                 });
     }
 
-    public static void acceptAllToggleOff(GameTestHelper helper) {
+    public static void acceptAllToggleOff(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
@@ -1705,7 +1737,7 @@ public final class SimpleTPAGameTests {
                 });
     }
 
-    public static void acceptAllGameruleOff(GameTestHelper helper) {
+    public static void acceptAllGameruleOff(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
@@ -1747,7 +1779,7 @@ public final class SimpleTPAGameTests {
     }
 
     /** Everything runs in one server tick, so other tests' entries round-trip unchanged. */
-    public static void acceptAllPersistence(GameTestHelper helper) {
+    public static void acceptAllPersistence(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
@@ -1765,20 +1797,20 @@ public final class SimpleTPAGameTests {
                             helper,
                             3,
                             () -> {
-                                var server = helper.getLevel().getServer();
-                                Path file =
+                                final var server = helper.getLevel().getServer();
+                                final Path file =
                                         server.getWorldPath(LevelResource.ROOT)
                                                 .resolve("simpletpa-instant-accept-whitelist.json");
-                                UUID legacyOwner = UUID.randomUUID();
-                                UUID legacyAllowed = UUID.randomUUID();
-                                JsonObject saved;
+                                final UUID legacyOwner = UUID.randomUUID();
+                                final UUID legacyAllowed = UUID.randomUUID();
+                                final JsonObject saved;
                                 try {
                                     InstantTpaWhitelist.save();
                                     saved =
                                             JsonParser.parseString(Files.readString(file))
                                                     .getAsJsonObject();
-                                    JsonArray legacy = new JsonArray();
-                                    JsonObject entry = new JsonObject();
+                                    final JsonArray legacy = new JsonArray();
+                                    final JsonObject entry = new JsonObject();
                                     entry.addProperty("uuid", legacyAllowed.toString());
                                     entry.addProperty("name", "legacyFriend");
                                     legacy.add(entry);
@@ -1788,7 +1820,7 @@ public final class SimpleTPAGameTests {
                                     throw new IllegalStateException(exception);
                                 }
 
-                                JsonArray acceptAllEntries =
+                                final JsonArray acceptAllEntries =
                                         saved.getAsJsonArray(players[1].getUUID().toString());
                                 if (acceptAllEntries == null
                                         || acceptAllEntries.size() != 1
@@ -1807,51 +1839,53 @@ public final class SimpleTPAGameTests {
                                 InstantTpaWhitelist.load(server);
                                 InstantTpaWhitelist.save();
 
-                                ServerPlayer legacyPlayer =
+                                final ServerPlayer legacyPlayer =
                                         player(
                                                 helper,
                                                 "legacyOwner" + playerPairCounter,
                                                 legacyOwner);
-                                if (!InstantTpaWhitelist.acceptsAll(players[1]))
+                                if (!InstantTpaWhitelist.acceptsAll(players[1])) {
                                     fail(helper, "accept-all did not survive a reload");
-                                else if (InstantTpaWhitelist.acceptsAll(players[0]))
+                                } else if (InstantTpaWhitelist.acceptsAll(players[0])) {
                                     fail(
                                             helper,
                                             "reload turned accept-all on for a whitelist owner");
-                                else if (!InstantTpaWhitelist.list(players[0])
-                                        .equals(List.of(players[1].getScoreboardName())))
+                                } else if (!InstantTpaWhitelist.list(players[0])
+                                        .equals(List.of(players[1].getScoreboardName()))) {
                                     fail(helper, "whitelist did not survive a reload");
-                                else if (!InstantTpaWhitelist.list(legacyPlayer)
-                                        .equals(List.of("legacyFriend")))
+                                } else if (!InstantTpaWhitelist.list(legacyPlayer)
+                                        .equals(List.of("legacyFriend"))) {
                                     fail(helper, "legacy whitelist entry did not load");
-                                else succeed(helper);
+                                } else {
+                                    succeed(helper);
+                                }
                             });
                 });
     }
 
     /** Runs in one tick and restores the file afterwards. */
-    public static void whitelistFromPreviousVersionLoads(GameTestHelper helper) {
+    public static void whitelistFromPreviousVersionLoads(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    var server = helper.getLevel().getServer();
-                    Path file =
+                    final var server = helper.getLevel().getServer();
+                    final Path file =
                             server.getWorldPath(LevelResource.ROOT)
                                     .resolve("simpletpa-instant-accept-whitelist.json");
-                    UUID friend = UUID.fromString("00000000-0000-4000-8000-000000000001");
-                    String owner = players[0].getUUID().toString();
-                    String acceptAllOwner = players[1].getUUID().toString();
-                    String whitelistEntry =
+                    final UUID friend = UUID.fromString("00000000-0000-4000-8000-000000000001");
+                    final String owner = players[0].getUUID().toString();
+                    final String acceptAllOwner = players[1].getUUID().toString();
+                    final String whitelistEntry =
                             "\""
                                     + owner
                                     + "\": [\n    {\n      \"uuid\": \""
                                     + friend
                                     + "\",\n      \"name\": \"legacyFriend\"\n    }\n  ]";
-                    String acceptAllEntry =
+                    final String acceptAllEntry =
                             "\""
                                     + acceptAllOwner
                                     + "\": [\n    {\n      \"uuid\": \"*\",\n      \"name\": \"everyone\"\n    }\n  ]";
-                    String previous =
+                    final String previous =
                             "{\n  "
                                     + (owner.compareTo(acceptAllOwner) < 0
                                             ? whitelistEntry + ",\n  " + acceptAllEntry
@@ -1859,7 +1893,7 @@ public final class SimpleTPAGameTests {
                                     + "\n}";
                     try {
                         InstantTpaWhitelist.save();
-                        byte[] original = Files.readAllBytes(file);
+                        final byte[] original = Files.readAllBytes(file);
                         try {
                             Files.writeString(file, previous);
                             InstantTpaWhitelist.load(server);
@@ -1898,23 +1932,23 @@ public final class SimpleTPAGameTests {
      * Runs in one tick and restores the file afterwards, so other tests' entries round-trip
      * unchanged.
      */
-    public static void unreadableWhitelistIsNotOverwritten(GameTestHelper helper) {
+    public static void unreadableWhitelistIsNotOverwritten(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    var server = helper.getLevel().getServer();
-                    Path file =
+                    final var server = helper.getLevel().getServer();
+                    final Path file =
                             server.getWorldPath(LevelResource.ROOT)
                                     .resolve("simpletpa-instant-accept-whitelist.json");
                     try {
                         InstantTpaWhitelist.save();
-                        byte[] original = Files.readAllBytes(file);
+                        final byte[] original = Files.readAllBytes(file);
                         try {
                             for (String document :
                                     List.of(
                                             "{\"" + players[0].getUUID() + "\": [",
                                             "{\"schemaVersion\": 2, \"owners\": {}}")) {
-                                byte[] bytes =
+                                final byte[] bytes =
                                         document.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                                 Files.write(file, bytes);
                                 InstantTpaWhitelist.load(server);
@@ -1968,18 +2002,18 @@ public final class SimpleTPAGameTests {
      * A Fabric server whose start failed still fires SERVER_STOPPING, without having loaded the
      * whitelist. Runs in one tick and loads the file again afterwards.
      */
-    public static void whitelistNotSavedBeforeLoad(GameTestHelper helper) {
+    public static void whitelistNotSavedBeforeLoad(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    var server = helper.getLevel().getServer();
-                    Path file =
+                    final var server = helper.getLevel().getServer();
+                    final Path file =
                             server.getWorldPath(LevelResource.ROOT)
                                     .resolve("simpletpa-instant-accept-whitelist.json");
                     try {
                         InstantTpaWhitelist.add(players[0], players[1]);
                         InstantTpaWhitelist.save();
-                        byte[] saved = Files.readAllBytes(file);
+                        final byte[] saved = Files.readAllBytes(file);
                         InstantTpaWhitelist.unload();
                         try {
                             if (InstantTpaWhitelist.save()) {
@@ -2005,12 +2039,13 @@ public final class SimpleTPAGameTests {
                 });
     }
 
-    public static void addWildcardRejected(GameTestHelper helper) {
+    public static void addWildcardRejected(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    var dispatcher = helper.getLevel().getServer().getCommands().getDispatcher();
-                    var parse =
+                    final var dispatcher =
+                            helper.getLevel().getServer().getCommands().getDispatcher();
+                    final var parse =
                             dispatcher.parse(
                                     "tpautoaccept add *", players[1].createCommandSourceStack());
                     if (!parse.getReader().canRead() && parse.getExceptions().isEmpty()) {
@@ -2024,46 +2059,53 @@ public final class SimpleTPAGameTests {
                             2,
                             () -> {
                                 if (InstantTpaWhitelist.acceptsAll(players[1])
-                                        || !InstantTpaWhitelist.list(players[1]).isEmpty())
+                                        || !InstantTpaWhitelist.list(players[1]).isEmpty()) {
                                     fail(helper, "add * changed auto-accept settings");
-                                else succeed(helper);
+                                } else {
+                                    succeed(helper);
+                                }
                             });
                 });
     }
 
-    public static void combinedServerHelp(GameTestHelper helper) {
+    public static void combinedServerHelp(final GameTestHelper helper) {
         if (ServerModHelpRegistry.entries().stream()
                 .anyMatch(
                         entry ->
                                 entry.modId().equals(SimpleTPA.MOD_ID)
-                                        && entry.helpCommand().equals("/simpletpa help")))
+                                        && entry.helpCommand().equals("/simpletpa help"))) {
             succeed(helper);
-        else fail(helper, "missing help");
+        } else {
+            fail(helper, "missing help");
+        }
     }
 
-    public static void gameruleRegistration(GameTestHelper helper) {
-        GameRule<?> registered =
+    public static void gameruleRegistration(final GameTestHelper helper) {
+        final GameRule<?> registered =
                 BuiltInRegistries.GAME_RULE.getValue(
                         Identifier.fromNamespaceAndPath(SimpleTPA.MOD_ID, "auto_accept"));
-        if (SimpleTPA.AUTO_ACCEPT != null && registered == SimpleTPA.AUTO_ACCEPT) succeed(helper);
-        else fail(helper, "simpletpa:auto_accept gamerule is not registered");
+        if (SimpleTPA.AUTO_ACCEPT != null && registered == SimpleTPA.AUTO_ACCEPT) {
+            succeed(helper);
+        } else {
+            fail(helper, "simpletpa:auto_accept gamerule is not registered");
+        }
     }
 
     /**
      * A world saved by v1.1.0 with {@code simpletpa:allow_instant_tpa_accepting} false keeps
      * auto-accept off, once: after the start's save, the current rule decides.
      */
-    public static void legacyGameRuleMigrates(GameTestHelper helper) {
-        MinecraftServer server = helper.getLevel().getServer();
+    public static void legacyGameRuleMigrates(final GameTestHelper helper) {
+        final MinecraftServer server = helper.getLevel().getServer();
         Path dataFolder = null;
         try {
             dataFolder = Files.createTempDirectory("simpletpa-game-rules");
-            CompoundTag rules = new CompoundTag();
+            final CompoundTag rules = new CompoundTag();
             rules.putBoolean(LegacyGameRule.LEGACY_ID.toString(), false);
             writeGameRules(dataFolder, rules);
 
             try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                GameRules loaded = gameRules(server, storage);
+                final GameRules loaded = gameRules(server, storage);
                 if (!loaded.get(SimpleTPA.AUTO_ACCEPT)) {
                     fail(helper, "the game kept the legacy value without the migration");
                     return;
@@ -2076,7 +2118,7 @@ public final class SimpleTPAGameTests {
                 storage.saveAndJoin();
             }
             try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                GameRules reloaded = gameRules(server, storage);
+                final GameRules reloaded = gameRules(server, storage);
                 LegacyGameRule.migrate(storage, dataFolder, reloaded);
                 if (reloaded.get(SimpleTPA.AUTO_ACCEPT)) {
                     fail(helper, "the migrated value was not saved");
@@ -2086,7 +2128,7 @@ public final class SimpleTPAGameTests {
                 storage.saveAndJoin();
             }
             try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                GameRules reloaded = gameRules(server, storage);
+                final GameRules reloaded = gameRules(server, storage);
                 LegacyGameRule.migrate(storage, dataFolder, reloaded);
                 if (!reloaded.get(SimpleTPA.AUTO_ACCEPT)) {
                     fail(helper, "the legacy value overrode auto-accept after the migration");
@@ -2102,19 +2144,19 @@ public final class SimpleTPAGameTests {
     }
 
     /** A world that saved both names keeps the current rule's value. */
-    public static void legacyGameRuleYieldsToCurrentRule(GameTestHelper helper) {
-        MinecraftServer server = helper.getLevel().getServer();
+    public static void legacyGameRuleYieldsToCurrentRule(final GameTestHelper helper) {
+        final MinecraftServer server = helper.getLevel().getServer();
         Path dataFolder = null;
         try {
             dataFolder = Files.createTempDirectory("simpletpa-game-rules");
-            CompoundTag rules = new CompoundTag();
+            final CompoundTag rules = new CompoundTag();
             rules.putBoolean(LegacyGameRule.LEGACY_ID.toString(), false);
             rules.putBoolean(
                     BuiltInRegistries.GAME_RULE.getKey(SimpleTPA.AUTO_ACCEPT).toString(), true);
             writeGameRules(dataFolder, rules);
 
             try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                GameRules loaded = gameRules(server, storage);
+                final GameRules loaded = gameRules(server, storage);
                 LegacyGameRule.migrate(storage, dataFolder, loaded);
                 if (!loaded.get(SimpleTPA.AUTO_ACCEPT)) {
                     fail(helper, "the legacy value overrode the saved current rule");
@@ -2134,22 +2176,22 @@ public final class SimpleTPAGameTests {
      * leave it, starts the world with default rules in vanilla, and the migration must not stop
      * that start.
      */
-    public static void legacyGameRuleSurvivesCorruptFile(GameTestHelper helper) {
-        MinecraftServer server = helper.getLevel().getServer();
+    public static void legacyGameRuleSurvivesCorruptFile(final GameTestHelper helper) {
+        final MinecraftServer server = helper.getLevel().getServer();
         Path dataFolder = null;
         try {
             dataFolder = Files.createTempDirectory("simpletpa-game-rules");
-            CompoundTag rules = new CompoundTag();
+            final CompoundTag rules = new CompoundTag();
             rules.putBoolean(LegacyGameRule.LEGACY_ID.toString(), false);
             for (int i = 0; i < 200; i++) {
                 rules.putString("simpletpa:filler_" + i, UUID.randomUUID().toString());
             }
-            Path file = writeGameRules(dataFolder, rules);
-            byte[] whole = Files.readAllBytes(file);
+            final Path file = writeGameRules(dataFolder, rules);
+            final byte[] whole = Files.readAllBytes(file);
             Files.write(file, Arrays.copyOf(whole, whole.length / 2));
 
             try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                GameRules loaded = gameRules(server, storage);
+                final GameRules loaded = gameRules(server, storage);
                 try {
                     LegacyGameRule.migrate(storage, dataFolder, loaded);
                 } catch (RuntimeException exception) {
@@ -2170,10 +2212,11 @@ public final class SimpleTPAGameTests {
     }
 
     /** Writes {@code rules} as the game rules saved in {@code dataFolder}, as vanilla does. */
-    private static Path writeGameRules(Path dataFolder, CompoundTag rules) throws IOException {
-        Path file = GameRuleMap.TYPE.id().withSuffix(".dat").resolveAgainst(dataFolder);
+    private static Path writeGameRules(final Path dataFolder, final CompoundTag rules)
+            throws IOException {
+        final Path file = GameRuleMap.TYPE.id().withSuffix(".dat").resolveAgainst(dataFolder);
         Files.createDirectories(file.getParent());
-        CompoundTag saved = new CompoundTag();
+        final CompoundTag saved = new CompoundTag();
         saved.put("data", rules);
         NbtIo.writeCompressed(NbtUtils.addCurrentDataVersion(saved), file);
         return file;
@@ -2183,17 +2226,18 @@ public final class SimpleTPAGameTests {
     // It is the only one Fabric and vanilla have, and the common source set compiles against both.
     // deprecated-api: only NeoForge deprecates it, for one taking a level (SavedDataStorage patch)
     @SuppressWarnings("deprecation")
-    private static SavedDataStorage savedData(MinecraftServer server, Path dataFolder) {
+    private static SavedDataStorage savedData(final MinecraftServer server, final Path dataFolder) {
         return new SavedDataStorage(dataFolder, server.getFixerUpper(), server.registryAccess());
     }
 
     /** Opens the game rules as the server's constructor does (MinecraftServer.java:340). */
-    private static GameRules gameRules(MinecraftServer server, SavedDataStorage storage) {
+    private static GameRules gameRules(
+            final MinecraftServer server, final SavedDataStorage storage) {
         return new GameRules(
                 server.getWorldData().enabledFeatures(), storage.computeIfAbsent(GameRuleMap.TYPE));
     }
 
-    private static void deleteTree(Path root) {
+    private static void deleteTree(final Path root) {
         if (root == null) {
             return;
         }
@@ -2207,50 +2251,63 @@ public final class SimpleTPAGameTests {
     }
 
     private static String checkButton(
-            Component message, String label, ChatFormatting color, String command, String hover) {
-        Component button = find(message, label);
-        if (button == null) return "no " + label + " button";
-        var style = button.getStyle();
-        if (!TextColor.fromLegacyFormat(color).equals(style.getColor()))
+            final Component message,
+            final String label,
+            final ChatFormatting color,
+            final String command,
+            final String hover) {
+        final Component button = find(message, label);
+        if (button == null) {
+            return "no " + label + " button";
+        }
+        final var style = button.getStyle();
+        if (!TextColor.fromLegacyFormat(color).equals(style.getColor())) {
             return label + " colour was " + style.getColor();
+        }
         if (!(style.getClickEvent() instanceof ClickEvent.RunCommand(String run))
-                || !run.equals(command)) return label + " click event was " + style.getClickEvent();
+                || !run.equals(command)) {
+            return label + " click event was " + style.getClickEvent();
+        }
         if (!(style.getHoverEvent() instanceof HoverEvent.ShowText(Component text))
-                || !text.getString().equals(hover))
+                || !text.getString().equals(hover)) {
             return label + " hover was " + style.getHoverEvent();
-        return null;
-    }
-
-    private static Component find(Component component, String text) {
-        if (component.getSiblings().isEmpty() && component.getString().equals(text))
-            return component;
-        for (Component sibling : component.getSiblings()) {
-            Component found = find(sibling, text);
-            if (found != null) return found;
         }
         return null;
     }
 
-    private static List<Component> messages(ServerPlayer player) {
+    private static Component find(final Component component, final String text) {
+        if (component.getSiblings().isEmpty() && component.getString().equals(text)) {
+            return component;
+        }
+        for (Component sibling : component.getSiblings()) {
+            final Component found = find(sibling, text);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static List<Component> messages(final ServerPlayer player) {
         return fixture(player).messages();
     }
 
-    private static boolean received(ServerPlayer player, String text) {
+    private static boolean received(final ServerPlayer player, final String text) {
         return fixture(player).received(text);
     }
 
-    private static boolean pending(ServerPlayer receiver, ServerPlayer sender) {
+    private static boolean pending(final ServerPlayer receiver, final ServerPlayer sender) {
         return TPRequestCommand.TP_REQUESTS.stream()
                 .anyMatch(request -> request.matches(receiver.getUUID(), sender.getUUID()));
     }
 
-    private static List<String> texts(ServerPlayer player) {
+    private static List<String> texts(final ServerPlayer player) {
         return fixture(player).messageTexts();
     }
 
     /** What the server suggests to {@code player} at the end of {@code input}. */
-    private static List<String> suggestions(ServerPlayer player, String input) {
-        var dispatcher = player.level().getServer().getCommands().getDispatcher();
+    private static List<String> suggestions(final ServerPlayer player, final String input) {
+        final var dispatcher = player.level().getServer().getCommands().getDispatcher();
         return dispatcher
                 .getCompletionSuggestions(
                         dispatcher.parse(input, player.createCommandSourceStack()))
@@ -2261,12 +2318,13 @@ public final class SimpleTPAGameTests {
                 .toList();
     }
 
-    private static ServerPlayer player(GameTestHelper helper, String name) {
+    private static ServerPlayer player(final GameTestHelper helper, final String name) {
         return player(helper, name, UUID.randomUUID());
     }
 
-    private static ServerPlayer player(GameTestHelper helper, String name, UUID id) {
-        GameTestPlayer fixture =
+    private static ServerPlayer player(
+            final GameTestHelper helper, final String name, final UUID id) {
+        final GameTestPlayer fixture =
                 GameTestPlayer.join(helper, new GameProfile(id, name)).gameMode(GameType.SURVIVAL);
         synchronized (OPEN_PLAYERS) {
             OPEN_PLAYERS.computeIfAbsent(helper, ignored -> new ArrayList<>()).add(fixture);
@@ -2274,7 +2332,7 @@ public final class SimpleTPAGameTests {
         return fixture.player();
     }
 
-    private static GameTestPlayer fixture(ServerPlayer player) {
+    private static GameTestPlayer fixture(final ServerPlayer player) {
         synchronized (OPEN_PLAYERS) {
             return OPEN_PLAYERS.values().stream()
                     .flatMap(List::stream)
@@ -2288,12 +2346,12 @@ public final class SimpleTPAGameTests {
         }
     }
 
-    private static void command(ServerPlayer player, String command) {
+    private static void command(final ServerPlayer player, final String command) {
         fixture(player).command(command);
     }
 
-    private static void pair(GameTestHelper helper, Consumer<ServerPlayer[]> body) {
-        int id = ++playerPairCounter;
+    private static void pair(final GameTestHelper helper, final Consumer<ServerPlayer[]> body) {
+        final int id = ++playerPairCounter;
         body.accept(
                 new ServerPlayer[] {
                     player(helper, "sender" + id), player(helper, "receiver" + id)
@@ -2305,7 +2363,7 @@ public final class SimpleTPAGameTests {
      * failed test's later steps (GameTestInfo.java:93-104,122-135), and an error they throw would
      * replace the first failure's message.
      */
-    private static void at(GameTestHelper helper, int tick, Runnable step) {
+    private static void at(final GameTestHelper helper, final int tick, final Runnable step) {
         helper.runAtTickTime(
                 tick,
                 () -> {
@@ -2323,18 +2381,18 @@ public final class SimpleTPAGameTests {
                 });
     }
 
-    private static void succeed(GameTestHelper helper) {
+    private static void succeed(final GameTestHelper helper) {
         finish(helper);
         helper.succeed();
     }
 
-    private static void fail(GameTestHelper helper, String message) {
+    private static void fail(final GameTestHelper helper, final String message) {
         finish(helper);
         helper.fail(message);
     }
 
-    private static void finish(GameTestHelper helper) {
-        List<GameTestPlayer> players;
+    private static void finish(final GameTestHelper helper) {
+        final List<GameTestPlayer> players;
         synchronized (OPEN_PLAYERS) {
             FINISHED.add(helper);
             players = OPEN_PLAYERS.remove(helper);

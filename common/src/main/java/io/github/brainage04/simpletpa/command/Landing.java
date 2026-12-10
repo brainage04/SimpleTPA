@@ -37,12 +37,12 @@ public final class Landing {
      * rider's seat would drop them out of it. The middle rather than the seat keeps the two players
      * from pushing each other off.
      */
-    public static Vec3 arrival(ServerPlayer from, ServerPlayer to) {
-        Entity vehicle = to.getVehicle();
+    public static Vec3 arrival(final ServerPlayer from, final ServerPlayer to) {
+        final Entity vehicle = to.getVehicle();
         if (vehicle == null) {
             return to.position();
         }
-        AABB box = vehicle.getBoundingBox();
+        final AABB box = vehicle.getBoundingBox();
         if (!standable(from, vehicle) || to.getY() >= box.maxY) {
             return to.position();
         }
@@ -56,7 +56,7 @@ public final class Landing {
      * true on the client, and the client is the side that decides a player's fall (Player.java:
      * 1265-1267), so it counts here too.
      */
-    private static boolean standable(ServerPlayer from, Entity entity) {
+    private static boolean standable(final ServerPlayer from, final Entity entity) {
         return entity.canBeCollidedWith(from)
                 || entity instanceof HappyGhast ghast && !ghast.isBaby() && ghast.isAlive();
     }
@@ -80,23 +80,24 @@ public final class Landing {
      * level, not the requester's, and reading the requester's level would judge the drop against
      * another world's blocks.
      */
-    public static boolean dropHurts(ServerLevel level, ServerPlayer from, AABB arrival) {
+    public static boolean dropHurts(
+            final ServerLevel level, final ServerPlayer from, final AABB arrival) {
         if (from.is(EntityTypeTags.FALL_DAMAGE_IMMUNE)) {
             return false;
         }
-        double multiplier = from.getAttributeValue(Attributes.FALL_DAMAGE_MULTIPLIER);
+        final double multiplier = from.getAttributeValue(Attributes.FALL_DAMAGE_MULTIPLIER);
         if (multiplier <= 0.0) {
             return false;
         }
-        MobEffectInstance slowFalling = from.getEffect(MobEffects.SLOW_FALLING);
+        final MobEffectInstance slowFalling = from.getEffect(MobEffects.SLOW_FALLING);
         if (slowFalling != null && slowFalling.isInfiniteDuration()) {
             return false;
         }
 
-        double safeDistance = from.getAttributeValue(Attributes.SAFE_FALL_DISTANCE);
+        final double safeDistance = from.getAttributeValue(Attributes.SAFE_FALL_DISTANCE);
         // Slow Falling leaves the first part of a fall uncounted, so the floor that decides may be
         // deeper than the safe distance.
-        double reach =
+        final double reach =
                 slowFalling != null
                         ? MAX_SCAN
                         : Math.min(MAX_SCAN, Math.ceil(safeDistance + 1.0 / multiplier) + 1.0);
@@ -104,7 +105,7 @@ public final class Landing {
         double support;
         while (true) {
             support = support(level, from, fallStart, reach);
-            double resetBottom = lowestReset(level, fallStart, support);
+            final double resetBottom = lowestReset(level, fallStart, support);
             if (Double.isNaN(resetBottom)) {
                 break;
             }
@@ -114,9 +115,9 @@ public final class Landing {
             fallStart = fallStart.move(0.0, resetBottom - fallStart.minY, 0.0);
         }
 
-        Vec3 centre = arrival.getCenter();
-        BlockPos landingPos = BlockPos.containing(centre.x, support - 1.0E-4, centre.z);
-        BlockState landing = level.getBlockState(landingPos);
+        final Vec3 centre = arrival.getCenter();
+        final BlockPos landingPos = BlockPos.containing(centre.x, support - 1.0E-4, centre.z);
+        final BlockState landing = level.getBlockState(landingPos);
         if (landing.getBlock() instanceof PowderSnowBlock) {
             return false;
         }
@@ -126,23 +127,24 @@ public final class Landing {
         }
         // Slow Falling and a resetting block each take away the fall above them, so the lower of
         // the two starts what counts.
-        double counted =
+        final double counted =
                 Math.min(
                         countedFall(from, slowFalling, arrival.minY - support),
                         fallStart.minY - support);
-        double distance = counted * (1.0F - landing.getBlock().getFallDistanceReduction());
+        final double distance = counted * (1.0F - landing.getBlock().getFallDistanceReduction());
         // The game floors the damage after applying the multiplier, not the distance before it
         // (LivingEntity.java:1857).
         return Math.floor((distance + 1.0E-6 - safeDistance) * multiplier) > 0.0;
     }
 
     /** The top of the first block or standable entity within {@code reach} below {@code box}. */
-    private static double support(ServerLevel level, ServerPlayer from, AABB box, double reach) {
-        AABB column = box.setMinY(box.minY - reach).setMaxY(box.minY);
-        List<VoxelShape> colliders = Entity.collectAllColliders(from, level, column);
+    private static double support(
+            final ServerLevel level, final ServerPlayer from, final AABB box, final double reach) {
+        final AABB column = box.setMinY(box.minY - reach).setMaxY(box.minY);
+        final List<VoxelShape> colliders = Entity.collectAllColliders(from, level, column);
         double support = box.minY + Shapes.collide(Direction.Axis.Y, box, colliders, -reach);
         for (Entity entity : level.getEntities(from, column, entity -> standable(from, entity))) {
-            double top = entity.getBoundingBox().maxY;
+            final double top = entity.getBoundingBox().maxY;
             if (top <= box.minY) {
                 support = Math.max(support, top);
             }
@@ -154,13 +156,14 @@ public final class Landing {
      * The bottom of the lowest block between {@code box} and {@code support} that resets a fall
      * through it, or NaN when there is none.
      */
-    private static double lowestReset(ServerLevel level, AABB box, double support) {
-        Vec3 centre = box.getCenter();
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+    private static double lowestReset(
+            final ServerLevel level, final AABB box, final double support) {
+        final Vec3 centre = box.getCenter();
+        final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         double bottom = Double.NaN;
         for (double y = box.minY - 1.0E-4; y > support; y -= 1.0) {
             pos.set(centre.x, y, centre.z);
-            BlockState state = level.getBlockState(pos);
+            final BlockState state = level.getBlockState(pos);
             if (state.getFluidState().is(FluidTags.WATER)
                     || state.is(BlockTags.FALL_DAMAGE_RESETTING)
                     || state.getBlock() instanceof PowderSnowBlock) {
@@ -187,13 +190,13 @@ public final class Landing {
      * trip. The README states this limit.
      */
     private static double countedFall(
-            ServerPlayer from, MobEffectInstance slowFalling, double drop) {
-        double gravity = from.getAttributeValue(Attributes.GRAVITY);
+            final ServerPlayer from, final MobEffectInstance slowFalling, final double drop) {
+        final double gravity = from.getAttributeValue(Attributes.GRAVITY);
         if (slowFalling == null || gravity <= 0.0) {
             return drop;
         }
         // LivingEntity.computeModifiedFriction (LivingEntity.java:518-520), private there.
-        float drag =
+        final float drag =
                 Mth.clamp(
                         1.0F
                                 - (1.0F - LivingEntity.BASE_VERTICAL_AIR_DRAG)
@@ -202,11 +205,11 @@ public final class Landing {
                                                         Attributes.AIR_DRAG_MODIFIER),
                         0.0F,
                         1.0F);
-        int slowTicks = slowFalling.getDuration() - 1;
+        final int slowTicks = slowFalling.getDuration() - 1;
         double fallen = 0.0;
         double speed = 0.0;
         for (int tick = 0; tick < slowTicks; tick++) {
-            double step = Math.min(speed, drop - fallen);
+            final double step = Math.min(speed, drop - fallen);
             if (tick == slowTicks - 1 || fallen + step >= drop) {
                 return drop - fallen;
             }

@@ -130,15 +130,15 @@ public final class SimpleTPAFilm {
      * with the friend and the client's player.
      */
     public static void run(
-            ClientGameTestContext context,
-            BiConsumer<ServerPlayer, ServerPlayer> afterClickedAccept) {
-        String playerName = context.computeOnClient(client -> client.getUser().getName());
+            final ClientGameTestContext context,
+            final BiConsumer<ServerPlayer, ServerPlayer> afterClickedAccept) {
+        final String playerName = context.computeOnClient(client -> client.getUser().getName());
         // Command suggestions would cover the chat while a command sits in the chat box.
         context.runOnClient(client -> client.options.autoSuggestions().set(false));
-        Properties serverProperties = ClientGameTestServers.flatServerProperties();
+        final Properties serverProperties = ClientGameTestServers.flatServerProperties();
         // The friend joins first and takes a slot, so the client needs a second one.
         serverProperties.setProperty("max-players", "2");
-        GameTestPlayer[] friend = new GameTestPlayer[1];
+        final GameTestPlayer[] friend = new GameTestPlayer[1];
         ClientGameTestServers.withDedicatedServer(
                 context,
                 serverProperties,
@@ -166,7 +166,9 @@ public final class SimpleTPAFilm {
     }
 
     private static void showAcceptedRequest(
-            ClientGameTestContext context, TestDedicatedServerContext server, String playerName) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final String playerName) {
         show(context, REQUEST);
         context.waitTicks(10);
         typeCommand(context, "tpa " + FRIEND_NAME);
@@ -188,7 +190,9 @@ public final class SimpleTPAFilm {
     }
 
     private static void showDeniedRequest(
-            ClientGameTestContext context, TestDedicatedServerContext server, String playerName) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final String playerName) {
         show(context, DENY);
         server.runOnServer(
                 minecraftServer ->
@@ -204,10 +208,10 @@ public final class SimpleTPAFilm {
     }
 
     private static void showClickedAccept(
-            ClientGameTestContext context,
-            TestDedicatedServerContext server,
-            String playerName,
-            BiConsumer<ServerPlayer, ServerPlayer> afterClickedAccept) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final String playerName,
+            final BiConsumer<ServerPlayer, ServerPlayer> afterClickedAccept) {
         show(context, CLICK_ACCEPT);
         server.runOnServer(
                 minecraftServer ->
@@ -220,11 +224,12 @@ public final class SimpleTPAFilm {
         context.waitTicks(25);
         context.setScreen(() -> new ChatScreen("", false));
         context.waitTicks(10);
-        String acceptCommand =
+        final String acceptCommand =
                 "/tpaccept "
                         + server.computeOnServer(
                                 minecraftServer -> friend(minecraftServer).getUUID());
-        double[] button = context.computeOnClient(client -> findRunCommand(client, acceptCommand));
+        final double[] button =
+                context.computeOnClient(client -> findRunCommand(client, acceptCommand));
         context.getInput().setCursorPos(button[0], button[1]);
         context.waitTicks(25);
         context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
@@ -242,24 +247,24 @@ public final class SimpleTPAFilm {
         context.waitTicks(30);
     }
 
-    private static double[] findRunCommand(Minecraft client, String command) {
-        Window window = client.getWindow();
-        ChatComponent chat = client.gui.hud.getChat();
-        int guiWidth = window.getGuiScaledWidth();
-        int guiHeight = window.getGuiScaledHeight();
+    private static double[] findRunCommand(final Minecraft client, final String command) {
+        final Window window = client.getWindow();
+        final ChatComponent chat = client.gui.hud.getChat();
+        final int guiWidth = window.getGuiScaledWidth();
+        final int guiHeight = window.getGuiScaledHeight();
         long sumX = 0;
         long sumY = 0;
         int hits = 0;
         for (int y = guiHeight / 2; y < guiHeight; y++) {
             for (int x = 0; x < guiWidth; x++) {
-                ActiveTextCollector.ClickableStyleFinder finder =
+                final ActiveTextCollector.ClickableStyleFinder finder =
                         new ActiveTextCollector.ClickableStyleFinder(client.font, x, y);
                 chat.captureClickableText(
                         finder,
                         guiHeight,
                         client.gui.hud.getGuiTicks(),
                         ChatComponent.DisplayMode.FOREGROUND);
-                Style style = finder.result();
+                final Style style = finder.result();
                 if (style != null
                         && style.getClickEvent() instanceof ClickEvent.RunCommand(String run)
                         && run.equals(command)) {
@@ -272,15 +277,17 @@ public final class SimpleTPAFilm {
         if (hits == 0) {
             throw new AssertionError("No chat text runs " + command);
         }
-        double scaleX = (double) window.getScreenWidth() / guiWidth;
-        double scaleY = (double) window.getScreenHeight() / guiHeight;
+        final double scaleX = (double) window.getScreenWidth() / guiWidth;
+        final double scaleY = (double) window.getScreenHeight() / guiHeight;
         return new double[] {
             (sumX / (double) hits + 0.5D) * scaleX, (sumY / (double) hits + 0.5D) * scaleY
         };
     }
 
     private static void showAutoAcceptedRequest(
-            ClientGameTestContext context, TestDedicatedServerContext server, String playerName) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final String playerName) {
         show(context, AUTO_ACCEPT);
         server.runOnServer(
                 minecraftServer ->
@@ -303,14 +310,14 @@ public final class SimpleTPAFilm {
      * once, so the reason a request waits is the message the player sees.
      */
     private static void showLandingChecks(
-            ClientGameTestContext context,
-            TestDedicatedServerContext server,
-            String playerName,
-            GameTestPlayer friend) {
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final String playerName,
+            final GameTestPlayer friend) {
         show(context, NOTHING_TO_LAND_ON);
         server.runOnServer(
                 minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
+                    final ServerPlayer player = player(minecraftServer, playerName);
                     clearRequests(friend(minecraftServer), player);
                     // The friend approves the client's requests, so each one is answered at once.
                     InstantTpaWhitelist.add(friend(minecraftServer), player);
@@ -326,8 +333,8 @@ public final class SimpleTPAFilm {
         show(context, LANDING_CHECK_OFF);
         server.runOnServer(
                 minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    ServerPlayer rider = friend(minecraftServer);
+                    final ServerPlayer player = player(minecraftServer, playerName);
+                    final ServerPlayer rider = friend(minecraftServer);
                     clearRequests(rider, player);
                     rider.setXRot(45.0F);
                     SimpleTPAFakePlayerScenario.place(rider, HIGH_POSITION, WEST, 45.0F);
@@ -342,7 +349,7 @@ public final class SimpleTPAFilm {
         context.waitTicks(45);
         server.runOnServer(
                 minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
+                    final ServerPlayer player = player(minecraftServer, playerName);
                     player.setHealth(20.0F);
                     player.getFoodData().setFoodLevel(20);
                 });
@@ -350,8 +357,8 @@ public final class SimpleTPAFilm {
         show(context, HAPPY_GHAST);
         server.runOnServer(
                 minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    ServerPlayer rider = friend(minecraftServer);
+                    final ServerPlayer player = player(minecraftServer, playerName);
+                    final ServerPlayer rider = friend(minecraftServer);
                     clearRequests(rider, player);
                     rider.startRiding(filmGhast(minecraftServer, rider), true, false);
                     rider.setYRot(WEST);
@@ -368,8 +375,8 @@ public final class SimpleTPAFilm {
         show(context, SHORT_DROP);
         server.runOnServer(
                 minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    ServerPlayer target = friend(minecraftServer);
+                    final ServerPlayer player = player(minecraftServer, playerName);
+                    final ServerPlayer target = friend(minecraftServer);
                     clearRequests(target, player);
                     target.stopRiding();
                     target.setShiftKeyDown(true);
@@ -390,8 +397,8 @@ public final class SimpleTPAFilm {
         show(context, ON_MAGMA);
         server.runOnServer(
                 minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
-                    ServerPlayer target = friend(minecraftServer);
+                    final ServerPlayer player = player(minecraftServer, playerName);
+                    final ServerPlayer target = friend(minecraftServer);
                     clearRequests(target, player);
                     target.setShiftKeyDown(false);
                     SimpleTPAFakePlayerScenario.place(target, MAGMA_POSITION, WEST, 0.0F);
@@ -404,7 +411,7 @@ public final class SimpleTPAFilm {
         show(context, CREATIVE);
         server.runOnServer(
                 minecraftServer -> {
-                    ServerPlayer player = player(minecraftServer, playerName);
+                    final ServerPlayer player = player(minecraftServer, playerName);
                     clearRequests(friend(minecraftServer), player);
                     player.setGameMode(GameType.CREATIVE);
                     look(player, PLAYER_POSITION, MAGMA_POSITION);
@@ -426,16 +433,16 @@ public final class SimpleTPAFilm {
      * check of the arrival spot.
      */
     private static void assertOnGhast(
-            ClientGameTestContext context,
-            TestDedicatedServerContext server,
-            GameTestPlayer friend) {
-        double top =
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final GameTestPlayer friend) {
+        final double top =
                 server.computeOnServer(
                         minecraftServer ->
                                 filmGhast(minecraftServer, friend(minecraftServer))
                                         .getBoundingBox()
                                         .maxY);
-        double[] player =
+        final double[] player =
                 context.computeOnClient(
                         (Minecraft game) ->
                                 game.player == null
@@ -458,8 +465,8 @@ public final class SimpleTPAFilm {
      * Moves the friend three blocks the way they face, out of the camera of a player who has just
      * arrived on them, so the shot shows both of them instead of the inside of the friend's head.
      */
-    private static void stepAside(ServerPlayer friend) {
-        Vec3 facing =
+    private static void stepAside(final ServerPlayer friend) {
+        final Vec3 facing =
                 new Vec3(
                         -Math.sin(Math.toRadians(friend.getYRot())),
                         0.0D,
@@ -472,22 +479,22 @@ public final class SimpleTPAFilm {
     }
 
     /** Places {@code player} at {@code position} looking at {@code target}. */
-    private static void look(ServerPlayer player, Vec3 position, Vec3 target) {
-        Vec3 towards = target.subtract(position.add(0.0D, 1.62D, 0.0D));
-        float yaw = (float) Math.toDegrees(Math.atan2(towards.z, towards.x)) - 90.0F;
-        float reach = (float) Math.sqrt(towards.x * towards.x + towards.z * towards.z);
-        float pitch = (float) -Math.toDegrees(Math.atan2(towards.y, reach));
+    private static void look(final ServerPlayer player, final Vec3 position, final Vec3 target) {
+        final Vec3 towards = target.subtract(position.add(0.0D, 1.62D, 0.0D));
+        final float yaw = (float) Math.toDegrees(Math.atan2(towards.z, towards.x)) - 90.0F;
+        final float reach = (float) Math.sqrt(towards.x * towards.x + towards.z * towards.z);
+        final float pitch = (float) -Math.toDegrees(Math.atan2(towards.y, reach));
         SimpleTPAFakePlayerScenario.place(player, position, yaw, pitch);
     }
 
     /** Forgets the client's pending request, so the next scenario starts from a clean slate. */
-    private static void clearRequests(ServerPlayer friend, ServerPlayer player) {
+    private static void clearRequests(final ServerPlayer friend, final ServerPlayer player) {
         TPRequestCommand.TP_REQUESTS.removeIf(
                 request -> request.matches(friend.getUUID(), player.getUUID()));
     }
 
     /** The happy ghast the film spawns before the client joins. */
-    private static HappyGhast filmGhast(MinecraftServer server, ServerPlayer friend) {
+    private static HappyGhast filmGhast(final MinecraftServer server, final ServerPlayer friend) {
         return friend
                 .level()
                 .getEntities(
@@ -503,7 +510,7 @@ public final class SimpleTPAFilm {
      * Typed one character at a time, the partial command shows a parse error above it, so the
      * command is entered whole.
      */
-    private static void typeCommand(ClientGameTestContext context, String command) {
+    private static void typeCommand(final ClientGameTestContext context, final String command) {
         context.setScreen(() -> new ChatScreen("", false));
         context.getInput().typeChars("/" + command);
         context.waitTicks(COMMAND_VISIBLE_TICKS);
@@ -511,7 +518,7 @@ public final class SimpleTPAFilm {
     }
 
     /** Shows a caption and films it as one stage, ending the one before it. */
-    private static void show(ClientGameTestContext context, Caption caption) {
+    private static void show(final ClientGameTestContext context, final Caption caption) {
         if (stage != null) {
             ClientGameTestStages.endStage(context, stage, STAGE_HOLD_TICKS);
         }
@@ -522,10 +529,10 @@ public final class SimpleTPAFilm {
     }
 
     private static GameTestPlayer prepareWorld(
-            TestDedicatedServerContext server, String playerName) {
+            final TestDedicatedServerContext server, final String playerName) {
         return server.computeOnServer(
                 minecraftServer -> {
-                    ServerLevel level = minecraftServer.overworld();
+                    final ServerLevel level = minecraftServer.overworld();
                     buildStage(level);
                     minecraftServer
                             .getCommands()
@@ -547,7 +554,8 @@ public final class SimpleTPAFilm {
                                     EAST,
                                     PLAYER_PITCH));
                     spawnGhast(level);
-                    GameTestPlayer friend = SimpleTPAFakePlayerScenario.join(level, FRIEND_NAME);
+                    final GameTestPlayer friend =
+                            SimpleTPAFakePlayerScenario.join(level, FRIEND_NAME);
                     placeFriend(friend.player());
                     SimpleTPAFakePlayerScenario.colorName(level, playerName, "aqua");
                     SimpleTPAFakePlayerScenario.colorName(level, FRIEND_NAME, "gold");
@@ -555,7 +563,7 @@ public final class SimpleTPAFilm {
                 });
     }
 
-    private static void buildStage(ServerLevel level) {
+    private static void buildStage(final ServerLevel level) {
         for (BlockPos position :
                 BlockPos.betweenClosed(-30, STAGE_Y - 1, -24, 30, STAGE_Y + 4, 24)) {
             level.setBlock(
@@ -582,8 +590,8 @@ public final class SimpleTPAFilm {
                 3);
     }
 
-    private static void spawnGhast(ServerLevel level) {
-        HappyGhast ghast = EntityTypes.HAPPY_GHAST.create(level, EntitySpawnReason.COMMAND);
+    private static void spawnGhast(final ServerLevel level) {
+        final HappyGhast ghast = EntityTypes.HAPPY_GHAST.create(level, EntitySpawnReason.COMMAND);
         if (ghast == null) {
             throw new AssertionError("Could not create the film's happy ghast.");
         }
@@ -594,21 +602,21 @@ public final class SimpleTPAFilm {
         level.addFreshEntity(ghast);
     }
 
-    private static void placeActors(ServerPlayer player, ServerPlayer friend) {
+    private static void placeActors(final ServerPlayer player, final ServerPlayer friend) {
         SimpleTPAFakePlayerScenario.place(player, PLAYER_POSITION, EAST, PLAYER_PITCH);
         placeFriend(friend);
     }
 
-    private static void placeFriend(ServerPlayer friend) {
+    private static void placeFriend(final ServerPlayer friend) {
         SimpleTPAFakePlayerScenario.place(friend, FRIEND_POSITION, WEST, 0.0F);
     }
 
-    private static ServerPlayer friend(MinecraftServer server) {
+    private static ServerPlayer friend(final MinecraftServer server) {
         return player(server, FRIEND_NAME);
     }
 
-    private static ServerPlayer player(MinecraftServer server, String name) {
-        ServerPlayer player = server.getPlayerList().getPlayerByName(name);
+    private static ServerPlayer player(final MinecraftServer server, final String name) {
+        final ServerPlayer player = server.getPlayerList().getPlayerByName(name);
         if (player == null) {
             throw new AssertionError("Expected " + name + " to remain connected.");
         }

@@ -14,13 +14,13 @@ public class TPAutoAcceptCommand {
     public static final ConfirmationWindow<UUID> ACCEPT_ALL_CONFIRMATION =
             new ConfirmationWindow<>(CONFIRM_WINDOW_TICKS, ConfirmationWindow.Boundary.INCLUSIVE);
 
-    public static int acceptAll(CommandSourceStack source, String input) {
-        ServerPlayer owner = SimpleTPA.FEEDBACK.requirePlayer(source);
+    public static int acceptAll(final CommandSourceStack source, final String input) {
+        final ServerPlayer owner = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (owner == null) {
             return -1;
         }
 
-        String command = input.startsWith("/") ? input.strip() : "/" + input.strip();
+        final String command = input.startsWith("/") ? input.strip() : "/" + input.strip();
 
         if (InstantTpaWhitelist.acceptsAll(owner)) {
             InstantTpaWhitelist.setAcceptAll(owner, false);
@@ -52,7 +52,7 @@ public class TPAutoAcceptCommand {
         }
 
         InstantTpaWhitelist.setAcceptAll(owner, true);
-        boolean saved = InstantTpaWhitelist.save();
+        final boolean saved = InstantTpaWhitelist.save();
         if (saved) {
             SimpleTPA.FEEDBACK.success(
                     owner,
@@ -73,8 +73,8 @@ public class TPAutoAcceptCommand {
         return saved ? 1 : -1;
     }
 
-    public static int list(CommandSourceStack source) {
-        ServerPlayer player = SimpleTPA.FEEDBACK.requirePlayer(source);
+    public static int list(final CommandSourceStack source) {
+        final ServerPlayer player = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (player == null) {
             return -1;
         }
@@ -87,7 +87,7 @@ public class TPAutoAcceptCommand {
             SimpleTPA.FEEDBACK.neutral(player, "Accept-all is off.");
         }
 
-        List<String> allowedPlayers = InstantTpaWhitelist.list(player);
+        final List<String> allowedPlayers = InstantTpaWhitelist.list(player);
 
         if (allowedPlayers.isEmpty()) {
             SimpleTPA.FEEDBACK.neutral(player, "Your auto-accept whitelist is empty.");
@@ -103,8 +103,8 @@ public class TPAutoAcceptCommand {
         return 1;
     }
 
-    public static int add(CommandSourceStack source, ServerPlayer requester) {
-        ServerPlayer owner = SimpleTPA.FEEDBACK.requirePlayer(source);
+    public static int add(final CommandSourceStack source, final ServerPlayer requester) {
+        final ServerPlayer owner = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (owner == null) {
             return -1;
         }
@@ -115,8 +115,8 @@ public class TPAutoAcceptCommand {
             return -1;
         }
 
-        boolean added = InstantTpaWhitelist.add(owner, requester);
-        boolean saved = InstantTpaWhitelist.save();
+        final boolean added = InstantTpaWhitelist.add(owner, requester);
+        final boolean saved = InstantTpaWhitelist.save();
 
         if (added && !saved) {
             SimpleTPA.FEEDBACK.failure(
@@ -145,17 +145,17 @@ public class TPAutoAcceptCommand {
      * offline player's entry can still be stored under the name an online player has now. A stored
      * name that two entries share removes neither, and the reply names their UUIDs.
      */
-    public static int remove(CommandSourceStack source, String player) {
-        ServerPlayer owner = SimpleTPA.FEEDBACK.requirePlayer(source);
+    public static int remove(final CommandSourceStack source, final String player) {
+        final ServerPlayer owner = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (owner == null) {
             return -1;
         }
 
-        ServerPlayer online = source.getServer().getPlayerList().getPlayerByName(player);
+        final ServerPlayer online = source.getServer().getPlayerList().getPlayerByName(player);
         String removed =
                 online == null ? null : InstantTpaWhitelist.remove(owner, online.getUUID());
         if (removed == null) {
-            List<UUID> matches = InstantTpaWhitelist.find(owner, player);
+            final List<UUID> matches = InstantTpaWhitelist.find(owner, player);
             if (matches.size() > 1) {
                 SimpleTPA.FEEDBACK.failure(
                         source,
@@ -186,8 +186,8 @@ public class TPAutoAcceptCommand {
         return 1;
     }
 
-    public static int clear(CommandSourceStack source) {
-        ServerPlayer owner = SimpleTPA.FEEDBACK.requirePlayer(source);
+    public static int clear(final CommandSourceStack source) {
+        final ServerPlayer owner = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (owner == null) {
             return -1;
         }

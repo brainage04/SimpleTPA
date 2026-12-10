@@ -8,8 +8,8 @@ import net.minecraft.server.level.ServerPlayer;
 public class ModTickEvents {
     public static final int REQUEST_LIFETIME_TICKS = 60 * 20;
 
-    public static void onEndServerTick(MinecraftServer server) {
-        long time = server.overworld().getGameTime();
+    public static void onEndServerTick(final MinecraftServer server) {
+        final long time = server.overworld().getGameTime();
 
         TPRequestCommand.TP_REQUESTS.removeIf(
                 tpRequest -> {
@@ -17,7 +17,7 @@ public class ModTickEvents {
                         return false;
                     }
 
-                    ServerPlayer to = server.getPlayerList().getPlayer(tpRequest.toId());
+                    final ServerPlayer to = server.getPlayerList().getPlayer(tpRequest.toId());
 
                     if (to != null) {
                         SimpleTPA.FEEDBACK.error(
@@ -27,7 +27,7 @@ public class ModTickEvents {
                         SimpleTPA.FEEDBACK.click(to);
                     }
 
-                    ServerPlayer from = server.getPlayerList().getPlayer(tpRequest.fromId());
+                    final ServerPlayer from = server.getPlayerList().getPlayer(tpRequest.fromId());
 
                     if (from != null) {
                         SimpleTPA.FEEDBACK.error(

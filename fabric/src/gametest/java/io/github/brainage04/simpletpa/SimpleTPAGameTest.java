@@ -5,217 +5,217 @@ import net.minecraft.gametest.framework.GameTestHelper;
 
 public class SimpleTPAGameTest {
     @GameTest
-    public void acceptFlows(GameTestHelper helper) {
+    public void acceptFlows(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptFlows(helper);
     }
 
     @GameTest
-    public void tpaAliasAcceptFlow(GameTestHelper helper) {
+    public void tpaAliasAcceptFlow(final GameTestHelper helper) {
         SimpleTPAGameTests.tpaAliasAcceptFlow(helper);
     }
 
     @GameTest
-    public void tpaTabCompletion(GameTestHelper helper) {
+    public void tpaTabCompletion(final GameTestHelper helper) {
         SimpleTPAGameTests.tpaTabCompletion(helper);
     }
 
     @GameTest
-    public void requestsExpire(GameTestHelper helper) {
+    public void requestsExpire(final GameTestHelper helper) {
         SimpleTPAGameTests.requestsExpire(helper);
     }
 
     @GameTest
-    public void denyFlows(GameTestHelper helper) {
+    public void denyFlows(final GameTestHelper helper) {
         SimpleTPAGameTests.denyFlows(helper);
     }
 
     @GameTest
-    public void namedDenyFlow(GameTestHelper helper) {
+    public void namedDenyFlow(final GameTestHelper helper) {
         SimpleTPAGameTests.namedDenyFlow(helper);
     }
 
     @GameTest
-    public void responseNeedsOneOnlineRequest(GameTestHelper helper) {
+    public void responseNeedsOneOnlineRequest(final GameTestHelper helper) {
         SimpleTPAGameTests.responseNeedsOneOnlineRequest(helper);
     }
 
     @GameTest
-    public void instantAutoAcceptFlow(GameTestHelper helper) {
+    public void instantAutoAcceptFlow(final GameTestHelper helper) {
         SimpleTPAGameTests.instantAutoAcceptFlow(helper);
     }
 
     @GameTest
-    public void autoAcceptAnswersPendingRequest(GameTestHelper helper) {
+    public void autoAcceptAnswersPendingRequest(final GameTestHelper helper) {
         SimpleTPAGameTests.autoAcceptAnswersPendingRequest(helper);
     }
 
     @GameTest
-    public void autoAcceptWaitsForBlockedTarget(GameTestHelper helper) {
+    public void autoAcceptWaitsForBlockedTarget(final GameTestHelper helper) {
         SimpleTPAGameTests.autoAcceptWaitsForBlockedTarget(helper);
     }
 
     @GameTest
-    public void acceptWaitsForBlockedTarget(GameTestHelper helper) {
+    public void acceptWaitsForBlockedTarget(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptWaitsForBlockedTarget(helper);
     }
 
     @GameTest
-    public void acceptWaitsForSenderWhoCannotMove(GameTestHelper helper) {
+    public void acceptWaitsForSenderWhoCannotMove(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptWaitsForSenderWhoCannotMove(helper);
     }
 
     @GameTest
-    public void teleportsWhenNobodyFalls(GameTestHelper helper) {
+    public void teleportsWhenNobodyFalls(final GameTestHelper helper) {
         SimpleTPAGameTests.teleportsWhenNobodyFalls(helper);
     }
 
     @GameTest(maxTicks = 40)
-    public void teleportsOntoHappyGhast(GameTestHelper helper) {
+    public void teleportsOntoHappyGhast(final GameTestHelper helper) {
         SimpleTPAGameTests.teleportsOntoHappyGhast(helper);
     }
 
     @GameTest(maxTicks = 40)
-    public void refusesLongDrop(GameTestHelper helper) {
+    public void refusesLongDrop(final GameTestHelper helper) {
         SimpleTPAGameTests.refusesLongDrop(helper);
     }
 
     @GameTest(maxTicks = 40)
-    public void acceptsShortDrop(GameTestHelper helper) {
+    public void acceptsShortDrop(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptsShortDrop(helper);
     }
 
     @GameTest(maxTicks = 40)
-    public void teleportsBetweenDimensions(GameTestHelper helper) {
+    public void teleportsBetweenDimensions(final GameTestHelper helper) {
         SimpleTPAGameTests.teleportsBetweenDimensions(helper);
     }
 
     @GameTest(maxTicks = 40)
-    public void smallFallMultiplierAcceptsAHurtlessDrop(GameTestHelper helper) {
+    public void smallFallMultiplierAcceptsAHurtlessDrop(final GameTestHelper helper) {
         SimpleTPAGameTests.smallFallMultiplierAcceptsAHurtlessDrop(helper);
     }
 
     @GameTest(maxTicks = 40)
-    public void resettingLandingsAndSlowFallingAcceptADrop(GameTestHelper helper) {
+    public void resettingLandingsAndSlowFallingAcceptADrop(final GameTestHelper helper) {
         SimpleTPAGameTests.resettingLandingsAndSlowFallingAcceptADrop(helper);
     }
 
     @GameTest(maxTicks = 40)
-    public void fallBelowResetsAndSlowFallingEdges(GameTestHelper helper) {
+    public void fallBelowResetsAndSlowFallingEdges(final GameTestHelper helper) {
         SimpleTPAGameTests.fallBelowResetsAndSlowFallingEdges(helper);
     }
 
     @GameTest(maxTicks = 40)
-    public void creativeSkipsLandingChecks(GameTestHelper helper) {
+    public void creativeSkipsLandingChecks(final GameTestHelper helper) {
         SimpleTPAGameTests.creativeSkipsLandingChecks(helper);
     }
 
     @GameTest(maxTicks = 40)
-    public void safetyCommandShowsAndSets(GameTestHelper helper) {
+    public void safetyCommandShowsAndSets(final GameTestHelper helper) {
         SimpleTPAGameTests.safetyCommandShowsAndSets(helper);
     }
 
     @GameTest
-    public void requestButtons(GameTestHelper helper) {
+    public void requestButtons(final GameTestHelper helper) {
         SimpleTPAGameTests.requestButtons(helper);
     }
 
     @GameTest
-    public void tpautoAlias(GameTestHelper helper) {
+    public void tpautoAlias(final GameTestHelper helper) {
         SimpleTPAGameTests.tpautoAlias(helper);
     }
 
     @GameTest
-    public void removeOfflinePlayer(GameTestHelper helper) {
+    public void removeOfflinePlayer(final GameTestHelper helper) {
         SimpleTPAGameTests.removeOfflinePlayer(helper);
     }
 
     @GameTest
-    public void whitelistNamesFollowRenames(GameTestHelper helper) {
+    public void whitelistNamesFollowRenames(final GameTestHelper helper) {
         SimpleTPAGameTests.whitelistNamesFollowRenames(helper);
     }
 
     @GameTest
-    public void removePrefersOnlinePlayer(GameTestHelper helper) {
+    public void removePrefersOnlinePlayer(final GameTestHelper helper) {
         SimpleTPAGameTests.removePrefersOnlinePlayer(helper);
     }
 
     @GameTest
-    public void ambiguousNameIsNotRemoved(GameTestHelper helper) {
+    public void ambiguousNameIsNotRemoved(final GameTestHelper helper) {
         SimpleTPAGameTests.ambiguousNameIsNotRemoved(helper);
     }
 
     @GameTest
-    public void acceptAllNeedsConfirmation(GameTestHelper helper) {
+    public void acceptAllNeedsConfirmation(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptAllNeedsConfirmation(helper);
     }
 
     @GameTest(maxTicks = SimpleTPAGameTests.ACCEPT_ALL_EXPIRY_MAX_TICKS)
-    public void acceptAllConfirmationExpires(GameTestHelper helper) {
+    public void acceptAllConfirmationExpires(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptAllConfirmationExpires(helper);
     }
 
     @GameTest
-    public void acceptAllTeleports(GameTestHelper helper) {
+    public void acceptAllTeleports(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptAllTeleports(helper);
     }
 
     @GameTest
-    public void acceptAllToggleOff(GameTestHelper helper) {
+    public void acceptAllToggleOff(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptAllToggleOff(helper);
     }
 
     @GameTest(environment = SimpleTPAGameTests.AUTO_ACCEPT_OFF_ENVIRONMENT)
-    public void acceptAllGameruleOff(GameTestHelper helper) {
+    public void acceptAllGameruleOff(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptAllGameruleOff(helper);
     }
 
     @GameTest
-    public void acceptAllPersistence(GameTestHelper helper) {
+    public void acceptAllPersistence(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptAllPersistence(helper);
     }
 
     @GameTest
-    public void unreadableWhitelistIsNotOverwritten(GameTestHelper helper) {
+    public void unreadableWhitelistIsNotOverwritten(final GameTestHelper helper) {
         SimpleTPAGameTests.unreadableWhitelistIsNotOverwritten(helper);
     }
 
     @GameTest
-    public void whitelistFromPreviousVersionLoads(GameTestHelper helper) {
+    public void whitelistFromPreviousVersionLoads(final GameTestHelper helper) {
         SimpleTPAGameTests.whitelistFromPreviousVersionLoads(helper);
     }
 
     @GameTest
-    public void whitelistNotSavedBeforeLoad(GameTestHelper helper) {
+    public void whitelistNotSavedBeforeLoad(final GameTestHelper helper) {
         SimpleTPAGameTests.whitelistNotSavedBeforeLoad(helper);
     }
 
     @GameTest
-    public void addWildcardRejected(GameTestHelper helper) {
+    public void addWildcardRejected(final GameTestHelper helper) {
         SimpleTPAGameTests.addWildcardRejected(helper);
     }
 
     @GameTest
-    public void combinedServerHelp(GameTestHelper helper) {
+    public void combinedServerHelp(final GameTestHelper helper) {
         SimpleTPAGameTests.combinedServerHelp(helper);
     }
 
     @GameTest
-    public void gameruleRegistration(GameTestHelper helper) {
+    public void gameruleRegistration(final GameTestHelper helper) {
         SimpleTPAGameTests.gameruleRegistration(helper);
     }
 
     @GameTest
-    public void legacyGameRuleMigrates(GameTestHelper helper) {
+    public void legacyGameRuleMigrates(final GameTestHelper helper) {
         SimpleTPAGameTests.legacyGameRuleMigrates(helper);
     }
 
     @GameTest
-    public void legacyGameRuleYieldsToCurrentRule(GameTestHelper helper) {
+    public void legacyGameRuleYieldsToCurrentRule(final GameTestHelper helper) {
         SimpleTPAGameTests.legacyGameRuleYieldsToCurrentRule(helper);
     }
 
     @GameTest
-    public void legacyGameRuleSurvivesCorruptFile(GameTestHelper helper) {
+    public void legacyGameRuleSurvivesCorruptFile(final GameTestHelper helper) {
         SimpleTPAGameTests.legacyGameRuleSurvivesCorruptFile(helper);
     }
 }

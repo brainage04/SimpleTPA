@@ -13,25 +13,25 @@ public final class TPResponseCommand {
         private final String verb;
         private final String pastTense;
 
-        Response(String verb, String pastTense) {
+        Response(final String verb, final String pastTense) {
             this.verb = verb;
             this.pastTense = pastTense;
         }
 
         public String command() {
-            return "tp" + verb;
+            return "tp" + this.verb;
         }
     }
 
     private TPResponseCommand() {}
 
-    public static int respond(CommandSourceStack source, Response response) {
-        ServerPlayer to = SimpleTPA.FEEDBACK.requirePlayer(source);
+    public static int respond(final CommandSourceStack source, final Response response) {
+        final ServerPlayer to = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (to == null) {
             return -1;
         }
 
-        List<TPRequestCommand.TPRequest> incoming = incoming(to);
+        final List<TPRequestCommand.TPRequest> incoming = incoming(to);
 
         if (incoming.isEmpty()) {
             SimpleTPA.FEEDBACK.failure(source, "You have no incoming TP requests!");
@@ -56,8 +56,9 @@ public final class TPResponseCommand {
     }
 
     /** {@code player} is the name or UUID of a player with a request to the source, any case. */
-    public static int respond(CommandSourceStack source, String player, Response response) {
-        ServerPlayer to = SimpleTPA.FEEDBACK.requirePlayer(source);
+    public static int respond(
+            final CommandSourceStack source, final String player, final Response response) {
+        final ServerPlayer to = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (to == null) {
             return -1;
         }
@@ -74,25 +75,25 @@ public final class TPResponseCommand {
     }
 
     /** The names of the players with a request to the source. */
-    public static List<String> senderNames(CommandSourceStack source) {
-        ServerPlayer to = source.getPlayer();
+    public static List<String> senderNames(final CommandSourceStack source) {
+        final ServerPlayer to = source.getPlayer();
         return to == null
                 ? List.of()
                 : incoming(to).stream().map(TPRequestCommand.TPRequest::fromName).toList();
     }
 
-    private static List<TPRequestCommand.TPRequest> incoming(ServerPlayer to) {
+    private static List<TPRequestCommand.TPRequest> incoming(final ServerPlayer to) {
         return TPRequestCommand.TP_REQUESTS.stream()
                 .filter(request -> request.toId().equals(to.getUUID()))
                 .toList();
     }
 
     private static int resolve(
-            CommandSourceStack source,
-            ServerPlayer to,
-            TPRequestCommand.TPRequest request,
-            Response response) {
-        ServerPlayer from = source.getServer().getPlayerList().getPlayer(request.fromId());
+            final CommandSourceStack source,
+            final ServerPlayer to,
+            final TPRequestCommand.TPRequest request,
+            final Response response) {
+        final ServerPlayer from = source.getServer().getPlayerList().getPlayer(request.fromId());
         if (from == null) {
             SimpleTPA.FEEDBACK.failure(source, "%s is not online!", request.fromName());
             return -1;
@@ -101,7 +102,7 @@ public final class TPResponseCommand {
         if (response == Response.ACCEPT) {
             // A requester who cannot move is checked first: for a dead one the spot check answered
             // "somewhere unsafe" in a GameTest, blaming the accepting player's position.
-            String blocked =
+            final String blocked =
                     TPRequestCommand.canBeMoved(from)
                             ? TPRequestCommand.blockedReason(from, to)
                             : null;
@@ -129,7 +130,10 @@ public final class TPResponseCommand {
     }
 
     private static void tell(
-            ServerPlayer player, Response response, String message, Object... arguments) {
+            final ServerPlayer player,
+            final Response response,
+            final String message,
+            final Object... arguments) {
         if (response == Response.ACCEPT) {
             SimpleTPA.FEEDBACK.success(player, message, arguments);
         } else {

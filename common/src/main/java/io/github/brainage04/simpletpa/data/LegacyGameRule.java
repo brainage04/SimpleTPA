@@ -33,7 +33,7 @@ public final class LegacyGameRule {
 
     private LegacyGameRule() {}
 
-    public static void migrate(MinecraftServer server) {
+    public static void migrate(final MinecraftServer server) {
         migrate(
                 server.getDataStorage(),
                 server.getWorldPath(LevelResource.DATA),
@@ -44,13 +44,14 @@ public final class LegacyGameRule {
      * Sets {@code rules}' auto-accept rule to the legacy value saved in {@code dataFolder}, when
      * the saved game rules have a legacy value and no current one.
      */
-    public static void migrate(SavedDataStorage storage, Path dataFolder, GameRules rules) {
-        Path file = GameRuleMap.TYPE.id().withSuffix(".dat").resolveAgainst(dataFolder);
+    public static void migrate(
+            final SavedDataStorage storage, final Path dataFolder, final GameRules rules) {
+        final Path file = GameRuleMap.TYPE.id().withSuffix(".dat").resolveAgainst(dataFolder);
         if (!Files.exists(file)) {
             return;
         }
 
-        CompoundTag saved;
+        final CompoundTag saved;
         try {
             saved =
                     storage.readTagFromDisk(
@@ -64,9 +65,9 @@ public final class LegacyGameRule {
             return;
         }
 
-        CompoundTag data = saved.getCompoundOrEmpty("data");
-        Identifier current = BuiltInRegistries.GAME_RULE.getKey(SimpleTPA.AUTO_ACCEPT);
-        Tag legacy = data.get(LEGACY_ID.toString());
+        final CompoundTag data = saved.getCompoundOrEmpty("data");
+        final Identifier current = BuiltInRegistries.GAME_RULE.getKey(SimpleTPA.AUTO_ACCEPT);
+        final Tag legacy = data.get(LEGACY_ID.toString());
         if (legacy == null || data.contains(current.toString())) {
             return;
         }

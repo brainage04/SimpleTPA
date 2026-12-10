@@ -24,7 +24,7 @@ public final class SimpleTPA {
 
     private SimpleTPA() {}
 
-    public static void initialize(ServerPlatform platform) {
+    public static void initialize(final ServerPlatform platform) {
         LOGGER.info("{} initializing on {}...", MOD_NAME, platform.loaderName());
         AUTO_ACCEPT = platform.registerAutoAcceptGameRule();
         platform.registerCommands(ModCommands::register);
