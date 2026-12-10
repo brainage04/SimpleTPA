@@ -5,6 +5,7 @@ import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
@@ -17,7 +18,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.jspecify.annotations.Nullable;
 
 public class TPRequestCommand {
     public static final List<TPRequest> TP_REQUESTS = new ArrayList<>();
@@ -35,10 +35,11 @@ public class TPRequestCommand {
 
         final TPRequest request = TPRequest.create(to, from, source.getLevel().getGameTime());
 
-        if (source.getServer().getGameRules().get(SimpleTPA.AUTO_ACCEPT)
+        if (source.getServer().getGameRules().get(SimpleTPA.autoAccept)
                 && InstantTpaWhitelist.allows(to, from)) {
-            final String blocked = canBeMoved(from) ? blockedReason(from, to) : null;
-            if (blocked == null) {
+            final Optional<String> blocked =
+                    canBeMoved(from) ? blockedReason(from, to) : Optional.empty();
+            if (blocked.isEmpty()) {
                 if (!teleport(from, to)) {
                     SimpleTPA.FEEDBACK.failure(
                             source, "You could not be teleported to %s.", to.getScoreboardName());
@@ -58,7 +59,7 @@ public class TPRequestCommand {
                     from,
                     "%s is %s, so your TP request was not accepted automatically.",
                     to.getScoreboardName(),
-                    blocked);
+                    blocked.get());
         }
 
         for (TPRequest prevRequest : TP_REQUESTS) {
@@ -119,11 +120,12 @@ public class TPRequestCommand {
 
     /**
      * Why {@code from}, who {@link #canBeMoved can be moved}, cannot be put on {@code to} now, as
-     * words that follow "is", or null when nothing stops it. A removed target is in the End credits
-     * (ServerPlayer.java:1128-1131) or between levels. A gliding or flying target is in the air,
-     * and a teleport arrives with no velocity (Entity.java:3446), so a requester who cannot fly
-     * would fall. One who can fly takes no fall damage (Player.java:1438-1441). Like vanilla's own
-     * flight checks (Player.java:451,1958), a target counts as flying only while riding nothing.
+     * words that follow "is", or empty when nothing stops it. A removed target is in the End
+     * credits (ServerPlayer.java:1128-1131) or between levels. A gliding or flying target is in the
+     * air, and a teleport arrives with no velocity (Entity.java:3446), so a requester who cannot
+     * fly would fall. One who can fly takes no fall damage (Player.java:1438-1441). Like vanilla's
+     * own flight checks (Player.java:451,1958), a target counts as flying only while riding
+     * nothing.
      *
      * <p>The spot checks are a subset of the ones vanilla makes for a respawn spot in {@code
      * DismountHelper.findSafeDismountLocation} (DismountHelper.java:80-111): no block collision, no
@@ -139,25 +141,25 @@ public class TPRequestCommand {
      * and it judges the drop below the arrival spot, so a target standing over a one or two block
      * drop still passes ({@link Landing#dropHurts}).
      */
-    public static @Nullable String blockedReason(final ServerPlayer from, final ServerPlayer to) {
+    public static Optional<String> blockedReason(final ServerPlayer from, final ServerPlayer to) {
         if (to.isRemoved()) {
-            return "not in a world";
+            return Optional.of("not in a world");
         }
         if (to.isDeadOrDying()) {
-            return "dead";
+            return Optional.of("dead");
         }
         if (to.isSpectator()) {
-            return "in spectator mode";
+            return Optional.of("in spectator mode");
         }
         if (from.getAbilities().invulnerable) {
-            return null;
+            return Optional.empty();
         }
         if (!from.getAbilities().mayfly) {
             if (to.isFallFlying()) {
-                return "gliding";
+                return Optional.of("gliding");
             }
             if (to.getAbilities().flying && !to.isPassenger()) {
-                return "flying";
+                return Optional.of("flying");
             }
         }
         final ServerLevel level = to.level();
@@ -167,14 +169,14 @@ public class TPRequestCommand {
                 || level.getBlockStates(arrival).anyMatch(from.getType()::isBlockDangerous)
                 || from.getType().isBlockDangerous(level.getBlockState(to.getOnPos()))
                 || !level.getWorldBorder().isWithinBounds(arrival)) {
-            return "somewhere unsafe";
+            return Optional.of("somewhere unsafe");
         }
         if (SafetyPreference.refusesDangerousDrop(from)
                 && !from.getAbilities().mayfly
                 && Landing.dropHurts(level, from, arrival)) {
-            return "in the air above a long drop";
+            return Optional.of("in the air above a long drop");
         }
-        return null;
+        return Optional.empty();
     }
 
     /** Whether {@code from} can be moved at all: alive and in a level. */

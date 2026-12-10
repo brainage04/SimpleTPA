@@ -2,6 +2,7 @@ package io.github.brainage04.simpletpa.command;
 
 import io.github.brainage04.simpletpa.SimpleTPA;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -102,16 +103,16 @@ public final class TPResponseCommand {
         if (response == EnumResponse.ACCEPT) {
             // A requester who cannot move is checked first: for a dead one the spot check answered
             // "somewhere unsafe" in a GameTest, blaming the accepting player's position.
-            final String blocked =
+            final Optional<String> blocked =
                     TPRequestCommand.canBeMoved(from)
                             ? TPRequestCommand.blockedReason(from, to)
-                            : null;
-            if (blocked != null) {
+                            : Optional.empty();
+            if (blocked.isPresent()) {
                 SimpleTPA.FEEDBACK.failure(
                         source,
                         "%s can't teleport to you while you are %s. Their TP request is still open.",
                         from.getScoreboardName(),
-                        blocked);
+                        blocked.get());
                 return -1;
             }
             if (!TPRequestCommand.teleport(from, to)) {

@@ -27,6 +27,10 @@ public final class Landing {
     /** Far past any safe fall distance, so the search for a floor stops well inside it. */
     private static final double MAX_SCAN = 128.0;
 
+    private static final double FALL_ROUNDING_EPSILON = 1.0E-6;
+    private static final double RESET_SCAN_OFFSET = 1.0E-4;
+    private static final double SLOW_FALLING_GRAVITY_CAP = 0.01;
+
     private Landing() {}
 
     /**
@@ -134,7 +138,7 @@ public final class Landing {
         final double distance = counted * (1.0F - landing.getBlock().getFallDistanceReduction());
         // The game floors the damage after applying the multiplier, not the distance before it
         // (LivingEntity.java:1857).
-        return Math.floor((distance + 1.0E-6 - safeDistance) * multiplier) > 0.0;
+        return Math.floor((distance + FALL_ROUNDING_EPSILON - safeDistance) * multiplier) > 0.0;
     }
 
     /** The top of the first block or standable entity within {@code reach} below {@code box}. */
@@ -161,7 +165,7 @@ public final class Landing {
         final Vec3 centre = box.getCenter();
         final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         double bottom = Double.NaN;
-        for (double y = box.minY - 1.0E-4; y > support; y -= 1.0) {
+        for (double y = box.minY - RESET_SCAN_OFFSET; y > support; y -= 1.0) {
             pos.set(centre.x, y, centre.z);
             final BlockState state = level.getBlockState(pos);
             if (state.getFluidState().is(FluidTags.WATER)
@@ -216,7 +220,7 @@ public final class Landing {
             fallen += step;
             // The cap from LivingEntity.getEffectiveGravity (LivingEntity.java:2409), which is
             // protected and answers for the motion the player has now, not for this fall.
-            speed = (speed + Math.min(gravity, 0.01)) * drag;
+            speed = (speed + Math.min(gravity, SLOW_FALLING_GRAVITY_CAP)) * drag;
         }
         return drop;
     }

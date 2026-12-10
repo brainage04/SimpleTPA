@@ -20,13 +20,13 @@ public final class SimpleTPA {
     public static final String MOD_NAME = "SimpleTPA";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     public static final ModFeedback FEEDBACK = ModFeedback.create(MOD_NAME);
-    public static GameRule<Boolean> AUTO_ACCEPT;
+    public static GameRule<Boolean> autoAccept;
 
     private SimpleTPA() {}
 
     public static void initialize(final IServerPlatform platform) {
         LOGGER.info("{} initializing on {}...", MOD_NAME, platform.loaderName());
-        AUTO_ACCEPT = platform.registerAutoAcceptGameRule();
+        autoAccept = platform.registerAutoAcceptGameRule();
         platform.registerCommands(ModCommands::register);
         platform.registerEndServerTick(ModTickEvents::onEndServerTick);
         platform.registerServerStarting(LegacyGameRule::migrate);

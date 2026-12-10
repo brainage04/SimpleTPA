@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -20,7 +21,6 @@ import java.util.stream.Collectors;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Accept-all is an entry whose uuid is {@value #ACCEPT_ALL_MARKER}. Files written before accept-all
@@ -192,19 +192,22 @@ public final class InstantTpaWhitelist {
                 .toList();
     }
 
-    /** Removes {@code player} from {@code owner}'s whitelist and returns their stored name. */
-    public static synchronized @Nullable String remove(
+    /**
+     * Removes {@code player} from {@code owner}'s whitelist and returns their stored name, or empty
+     * when they were not on it.
+     */
+    public static synchronized Optional<String> remove(
             final ServerPlayer owner, final UUID player) {
         final Map<UUID, String> allowedPlayers = WHITELISTS.get(owner.getUUID());
         if (allowedPlayers == null) {
-            return null;
+            return Optional.empty();
         }
 
         final String removed = allowedPlayers.remove(player);
         if (allowedPlayers.isEmpty()) {
             WHITELISTS.remove(owner.getUUID());
         }
-        return removed;
+        return Optional.ofNullable(removed);
     }
 
     public static synchronized boolean clear(final ServerPlayer owner) {

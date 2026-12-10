@@ -1758,7 +1758,7 @@ public final class SimpleTPAGameTests {
                                 if (helper.getLevel()
                                         .getServer()
                                         .getGameRules()
-                                        .get(SimpleTPA.AUTO_ACCEPT)) {
+                                        .get(SimpleTPA.autoAccept)) {
                                     fail(
                                             helper,
                                             "test environment did not set simpletpa:auto_accept to false");
@@ -2084,7 +2084,7 @@ public final class SimpleTPAGameTests {
         final GameRule<?> registered =
                 BuiltInRegistries.GAME_RULE.getValue(
                         Identifier.fromNamespaceAndPath(SimpleTPA.MOD_ID, "auto_accept"));
-        if (SimpleTPA.AUTO_ACCEPT != null && registered == SimpleTPA.AUTO_ACCEPT) {
+        if (SimpleTPA.autoAccept != null && registered == SimpleTPA.autoAccept) {
             succeed(helper);
         } else {
             fail(helper, "simpletpa:auto_accept gamerule is not registered");
@@ -2106,12 +2106,12 @@ public final class SimpleTPAGameTests {
 
             try (SavedDataStorage storage = savedData(server, dataFolder)) {
                 final GameRules loaded = gameRules(server, storage);
-                if (!loaded.get(SimpleTPA.AUTO_ACCEPT)) {
+                if (!loaded.get(SimpleTPA.autoAccept)) {
                     fail(helper, "the game kept the legacy value without the migration");
                     return;
                 }
                 LegacyGameRule.migrate(storage, dataFolder, loaded);
-                if (loaded.get(SimpleTPA.AUTO_ACCEPT)) {
+                if (loaded.get(SimpleTPA.autoAccept)) {
                     fail(helper, "a world with the legacy rule false loaded with auto-accept on");
                     return;
                 }
@@ -2120,17 +2120,17 @@ public final class SimpleTPAGameTests {
             try (SavedDataStorage storage = savedData(server, dataFolder)) {
                 final GameRules reloaded = gameRules(server, storage);
                 LegacyGameRule.migrate(storage, dataFolder, reloaded);
-                if (reloaded.get(SimpleTPA.AUTO_ACCEPT)) {
+                if (reloaded.get(SimpleTPA.autoAccept)) {
                     fail(helper, "the migrated value was not saved");
                     return;
                 }
-                reloaded.set(SimpleTPA.AUTO_ACCEPT, true, null);
+                reloaded.set(SimpleTPA.autoAccept, true, null);
                 storage.saveAndJoin();
             }
             try (SavedDataStorage storage = savedData(server, dataFolder)) {
                 final GameRules reloaded = gameRules(server, storage);
                 LegacyGameRule.migrate(storage, dataFolder, reloaded);
-                if (!reloaded.get(SimpleTPA.AUTO_ACCEPT)) {
+                if (!reloaded.get(SimpleTPA.autoAccept)) {
                     fail(helper, "the legacy value overrode auto-accept after the migration");
                     return;
                 }
@@ -2152,13 +2152,13 @@ public final class SimpleTPAGameTests {
             final CompoundTag rules = new CompoundTag();
             rules.putBoolean(LegacyGameRule.LEGACY_ID.toString(), false);
             rules.putBoolean(
-                    BuiltInRegistries.GAME_RULE.getKey(SimpleTPA.AUTO_ACCEPT).toString(), true);
+                    BuiltInRegistries.GAME_RULE.getKey(SimpleTPA.autoAccept).toString(), true);
             writeGameRules(dataFolder, rules);
 
             try (SavedDataStorage storage = savedData(server, dataFolder)) {
                 final GameRules loaded = gameRules(server, storage);
                 LegacyGameRule.migrate(storage, dataFolder, loaded);
-                if (!loaded.get(SimpleTPA.AUTO_ACCEPT)) {
+                if (!loaded.get(SimpleTPA.autoAccept)) {
                     fail(helper, "the legacy value overrode the saved current rule");
                     return;
                 }
@@ -2198,7 +2198,7 @@ public final class SimpleTPAGameTests {
                     fail(helper, "the migration threw " + exception);
                     return;
                 }
-                if (!loaded.get(SimpleTPA.AUTO_ACCEPT)) {
+                if (!loaded.get(SimpleTPA.autoAccept)) {
                     fail(helper, "a corrupt file changed auto-accept");
                     return;
                 }

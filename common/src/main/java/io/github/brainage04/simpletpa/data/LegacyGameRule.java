@@ -66,18 +66,18 @@ public final class LegacyGameRule {
         }
 
         final CompoundTag data = saved.getCompoundOrEmpty("data");
-        final Identifier current = BuiltInRegistries.GAME_RULE.getKey(SimpleTPA.AUTO_ACCEPT);
+        final Identifier current = BuiltInRegistries.GAME_RULE.getKey(SimpleTPA.autoAccept);
         final Tag legacy = data.get(LEGACY_ID.toString());
         if (legacy == null || data.contains(current.toString())) {
             return;
         }
 
-        SimpleTPA.AUTO_ACCEPT
+        SimpleTPA.autoAccept
                 .valueCodec()
                 .parse(NbtOps.INSTANCE, legacy)
                 .ifSuccess(
                         value -> {
-                            rules.set(SimpleTPA.AUTO_ACCEPT, value, null);
+                            rules.set(SimpleTPA.autoAccept, value, null);
                             SimpleTPA.LOGGER.info(
                                     "Set {} to {}, the value this world saved for {}",
                                     current,

@@ -4,13 +4,15 @@ import io.github.brainage04.brainagelib.confirmation.ConfirmationWindow;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
 
 public class TPAutoAcceptCommand {
-    public static final int CONFIRM_WINDOW_TICKS = 30 * 20;
+    public static final int CONFIRM_WINDOW_TICKS = 30 * SharedConstants.TICKS_PER_SECOND;
     public static final ConfirmationWindow<UUID> ACCEPT_ALL_CONFIRMATION =
             new ConfirmationWindow<>(CONFIRM_WINDOW_TICKS, ConfirmationWindow.Boundary.INCLUSIVE);
 
@@ -47,7 +49,7 @@ public class TPAutoAcceptCommand {
                     owner,
                     "Run %s again within %d seconds to turn it on.",
                     command,
-                    CONFIRM_WINDOW_TICKS / 20);
+                    CONFIRM_WINDOW_TICKS / SharedConstants.TICKS_PER_SECOND);
             return 1;
         }
 
@@ -65,7 +67,7 @@ public class TPAutoAcceptCommand {
                     command);
         }
 
-        if (!source.getServer().getGameRules().get(SimpleTPA.AUTO_ACCEPT)) {
+        if (!source.getServer().getGameRules().get(SimpleTPA.autoAccept)) {
             SimpleTPA.FEEDBACK.neutral(
                     owner, "It has no effect while the simpletpa:auto_accept gamerule is false.");
         }
@@ -152,9 +154,11 @@ public class TPAutoAcceptCommand {
         }
 
         final ServerPlayer online = source.getServer().getPlayerList().getPlayerByName(player);
-        String removed =
-                online == null ? null : InstantTpaWhitelist.remove(owner, online.getUUID());
-        if (removed == null) {
+        Optional<String> removed =
+                online == null
+                        ? Optional.empty()
+                        : InstantTpaWhitelist.remove(owner, online.getUUID());
+        if (removed.isEmpty()) {
             final List<UUID> matches = InstantTpaWhitelist.find(owner, player);
             if (matches.size() > 1) {
                 SimpleTPA.FEEDBACK.failure(
@@ -169,7 +173,7 @@ public class TPAutoAcceptCommand {
             }
         }
 
-        if (removed == null) {
+        if (removed.isEmpty()) {
             SimpleTPA.FEEDBACK.failure(source, "%s is not on your auto-accept whitelist.", player);
             return -1;
         }
@@ -178,11 +182,11 @@ public class TPAutoAcceptCommand {
             SimpleTPA.FEEDBACK.failure(
                     source,
                     "%s was removed from your auto-accept whitelist for this session, but the change could not be saved.",
-                    removed);
+                    removed.get());
             return -1;
         }
         SimpleTPA.FEEDBACK.success(
-                owner, "%s was removed from your auto-accept whitelist.", removed);
+                owner, "%s was removed from your auto-accept whitelist.", removed.get());
         return 1;
     }
 
