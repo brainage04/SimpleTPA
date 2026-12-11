@@ -50,7 +50,7 @@ def prepareGalleryRun = tasks.register('prepareGalleryRun') {
 				ClientGameTestOptions.DEFAULT_CAPTURE_FPS
 		))
 		options.put("renderDistance", "10")
-		options.put("renderClouds", "\"fancy\"")
+		options.put("renderClouds", "\"true\"")
 		options.put("biomeBlendRadius", "2")
 		options.put("entityDistanceScaling", "1.0")
 		options.put("mipmapLevels", "4")

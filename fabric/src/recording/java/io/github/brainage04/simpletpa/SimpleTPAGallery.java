@@ -1,11 +1,12 @@
 package io.github.brainage04.simpletpa;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.Window;
 import com.mojang.datafixers.util.Pair;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
+import io.github.brainage04.minecraftmodconventions.MinecraftModConventions;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import java.nio.file.Path;
@@ -16,9 +17,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerCon
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.CameraType;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.ActiveTextCollector;
-import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -26,8 +24,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.ClickEvent;
-import net.minecraft.network.chat.Style;
 import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -42,6 +38,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -62,16 +59,19 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final String GALLERY_SEED = "8675309";
     private static final String FRIEND_NAME = "Sam";
 
+    // ClientGameTestRecordingHud.HUD_ID (ClientGameTestRecordingHud.java:20) is private with no
+    // public hide API; removing the HUD element keeps toast suppression active while hiding the
+    // top-right recording/performance panels.
     private static final Identifier RECORDING_HUD_ID =
             Identifier.fromNamespaceAndPath(
-                    "minecraftmodconventions", "gametest_recording_feedback");
+                    MinecraftModConventions.MOD_ID, "gametest_recording_feedback");
 
     private static final int SCREENSHOT_WIDTH = 1920;
     private static final int SCREENSHOT_HEIGHT = 1080;
     private static final int GALLERY_GUI_SCALE = 3;
     private static final int GALLERY_VIEW_DISTANCE = 10;
     private static final int GALLERY_SIMULATION_DISTANCE = 8;
-    private static final int CHUNK_WINDOW_RADIUS = 5;
+    private static final int CHUNK_WINDOW_RADIUS = GALLERY_VIEW_DISTANCE - 2;
     private static final int CHUNK_WAIT_TIMEOUT_TICKS = 600;
     private static final int RENDER_STABLE_TICKS = 8;
     private static final int RENDER_WAIT_TIMEOUT_TICKS = 400;
@@ -136,14 +136,11 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final int HOTBAR_WATER = 7;
     private static final int HOTBAR_BEEF = 8;
 
-    private static final int CHAT_SYNC_TICKS = 4;
     private static final int CHAT_OPEN_TICKS = 4;
     private static final int HOVER_SETTLE_TICKS = 2;
     private static final int CLOSE_SETTLE_TICKS = 2;
-    private static final int ARRIVAL_SYNC_TICKS = 6;
     private static final int CLIENT_ARRIVAL_TIMEOUT_TICKS = 40;
     private static final int SETTLE_TICKS = 6;
-    private static final int BLOCK_UPDATE_FLAGS = 3;
     private static final float FULL_TURN_DEGREES = 360.0F;
     private static final float HALF_TURN_DEGREES = 180.0F;
     private static final float QUARTER_TURN_DEGREES = 90.0F;
@@ -188,8 +185,11 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                 captureAutoAccept(context, server, playerName, spots[1], outputDir);
                 captureSafetyBlocked(context, server, playerName, spots[2], outputDir);
             } finally {
-                server.runOnServer(minecraftServer -> friend.close());
-                ClientGameTestServers.disconnectFromDedicatedServer(context);
+                try {
+                    server.runOnServer(minecraftServer -> friend.close());
+                } finally {
+                    ClientGameTestServers.disconnectFromDedicatedServer(context);
+                }
             }
         }
     }
@@ -210,7 +210,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         final Properties properties = new Properties();
         properties.setProperty(
                 "server-port", Integer.toString(ClientGameTestServers.findAvailablePort()));
-        properties.setProperty("level-type", "minecraft:normal");
+        properties.setProperty("level-type", WorldPresets.NORMAL.identifier().toString());
         properties.setProperty("level-seed", GALLERY_SEED);
         properties.setProperty("generate-structures", "true");
         properties.setProperty("view-distance", Integer.toString(GALLERY_VIEW_DISTANCE));
@@ -218,7 +218,6 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                 "simulation-distance", Integer.toString(GALLERY_SIMULATION_DISTANCE));
         properties.setProperty("spawn-protection", "0");
         properties.setProperty("difficulty", "peaceful");
-        properties.setProperty("spawn-monsters", "false");
         properties.setProperty("max-players", "2");
         properties.setProperty("max-tick-time", "-1");
         return properties;
@@ -323,7 +322,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             final String playerName,
             final ScenicSpot spot,
             final Path outputDir) {
-        clearChat(context);
+        ClientGameTestCommands.clearChat(context);
         server.runOnServer(
                 minecraftServer -> {
                     final ServerPlayer viewer = player(minecraftServer, playerName);
@@ -333,7 +332,8 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     placeFriendAtSpot(friend, spot);
                     runPlayerCommand(friend, "tpa " + playerName);
                 });
-        context.waitTicks(CHAT_SYNC_TICKS);
+        ClientGameTestCommands.awaitChat(
+                context, FRIEND_NAME + " has sent you a TP request.", "[ACCEPT]", "[DENY]");
         captureShot(context, outputDir, SHOT_TPA_REQUEST);
 
         context.setScreen(() -> new ChatScreen("", false));
@@ -342,16 +342,11 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                 "/tpaccept "
                         + server.computeOnServer(
                                 minecraftServer -> friend(minecraftServer).getUUID());
-        final double[] button =
-                context.computeOnClient(client -> findRunCommand(client, acceptCommand));
-        context.getInput().setCursorPos(button[0], button[1]);
-        context.waitTicks(HOVER_SETTLE_TICKS);
-        context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
-        context.waitTicks(ARRIVAL_SYNC_TICKS);
+        ClientGameTestCommands.clickChatCommand(context, acceptCommand, HOVER_SETTLE_TICKS);
+        ClientGameTestCommands.awaitChat(context, "You accepted " + FRIEND_NAME + "'s TP request.");
         if (context.computeOnClient(client -> client.gui.screen() instanceof ChatScreen)) {
             context.getInput().pressKey(InputConstants.KEY_ESCAPE);
         }
-        context.waitTicks(CLOSE_SETTLE_TICKS);
         waitForClientArrival(context);
         server.runOnServer(
                 minecraftServer ->
@@ -375,7 +370,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     placeFriendAtSpot(friend, spot);
                 });
         waitForSceneReady(context);
-        clearChat(context);
+        ClientGameTestCommands.clearChat(context);
         server.runOnServer(
                 minecraftServer -> {
                     final ServerPlayer viewer = player(minecraftServer, playerName);
@@ -383,7 +378,10 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     runPlayerCommand(viewer, "tpautoaccept add " + FRIEND_NAME);
                     runPlayerCommand(friend, "tpa " + playerName);
                 });
-        context.waitTicks(ARRIVAL_SYNC_TICKS);
+        ClientGameTestCommands.awaitChat(
+                context,
+                FRIEND_NAME + " can now instantly teleport to you",
+                FRIEND_NAME + " has teleported to you.");
         waitForClientArrival(context);
         server.runOnServer(
                 minecraftServer ->
@@ -409,13 +407,16 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     friend.setShiftKeyDown(true);
                 });
         waitForSceneReady(context);
-        clearChat(context);
+        ClientGameTestCommands.clearChat(context);
         server.runOnServer(
                 minecraftServer -> {
                     final ServerPlayer viewer = player(minecraftServer, playerName);
                     runPlayerCommand(viewer, "tpa " + FRIEND_NAME);
                 });
-        context.waitTicks(CHAT_SYNC_TICKS);
+        ClientGameTestCommands.awaitChat(
+                context,
+                FRIEND_NAME + " is somewhere unsafe",
+                "You have sent " + FRIEND_NAME + " a TP request.");
         server.runOnServer(
                 minecraftServer -> {
                     final ServerPlayer viewer = player(minecraftServer, playerName);
@@ -455,10 +456,6 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         ClientGameTestWaits.waitForRenderSettled(
                 context, RENDER_STABLE_TICKS, RENDER_WAIT_TIMEOUT_TICKS);
         context.waitTicks(SETTLE_TICKS);
-    }
-
-    private static void clearChat(final ClientGameTestContext context) {
-        context.runOnClient(client -> client.gui.hud.getChat().clearMessages(false));
     }
 
     private static void captureShot(
@@ -822,8 +819,8 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         core
                                 ? Blocks.MAGMA_BLOCK.defaultBlockState()
                                 : Blocks.COBBLESTONE.defaultBlockState();
-                level.setBlock(pos, replacement, BLOCK_UPDATE_FLAGS);
-                level.setBlock(pos.above(), Blocks.AIR.defaultBlockState(), BLOCK_UPDATE_FLAGS);
+                level.setBlock(pos, replacement, Block.UPDATE_ALL);
+                level.setBlock(pos.above(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
             }
         }
     }
@@ -832,44 +829,6 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         final double eyeHeight = EntityTypes.PLAYER.getDimensions().eyeHeight();
         final Vec3 delta = to.subtract(from.add(0.0D, eyeHeight, 0.0D));
         return (float) Math.toDegrees(Math.atan2(delta.z, delta.x)) - QUARTER_TURN_DEGREES;
-    }
-
-    private static double[] findRunCommand(final Minecraft client, final String command) {
-        final Window window = client.getWindow();
-        final ChatComponent chat = client.gui.hud.getChat();
-        final int guiWidth = window.getGuiScaledWidth();
-        final int guiHeight = window.getGuiScaledHeight();
-        long sumX = 0;
-        long sumY = 0;
-        int hits = 0;
-        for (int y = guiHeight / 2; y < guiHeight; y++) {
-            for (int x = 0; x < guiWidth; x++) {
-                final ActiveTextCollector.ClickableStyleFinder finder =
-                        new ActiveTextCollector.ClickableStyleFinder(client.font, x, y);
-                chat.captureClickableText(
-                        finder,
-                        guiHeight,
-                        client.gui.hud.getGuiTicks(),
-                        ChatComponent.DisplayMode.FOREGROUND);
-                final Style style = finder.result();
-                if (style != null
-                        && style.getClickEvent() instanceof ClickEvent.RunCommand(String run)
-                        && run.equals(command)) {
-                    sumX += x;
-                    sumY += y;
-                    hits++;
-                }
-            }
-        }
-        if (hits == 0) {
-            throw new AssertionError("No chat text runs " + command);
-        }
-        final double scaleX = (double) window.getScreenWidth() / guiWidth;
-        final double scaleY = (double) window.getScreenHeight() / guiHeight;
-        return new double[] {
-            (sumX / (double) hits + HALF_BLOCK) * scaleX,
-            (sumY / (double) hits + HALF_BLOCK) * scaleY
-        };
     }
 
     private static ServerPlayer friend(final MinecraftServer server) {
