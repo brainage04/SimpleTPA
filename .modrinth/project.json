@@ -1,9 +1,14 @@
 {
-  "slug": "simpletpa",
+  "slug": "brainage-simple-tpa",
   "categories": [
     "utility"
   ],
   "client_side": "unsupported",
   "server_side": "required",
-  "wiki_url": "https://github.com/brainage04/SimpleTPA#readme"
+  "wiki_url": "https://github.com/brainage04/SimpleTPA#readme",
+  "dependency_overrides": {
+    "brainagelib": {
+      "project_slug": "brainage-lib"
+    }
+  }
 }
