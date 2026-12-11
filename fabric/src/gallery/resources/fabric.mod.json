@@ -1,0 +1,12 @@
+{
+	"schemaVersion": 1,
+	"id": "simpletpa-gallery",
+	"version": "1.0.0",
+	"name": "SimpleTPA Gallery Capture",
+	"environment": "client",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			"io.github.brainage04.simpletpa.SimpleTPAGallery"
+		]
+	}
+}
