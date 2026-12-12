@@ -40,6 +40,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.server.players.UserWhiteListEntry;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Difficulty;
@@ -90,6 +91,9 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final int GALLERY_GUI_SCALE = 3;
     private static final int GALLERY_VIEW_DISTANCE = 10;
     private static final int GALLERY_SIMULATION_DISTANCE = 8;
+    // Radius viewDistance - 1 loads the outer visible ring so distant hills and trees do not clip
+    // into sky gaps after cross-biome teleports (ChunkTrackingView.java:71-80 still includes
+    // dx^2+dz^2<=81).
     private static final int CHUNK_WINDOW_RADIUS = GALLERY_VIEW_DISTANCE - 1;
     private static final int TELEPORT_SYNC_TIMEOUT_TICKS = 100;
     private static final int CHUNK_WAIT_TIMEOUT_TICKS = 600;
@@ -228,7 +232,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     Items.IRON_SWORD,
                     Items.IRON_AXE,
                     Items.IRON_SHOVEL,
-                    Items.IRON_PICKAXE,
+                    new StackSpec(Items.IRON_PICKAXE, 1),
                     new StackSpec(Items.BREAD, PLAINS_BREAD_COUNT),
                     new StackSpec(Items.GOLDEN_APPLE, PLAINS_GAPPLE_COUNT),
                     new StackSpec(Items.COBBLESTONE, PLAINS_COBBLE_COUNT),
@@ -261,7 +265,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     Items.DIAMOND_SWORD,
                     Items.IRON_AXE,
                     Items.BOW,
-                    Items.DIAMOND_PICKAXE,
+                    new StackSpec(Items.DIAMOND_PICKAXE, 1),
                     new StackSpec(Items.COOKED_BEEF, TAIGA_STEAK_COUNT),
                     new StackSpec(Items.GOLDEN_APPLE, TAIGA_GAPPLE_COUNT),
                     new StackSpec(Items.SPRUCE_PLANKS, TAIGA_PLANKS_COUNT),
@@ -294,7 +298,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     Items.DIAMOND_SWORD,
                     Items.FISHING_ROD,
                     Items.DIAMOND_SHOVEL,
-                    Items.ENDER_PEARL,
+                    new StackSpec(Items.ENDER_PEARL, BADLANDS_PEARL_COUNT),
                     new StackSpec(Items.GOLDEN_CARROT, BADLANDS_CARROT_COUNT),
                     new StackSpec(Items.GOLDEN_APPLE, BADLANDS_GAPPLE_COUNT),
                     new StackSpec(Items.COBBLESTONE, BADLANDS_COBBLE_COUNT),
@@ -328,7 +332,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     Items.DIAMOND_SWORD,
                     Items.DIAMOND_AXE,
                     Items.BOW,
-                    Items.DIAMOND_PICKAXE,
+                    new StackSpec(Items.DIAMOND_PICKAXE, 1),
                     new StackSpec(Items.COOKED_BEEF, DESERT_STEAK_COUNT),
                     new StackSpec(Items.GOLDEN_APPLE, DESERT_GAPPLE_COUNT),
                     new StackSpec(Items.SANDSTONE, DESERT_SANDSTONE_COUNT),
@@ -459,7 +463,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                                     EnumBiomeKind.SNOWY_TAIGA);
                     final BiomeSpec badlandsSpec =
                             new BiomeSpec(
-                                    SimpleTPAGallery::isBadlandsBiome,
+                                    holder -> holder.is(BiomeTags.IS_BADLANDS),
                                     SimpleTPAGallery::isBadlandsGround,
                                     EnumBiomeKind.BADLANDS);
 
@@ -512,6 +516,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         server.getGameRules().set(GameRules.ADVANCE_WEATHER, false, server);
         server.getGameRules().set(GameRules.SPAWN_MOBS, false, server);
         server.getGameRules().set(GameRules.NATURAL_HEALTH_REGENERATION, false, server);
+        server.getGameRules().set(GameRules.LOCATOR_BAR, false, server);
         server.getGameRules().set(GameRules.SHOW_ADVANCEMENT_MESSAGES, false, server);
         server.getGameRules().set(GameRules.RESPAWN_RADIUS, 0, server);
     }
@@ -698,7 +703,6 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         final ServerPlayer companion =
                                 player(minecraftServer, friendProfile.name());
                         InstantTpaWhitelist.add(companion, viewer);
-                        companion.clearFire();
                         runPlayerCommand(viewer, "tpa " + friendProfile.name());
                     });
             ClientGameTestCommands.awaitChat(
@@ -808,7 +812,9 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     boolean friendReady = false;
                     for (AbstractClientPlayer entity : client.level.players()) {
                         final String name = entity.getScoreboardName();
-                        if (!name.equals(viewerName) && !name.equals(friendName)) {
+                        final boolean isViewer = name.equalsIgnoreCase(viewerName);
+                        final boolean isFriend = name.equalsIgnoreCase(friendName);
+                        if (!isViewer && !isFriend) {
                             continue;
                         }
                         final PlayerInfo info =
@@ -816,15 +822,14 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         if (info == null) {
                             return false;
                         }
-                        client.getSkinManager().get(info.getProfile());
                         final PlayerSkin skin = entity.getSkin();
                         final PlayerSkin fallback = DefaultPlayerSkin.get(entity.getUUID());
                         final boolean loaded =
                                 skin.secure() && !skin.body().equals(fallback.body());
-                        if (name.equals(viewerName)) {
+                        if (isViewer) {
                             viewerReady = loaded;
                         }
-                        if (name.equals(friendName)) {
+                        if (isFriend) {
                             friendReady = loaded;
                         }
                     }
@@ -885,11 +890,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         viewer.getInventory().setItem(HOTBAR_SWORD, new ItemStack(loadout.sword()));
         viewer.getInventory().setItem(HOTBAR_AXE_OR_ROD, new ItemStack(loadout.axeOrRod()));
         viewer.getInventory().setItem(HOTBAR_SHOVEL_OR_BOW, new ItemStack(loadout.shovelOrBow()));
-        final ItemStack slot4 =
-                loadout.pickaxeOrPearl() == Items.ENDER_PEARL
-                        ? new ItemStack(Items.ENDER_PEARL, BADLANDS_PEARL_COUNT)
-                        : new ItemStack(loadout.pickaxeOrPearl());
-        viewer.getInventory().setItem(HOTBAR_PICKAXE_OR_PEARL, slot4);
+        viewer.getInventory().setItem(HOTBAR_PICKAXE_OR_PEARL, loadout.pickaxeOrPearl().toStack());
         viewer.getInventory().setItem(HOTBAR_FOOD, loadout.food().toStack());
         viewer.getInventory().setItem(HOTBAR_HEALING, loadout.healing().toStack());
         viewer.getInventory().setItem(HOTBAR_LAVA, new ItemStack(Items.LAVA_BUCKET));
@@ -1322,15 +1323,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     }
 
     private static boolean isPlainsBiome(final Holder<Biome> biome) {
-        return biome.is(Biomes.PLAINS)
-                || biome.is(Biomes.SUNFLOWER_PLAINS)
-                || biome.is(Biomes.MEADOW);
-    }
-
-    private static boolean isBadlandsBiome(final Holder<Biome> biome) {
-        return biome.is(Biomes.BADLANDS)
-                || biome.is(Biomes.ERODED_BADLANDS)
-                || biome.is(Biomes.WOODED_BADLANDS);
+        return biome.is(Biomes.PLAINS) || biome.is(Biomes.SUNFLOWER_PLAINS);
     }
 
     private static boolean isSnowyTaigaGround(final BlockState state) {
@@ -1589,7 +1582,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             Item sword,
             Item axeOrRod,
             Item shovelOrBow,
-            Item pickaxeOrPearl,
+            StackSpec pickaxeOrPearl,
             StackSpec food,
             StackSpec healing,
             StackSpec blocks,
