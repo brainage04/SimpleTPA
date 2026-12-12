@@ -77,5 +77,5 @@ tasks.register('captureGallery', ClientGameTestProductionRunTask) {
 			'-Dminecraftmodconventions.clientGameTestRecorder.inputOverlay=false',
 			"-Dsimpletpa.gallery.outputDir=${galleryOutputDir.get().asFile.absolutePath}"
 	)
-	programArgs.addAll('--username', 'Alex')
+	programArgs.addAll('--username', 'Brainage')
 }

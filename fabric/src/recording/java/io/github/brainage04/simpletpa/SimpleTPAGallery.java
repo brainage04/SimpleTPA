@@ -1,5 +1,6 @@
 package io.github.brainage04.simpletpa;
 
+import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.datafixers.util.Pair;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
@@ -10,7 +11,9 @@ import io.github.brainage04.minecraftmodconventions.MinecraftModConventions;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Properties;
+import java.util.function.Predicate;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
@@ -19,28 +22,45 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.core.QuartPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.server.level.ParticleStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.server.players.UserWhiteListEntry;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.player.ChatVisiblity;
+import net.minecraft.world.entity.player.PlayerModelPart;
+import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.food.FoodConstants;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.presets.WorldPreset;
@@ -49,15 +69,14 @@ import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Captures natural-world, third-person 1920x1080 gallery screenshots for SimpleTPA without any
- * recorder or test HUD overlays.
+ * Captures natural-world, third-person 1920x1080 gallery screenshots for SimpleTPA across four
+ * distinct Overworld biomes with verified Mojang player skins and varied survival loadouts.
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final String OUTPUT_DIR_PROPERTY = "simpletpa.gallery.outputDir";
     private static final String DEFAULT_OUTPUT_DIR = "build/gallery";
     private static final String GALLERY_SEED = "8675309";
-    private static final String FRIEND_NAME = "Sam";
 
     // ClientGameTestRecordingHud.HUD_ID (ClientGameTestRecordingHud.java:20) is private with no
     // public hide API; removing the HUD element keeps toast suppression active while hiding the
@@ -71,33 +90,43 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final int GALLERY_GUI_SCALE = 3;
     private static final int GALLERY_VIEW_DISTANCE = 10;
     private static final int GALLERY_SIMULATION_DISTANCE = 8;
-    private static final int CHUNK_WINDOW_RADIUS = GALLERY_VIEW_DISTANCE - 2;
+    private static final int CHUNK_WINDOW_RADIUS = GALLERY_VIEW_DISTANCE - 1;
+    private static final int TELEPORT_SYNC_TIMEOUT_TICKS = 100;
     private static final int CHUNK_WAIT_TIMEOUT_TICKS = 600;
     private static final int RENDER_STABLE_TICKS = 8;
     private static final int RENDER_WAIT_TIMEOUT_TICKS = 400;
+    private static final int SKIN_WAIT_TIMEOUT_TICKS = 240;
+    private static final int HELD_ITEM_TOOLTIP_FADE_TICKS = 45;
+    private static final int MAX_PLAYERS = 4;
 
     private static final int MORNING_TIME = 3000;
     private static final float PLAYER_PITCH = 7.0F;
+    private static final float MIN_LAVA_PITCH = 6.0F;
+    private static final float MAX_LAVA_PITCH = 16.0F;
     private static final float FRIEND_PITCH = 0.0F;
     private static final float CAMERA_SUBJECT_OFFSET_DEGREES = 16.0F;
     private static final double FRIEND_DISTANCE = 6.5D;
-    private static final double MAGMA_DISTANCE = 5.5D;
+    private static final double LAVA_MIN_VIEWER_DISTANCE = 5.0D;
+    private static final double LAVA_MAX_VIEWER_DISTANCE = 8.0D;
     private static final double HALF_BLOCK = 0.5D;
     private static final double POSITION_EPSILON = 1.0E-4D;
     private static final double CLIENT_ARRIVAL_EPSILON = 0.05D;
     private static final float ROTATION_EPSILON = 1.0E-2F;
+    private static final int EFFECT_DURATION_TICKS = 6000;
 
     private static final int MAX_ELEVATION_ABOVE_SEA = 100;
     private static final int MAX_ELEVATION_DELTA = 1;
+    private static final int MAX_LAVA_OVERLOOK_DELTA = 3;
+    private static final int LAVA_MIN_SURFACE_OFFSET = 4;
     private static final int CAMERA_CLEARANCE_BLOCKS = 5;
     private static final int CAMERA_CLEARANCE_HEIGHT = 3;
     private static final int CAMERA_LATERAL_CLEARANCE = 1;
-    private static final int BIOME_SEARCH_RADIUS = 1024;
-    private static final int BIOME_HORIZONTAL_STEP = 32;
+    private static final int BIOME_SEARCH_RADIUS = 12000;
+    private static final int BIOME_HORIZONTAL_STEP = 64;
     private static final int BIOME_VERTICAL_STEP = 64;
     private static final int SIGHTLINE_CLEARANCE_HEIGHT = 2;
     private static final int HEAD_CLEARANCE_BLOCKS = 2;
-    private static final int SCENIC_MIN_DISTANCE = 16;
+    private static final int SCENIC_MIN_DISTANCE = 14;
     private static final int SCENIC_MAX_DISTANCE = 36;
     private static final int SCENIC_STEP = 4;
     private static final int SCENIC_LATERAL_HALF_SPAN = 12;
@@ -105,42 +134,77 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final int CLOSE_CANOPY_STEP = 2;
     private static final int CLOSE_CANOPY_PENALTY = 4;
     private static final int OPEN_SKY_WEIGHT = 2;
-    private static final int PLAINS_BIOME_BONUS = 40;
     private static final int SCENIC_HILL_MIN_DELTA = 2;
-    private static final int SCENIC_HILL_MAX_DELTA = 14;
-    private static final int SCENIC_TREE_CAP = 10;
-    private static final int SCENIC_TREE_WEIGHT = 2;
+    private static final int SCENIC_HILL_MAX_DELTA = 18;
+    private static final int SCENIC_FEATURE_CAP = 12;
+    private static final int SCENIC_FEATURE_WEIGHT = 3;
     private static final int SCENIC_HILL_CAP = 10;
     private static final int SCENIC_HILL_WEIGHT = 2;
     private static final int SCAN_STEP = 4;
-    private static final int PRIMARY_SCAN_RADIUS = 32;
-    private static final int SECONDARY_MIN_OFFSET = 16;
-    private static final int SECONDARY_SCAN_RADIUS = 48;
-    private static final int MAGMA_PATCH_RADIUS = 2;
-    private static final int MAGMA_CORE_RADIUS = 1;
-    private static final int SCENE_COUNT = 3;
-
-    private static final int TORCH_COUNT = 32;
-    private static final int BREAD_COUNT = 16;
-    private static final int COBBLESTONE_COUNT = 48;
-    private static final int PLANKS_COUNT = 32;
-    private static final int BEEF_COUNT = 12;
+    private static final int BIOME_SCAN_RADIUS = 48;
+    private static final int LAVA_CHUNK_SEARCH_RADIUS = 40;
+    private static final int CHUNK_SIZE = 16;
+    private static final int CHUNK_CENTER_QUART = 2;
+    private static final int LAVA_CLUSTER_RADIUS = 4;
+    private static final int MIN_LAVA_LAKE_BLOCKS = 8;
+    private static final int LAVA_BANK_SCAN_RADIUS = 9;
+    private static final int LAVA_VISIBLE_WEIGHT = 6;
+    private static final int LAVA_OVERLOOK_BONUS = 10;
+    private static final int BIOME_SURFACE_WEIGHT = 2;
 
     private static final int HOTBAR_SWORD = 0;
-    private static final int HOTBAR_PICKAXE = 1;
-    private static final int HOTBAR_AXE = 2;
-    private static final int HOTBAR_TORCH = 3;
-    private static final int HOTBAR_BREAD = 4;
-    private static final int HOTBAR_COBBLE = 5;
-    private static final int HOTBAR_PLANKS = 6;
-    private static final int HOTBAR_WATER = 7;
-    private static final int HOTBAR_BEEF = 8;
+    private static final int HOTBAR_AXE_OR_ROD = 1;
+    private static final int HOTBAR_SHOVEL_OR_BOW = 2;
+    private static final int HOTBAR_PICKAXE_OR_PEARL = 3;
+    private static final int HOTBAR_FOOD = 4;
+    private static final int HOTBAR_HEALING = 5;
+    private static final int HOTBAR_LAVA = 6;
+    private static final int HOTBAR_BLOCKS = 7;
+    private static final int HOTBAR_WATER = 8;
+    private static final int FIRST_INVENTORY_SLOT = 9;
+
+    private static final int PLAINS_BREAD_COUNT = 21;
+    private static final int PLAINS_GAPPLE_COUNT = 2;
+    private static final int PLAINS_COBBLE_COUNT = 47;
+    private static final int PLAINS_ARROW_COUNT = 24;
+    private static final int PLAINS_TORCH_COUNT = 19;
+    private static final int PLAINS_XP_LEVEL = 7;
+    private static final float PLAINS_XP_PROGRESS = 0.35F;
+    private static final float PLAINS_HEALTH = 20.0F;
+    private static final int PLAINS_FOOD = 18;
+
+    private static final int TAIGA_STEAK_COUNT = 18;
+    private static final int TAIGA_GAPPLE_COUNT = 4;
+    private static final int TAIGA_PLANKS_COUNT = 53;
+    private static final int TAIGA_ARROW_COUNT = 41;
+    private static final int TAIGA_XP_LEVEL = 19;
+    private static final float TAIGA_XP_PROGRESS = 0.72F;
+    private static final float TAIGA_HEALTH = 17.0F;
+    private static final int TAIGA_FOOD = 16;
+
+    private static final int BADLANDS_PEARL_COUNT = 12;
+    private static final int BADLANDS_CARROT_COUNT = 34;
+    private static final int BADLANDS_GAPPLE_COUNT = 7;
+    private static final int BADLANDS_COBBLE_COUNT = 61;
+    private static final int BADLANDS_ARROW_COUNT = 32;
+    private static final int BADLANDS_XP_LEVEL = 34;
+    private static final float BADLANDS_XP_PROGRESS = 0.18F;
+    private static final float BADLANDS_HEALTH = 20.0F;
+    private static final int BADLANDS_FOOD = 20;
+
+    private static final int DESERT_STEAK_COUNT = 27;
+    private static final int DESERT_GAPPLE_COUNT = 5;
+    private static final int DESERT_SANDSTONE_COUNT = 39;
+    private static final int DESERT_ARROW_COUNT = 52;
+    private static final int DESERT_XP_LEVEL = 26;
+    private static final float DESERT_XP_PROGRESS = 0.58F;
+    private static final float DESERT_HEALTH = 15.0F;
+    private static final int DESERT_FOOD = 17;
 
     private static final int CHAT_OPEN_TICKS = 4;
     private static final int HOVER_SETTLE_TICKS = 2;
     private static final int CLOSE_SETTLE_TICKS = 2;
     private static final int CLIENT_ARRIVAL_TIMEOUT_TICKS = 40;
-    private static final int SETTLE_TICKS = 6;
     private static final float FULL_TURN_DEGREES = 360.0F;
     private static final float HALF_TURN_DEGREES = 180.0F;
     private static final float QUARTER_TURN_DEGREES = 90.0F;
@@ -150,13 +214,154 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
 
     private static final String SHOT_TPA_REQUEST = "01-tpa-request";
     private static final String SHOT_CLICK_ACCEPT = "02-click-accept-arrival";
-    private static final String SHOT_AUTO_ACCEPT = "03-auto-accept-whitelist";
-    private static final String SHOT_SAFETY_BLOCKED = "04-landing-safety-blocked";
+    private static final String SHOT_TPDENY_DECLINED = "03-tpdeny-declined";
+    private static final String SHOT_AUTO_ACCEPT = "04-auto-accept-whitelist";
+    private static final String SHOT_SAFETY_BLOCKED = "05-landing-safety-blocked";
+
+    private static final ViewerLoadout PLAINS_VIEWER =
+            new ViewerLoadout(
+                    Items.IRON_HELMET,
+                    Items.IRON_CHESTPLATE,
+                    Items.IRON_LEGGINGS,
+                    Items.IRON_BOOTS,
+                    true,
+                    Items.IRON_SWORD,
+                    Items.IRON_AXE,
+                    Items.IRON_SHOVEL,
+                    Items.IRON_PICKAXE,
+                    new StackSpec(Items.BREAD, PLAINS_BREAD_COUNT),
+                    new StackSpec(Items.GOLDEN_APPLE, PLAINS_GAPPLE_COUNT),
+                    new StackSpec(Items.COBBLESTONE, PLAINS_COBBLE_COUNT),
+                    List.of(
+                            new StackSpec(Items.ARROW, PLAINS_ARROW_COUNT),
+                            new StackSpec(Items.TORCH, PLAINS_TORCH_COUNT)),
+                    PLAINS_XP_LEVEL,
+                    PLAINS_XP_PROGRESS,
+                    PLAINS_HEALTH,
+                    PLAINS_FOOD,
+                    false);
+
+    private static final FriendLoadout PLAINS_FRIEND =
+            new FriendLoadout(
+                    Items.IRON_HELMET,
+                    Items.DIAMOND_CHESTPLATE,
+                    Items.IRON_LEGGINGS,
+                    Items.DIAMOND_BOOTS,
+                    Items.DIAMOND_PICKAXE,
+                    false,
+                    false);
+
+    private static final ViewerLoadout TAIGA_VIEWER =
+            new ViewerLoadout(
+                    Items.DIAMOND_HELMET,
+                    Items.IRON_CHESTPLATE,
+                    Items.IRON_LEGGINGS,
+                    Items.DIAMOND_BOOTS,
+                    false,
+                    Items.DIAMOND_SWORD,
+                    Items.IRON_AXE,
+                    Items.BOW,
+                    Items.DIAMOND_PICKAXE,
+                    new StackSpec(Items.COOKED_BEEF, TAIGA_STEAK_COUNT),
+                    new StackSpec(Items.GOLDEN_APPLE, TAIGA_GAPPLE_COUNT),
+                    new StackSpec(Items.SPRUCE_PLANKS, TAIGA_PLANKS_COUNT),
+                    List.of(
+                            new StackSpec(Items.IRON_SHOVEL, 1),
+                            new StackSpec(Items.ARROW, TAIGA_ARROW_COUNT)),
+                    TAIGA_XP_LEVEL,
+                    TAIGA_XP_PROGRESS,
+                    TAIGA_HEALTH,
+                    TAIGA_FOOD,
+                    false);
+
+    private static final FriendLoadout TAIGA_FRIEND =
+            new FriendLoadout(
+                    Items.IRON_HELMET,
+                    Items.IRON_CHESTPLATE,
+                    Items.IRON_LEGGINGS,
+                    Items.IRON_BOOTS,
+                    Items.IRON_SWORD,
+                    true,
+                    false);
+
+    private static final ViewerLoadout BADLANDS_VIEWER =
+            new ViewerLoadout(
+                    Items.DIAMOND_HELMET,
+                    Items.DIAMOND_CHESTPLATE,
+                    Items.DIAMOND_LEGGINGS,
+                    Items.DIAMOND_BOOTS,
+                    true,
+                    Items.DIAMOND_SWORD,
+                    Items.FISHING_ROD,
+                    Items.DIAMOND_SHOVEL,
+                    Items.ENDER_PEARL,
+                    new StackSpec(Items.GOLDEN_CARROT, BADLANDS_CARROT_COUNT),
+                    new StackSpec(Items.GOLDEN_APPLE, BADLANDS_GAPPLE_COUNT),
+                    new StackSpec(Items.COBBLESTONE, BADLANDS_COBBLE_COUNT),
+                    List.of(
+                            new StackSpec(Items.DIAMOND_AXE, 1),
+                            new StackSpec(Items.DIAMOND_PICKAXE, 1),
+                            new StackSpec(Items.ARROW, BADLANDS_ARROW_COUNT)),
+                    BADLANDS_XP_LEVEL,
+                    BADLANDS_XP_PROGRESS,
+                    BADLANDS_HEALTH,
+                    BADLANDS_FOOD,
+                    true);
+
+    private static final FriendLoadout BADLANDS_FRIEND =
+            new FriendLoadout(
+                    Items.DIAMOND_HELMET,
+                    Items.DIAMOND_CHESTPLATE,
+                    Items.IRON_LEGGINGS,
+                    Items.IRON_BOOTS,
+                    Items.DIAMOND_AXE,
+                    false,
+                    false);
+
+    private static final ViewerLoadout DESERT_VIEWER =
+            new ViewerLoadout(
+                    Items.IRON_HELMET,
+                    Items.DIAMOND_CHESTPLATE,
+                    Items.DIAMOND_LEGGINGS,
+                    Items.IRON_BOOTS,
+                    false,
+                    Items.DIAMOND_SWORD,
+                    Items.DIAMOND_AXE,
+                    Items.BOW,
+                    Items.DIAMOND_PICKAXE,
+                    new StackSpec(Items.COOKED_BEEF, DESERT_STEAK_COUNT),
+                    new StackSpec(Items.GOLDEN_APPLE, DESERT_GAPPLE_COUNT),
+                    new StackSpec(Items.SANDSTONE, DESERT_SANDSTONE_COUNT),
+                    List.of(
+                            new StackSpec(Items.DIAMOND_SHOVEL, 1),
+                            new StackSpec(Items.ARROW, DESERT_ARROW_COUNT)),
+                    DESERT_XP_LEVEL,
+                    DESERT_XP_PROGRESS,
+                    DESERT_HEALTH,
+                    DESERT_FOOD,
+                    false);
+
+    private static final FriendLoadout DESERT_FRIEND =
+            new FriendLoadout(
+                    Items.DIAMOND_HELMET,
+                    Items.DIAMOND_CHESTPLATE,
+                    Items.DIAMOND_LEGGINGS,
+                    Items.DIAMOND_BOOTS,
+                    Items.DIAMOND_SWORD,
+                    true,
+                    true);
 
     @Override
     public void runTest(final ClientGameTestContext context) {
         final Path outputDir = Path.of(System.getProperty(OUTPUT_DIR_PROPERTY, DEFAULT_OUTPUT_DIR));
         final String playerName = context.computeOnClient(client -> client.getUser().getName());
+        if (!GalleryRoster.BRAINAGE.name().equalsIgnoreCase(playerName)) {
+            throw new AssertionError(
+                    "Expected gallery client username "
+                            + GalleryRoster.BRAINAGE.name()
+                            + ", got "
+                            + playerName);
+        }
 
         context.runOnClient(
                 client -> {
@@ -168,28 +373,26 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                 });
 
         final Properties serverProperties = naturalServerProperties();
-        final ScenicSpot[] spots = new ScenicSpot[SCENE_COUNT];
 
         try (TestDedicatedServerContext server =
                 context.worldBuilder()
                         .setUseConsistentSettings(false)
                         .adjustSettings(SimpleTPAGallery::configureNormalWorld)
                         .createServer(serverProperties)) {
-            final GameTestPlayer friend = prepareWorld(server, spots);
+            final GallerySpots spots = prepareWorld(server);
             try {
                 ClientGameTestServers.connectToDedicatedServer(
                         context, server, "SimpleTPA Gallery");
                 ClientGameTestServers.assertClientWorldAndPlayerAvailable(context);
-                setupClientAndGear(context, server, playerName, spots[0]);
-                captureRequestAndAccept(context, server, playerName, spots[0], outputDir);
-                captureAutoAccept(context, server, playerName, spots[1], outputDir);
-                captureSafetyBlocked(context, server, playerName, spots[2], outputDir);
+                configureClientView(context);
+
+                captureRequestAndAccept(context, server, playerName, spots.plains(), outputDir);
+                captureDeniedRequest(context, server, playerName, spots.snowyTaiga(), outputDir);
+                captureAutoAccept(context, server, playerName, spots.badlands(), outputDir);
+                captureSafetyBlocked(
+                        context, server, playerName, spots.desertLavaLake(), outputDir);
             } finally {
-                try {
-                    server.runOnServer(minecraftServer -> friend.close());
-                } finally {
-                    ClientGameTestServers.disconnectFromDedicatedServer(context);
-                }
+                ClientGameTestServers.disconnectFromDedicatedServer(context);
             }
         }
     }
@@ -203,7 +406,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         uiState.setWorldType(new WorldCreationUiState.WorldTypeEntry(normalPreset));
         uiState.setSeed(GALLERY_SEED);
         uiState.setGenerateStructures(true);
-        uiState.setDifficulty(Difficulty.PEACEFUL);
+        uiState.setDifficulty(Difficulty.NORMAL);
     }
 
     private static Properties naturalServerProperties() {
@@ -217,14 +420,13 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         properties.setProperty(
                 "simulation-distance", Integer.toString(GALLERY_SIMULATION_DISTANCE));
         properties.setProperty("spawn-protection", "0");
-        properties.setProperty("difficulty", "peaceful");
-        properties.setProperty("max-players", "2");
+        properties.setProperty("difficulty", "normal");
+        properties.setProperty("max-players", Integer.toString(MAX_PLAYERS));
         properties.setProperty("max-tick-time", "-1");
         return properties;
     }
 
-    private static GameTestPlayer prepareWorld(
-            final TestDedicatedServerContext server, final ScenicSpot[] spots) {
+    private static GallerySpots prepareWorld(final TestDedicatedServerContext server) {
         return server.computeOnServer(
                 minecraftServer -> {
                     final ServerLevel level = minecraftServer.overworld();
@@ -232,50 +434,69 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         throw new AssertionError(
                                 "Gallery world must be a normal Overworld, not superflat.");
                     }
+                    // ServerLoginPacketListenerImpl.handleHello
+                    // (ServerLoginPacketListenerImpl.java:121-123) authenticates a matching offline
+                    // login with singleplayerProfile, preserving Mojang-signed textures for the
+                    // viewer's skin.
+                    final GameProfile viewerProfile = GalleryRoster.BRAINAGE.toGameProfile();
+                    minecraftServer.setSingleplayerProfile(viewerProfile);
+                    minecraftServer
+                            .getPlayerList()
+                            .getWhiteList()
+                            .add(new UserWhiteListEntry(new NameAndId(viewerProfile)));
                     configureDaylightAndRules(minecraftServer);
+
                     final BlockPos spawn = level.getRespawnData().pos();
-                    final Pair<BlockPos, Holder<Biome>> plains =
-                            level.findClosestBiome3d(
-                                    holder ->
-                                            holder.is(Biomes.PLAINS)
-                                                    || holder.is(Biomes.SUNFLOWER_PLAINS),
-                                    spawn,
-                                    BIOME_SEARCH_RADIUS,
-                                    BIOME_HORIZONTAL_STEP,
-                                    BIOME_VERTICAL_STEP);
-                    final BlockPos searchOrigin = plains != null ? plains.getFirst() : spawn;
-                    spots[0] =
-                            findScenicSpot(
-                                    level, searchOrigin, 0, PRIMARY_SCAN_RADIUS, FRIEND_DISTANCE);
-                    spots[1] =
-                            findScenicSpot(
+                    final BiomeSpec plainsSpec =
+                            new BiomeSpec(
+                                    SimpleTPAGallery::isPlainsBiome,
+                                    state -> state.is(Blocks.GRASS_BLOCK),
+                                    EnumBiomeKind.PLAINS);
+                    final BiomeSpec taigaSpec =
+                            new BiomeSpec(
+                                    holder -> holder.is(Biomes.SNOWY_TAIGA),
+                                    SimpleTPAGallery::isSnowyTaigaGround,
+                                    EnumBiomeKind.SNOWY_TAIGA);
+                    final BiomeSpec badlandsSpec =
+                            new BiomeSpec(
+                                    SimpleTPAGallery::isBadlandsBiome,
+                                    SimpleTPAGallery::isBadlandsGround,
+                                    EnumBiomeKind.BADLANDS);
+
+                    final ScenicSpot plainsSpot =
+                            findBiomeScenicSpot(
                                     level,
-                                    BlockPos.containing(spots[0].viewerPos()),
-                                    SECONDARY_MIN_OFFSET,
-                                    SECONDARY_SCAN_RADIUS,
-                                    FRIEND_DISTANCE);
-                    spots[2] =
-                            findScenicSpot(
+                                    findBiomeCenter(
+                                            level, spawn, plainsSpec.biomeMatcher(), "plains"),
+                                    plainsSpec);
+                    final ScenicSpot taigaSpot =
+                            findBiomeScenicSpot(
                                     level,
-                                    BlockPos.containing(spots[1].viewerPos()),
-                                    SECONDARY_MIN_OFFSET,
-                                    SECONDARY_SCAN_RADIUS,
-                                    MAGMA_DISTANCE);
-                    buildNaturalMagmaPatch(
-                            level, BlockPos.containing(spots[2].friendPos()).below());
+                                    findBiomeCenter(
+                                            level, spawn, taigaSpec.biomeMatcher(), "snowy_taiga"),
+                                    taigaSpec);
+                    final ScenicSpot badlandsSpot =
+                            findBiomeScenicSpot(
+                                    level,
+                                    findBiomeCenter(
+                                            level, spawn, badlandsSpec.biomeMatcher(), "badlands"),
+                                    badlandsSpec);
+                    final ScenicSpot desertLavaSpot = findDesertNaturalLavaLakeSpot(level, spawn);
+
+                    SimpleTPA.LOGGER.info(
+                            "Gallery spots: plains={} taiga={} badlands={} desertLava={}",
+                            plainsSpot.viewerPos(),
+                            taigaSpot.viewerPos(),
+                            badlandsSpot.viewerPos(),
+                            desertLavaSpot.viewerPos());
 
                     minecraftServer.setRespawnData(
                             LevelData.RespawnData.of(
                                     level.dimension(),
-                                    BlockPos.containing(spots[0].viewerPos()),
-                                    spots[0].viewerYaw(),
-                                    PLAYER_PITCH));
-
-                    final GameTestPlayer friend =
-                            SimpleTPAFakePlayerScenario.join(level, FRIEND_NAME);
-                    equipFriend(friend.player());
-                    placeFriendAtSpot(friend.player(), spots[0]);
-                    return friend;
+                                    BlockPos.containing(plainsSpot.viewerPos()),
+                                    plainsSpot.viewerYaw(),
+                                    plainsSpot.viewerPitch()));
+                    return new GallerySpots(plainsSpot, taigaSpot, badlandsSpot, desertLavaSpot);
                 });
     }
 
@@ -290,22 +511,12 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         server.getGameRules().set(GameRules.ADVANCE_TIME, false, server);
         server.getGameRules().set(GameRules.ADVANCE_WEATHER, false, server);
         server.getGameRules().set(GameRules.SPAWN_MOBS, false, server);
+        server.getGameRules().set(GameRules.NATURAL_HEALTH_REGENERATION, false, server);
         server.getGameRules().set(GameRules.SHOW_ADVANCEMENT_MESSAGES, false, server);
         server.getGameRules().set(GameRules.RESPAWN_RADIUS, 0, server);
     }
 
-    private static void setupClientAndGear(
-            final ClientGameTestContext context,
-            final TestDedicatedServerContext server,
-            final String playerName,
-            final ScenicSpot startSpot) {
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer viewer = player(minecraftServer, playerName);
-                    equipViewer(viewer);
-                    placeViewerAtSpot(viewer, startSpot);
-                    placeFriendAtSpot(friend(minecraftServer), startSpot);
-                });
+    private static void configureClientView(final ClientGameTestContext context) {
         context.runOnClient(
                 client -> {
                     client.options.renderDistance().set(GALLERY_VIEW_DISTANCE);
@@ -313,7 +524,6 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
                     client.gui.hud.getChat().clearMessages(false);
                 });
-        waitForSceneReady(context);
     }
 
     private static void captureRequestAndAccept(
@@ -322,37 +532,104 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             final String playerName,
             final ScenicSpot spot,
             final Path outputDir) {
-        ClientGameTestCommands.clearChat(context);
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer viewer = player(minecraftServer, playerName);
-                    final ServerPlayer friend = friend(minecraftServer);
-                    clearRequests(friend, viewer);
-                    placeViewerAtSpot(viewer, spot);
-                    placeFriendAtSpot(friend, spot);
-                    runPlayerCommand(friend, "tpa " + playerName);
-                });
-        ClientGameTestCommands.awaitChat(
-                context, FRIEND_NAME + " has sent you a TP request.", "[ACCEPT]", "[DENY]");
-        captureShot(context, outputDir, SHOT_TPA_REQUEST);
+        final GalleryRoster.RosterProfile friendProfile = GalleryRoster.DELUXE_DAVE;
+        final GameTestPlayer friend =
+                prepareScenario(
+                        context,
+                        server,
+                        playerName,
+                        friendProfile,
+                        PLAINS_VIEWER,
+                        PLAINS_FRIEND,
+                        spot);
+        try {
+            ClientGameTestCommands.clearChat(context);
+            server.runOnServer(
+                    minecraftServer ->
+                            runPlayerCommand(
+                                    player(minecraftServer, friendProfile.name()),
+                                    "tpa " + playerName));
+            ClientGameTestCommands.awaitChat(
+                    context,
+                    friendProfile.name() + " has sent you a TP request.",
+                    "[ACCEPT]",
+                    "[DENY]");
+            captureShot(context, outputDir, SHOT_TPA_REQUEST);
 
-        context.setScreen(() -> new ChatScreen("", false));
-        context.waitTicks(CHAT_OPEN_TICKS);
-        final String acceptCommand =
-                "/tpaccept "
-                        + server.computeOnServer(
-                                minecraftServer -> friend(minecraftServer).getUUID());
-        ClientGameTestCommands.clickChatCommand(context, acceptCommand, HOVER_SETTLE_TICKS);
-        ClientGameTestCommands.awaitChat(context, "You accepted " + FRIEND_NAME + "'s TP request.");
-        if (context.computeOnClient(client -> client.gui.screen() instanceof ChatScreen)) {
-            context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+            context.setScreen(() -> new ChatScreen("", false));
+            context.waitTicks(CHAT_OPEN_TICKS);
+            final String acceptCommand = "/tpaccept " + friend.player().getUUID();
+            ClientGameTestCommands.clickChatCommand(context, acceptCommand, HOVER_SETTLE_TICKS);
+            ClientGameTestCommands.awaitChat(
+                    context, "You accepted " + friendProfile.name() + "'s TP request.");
+            closeChatIfOpen(context);
+            waitForClientArrival(context, friendProfile.name());
+            server.runOnServer(
+                    minecraftServer ->
+                            assertExactArrival(
+                                    player(minecraftServer, friendProfile.name()),
+                                    player(minecraftServer, playerName)));
+            captureShot(context, outputDir, SHOT_CLICK_ACCEPT);
+        } finally {
+            closeFriend(server, playerName, friend);
         }
-        waitForClientArrival(context);
-        server.runOnServer(
-                minecraftServer ->
-                        assertExactArrival(
-                                friend(minecraftServer), player(minecraftServer, playerName)));
-        captureShot(context, outputDir, SHOT_CLICK_ACCEPT);
+    }
+
+    private static void captureDeniedRequest(
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final String playerName,
+            final ScenicSpot spot,
+            final Path outputDir) {
+        final GalleryRoster.RosterProfile friendProfile = GalleryRoster.HYEONI777;
+        final GameTestPlayer friend =
+                prepareScenario(
+                        context,
+                        server,
+                        playerName,
+                        friendProfile,
+                        TAIGA_VIEWER,
+                        TAIGA_FRIEND,
+                        spot);
+        try {
+            ClientGameTestCommands.clearChat(context);
+            server.runOnServer(
+                    minecraftServer ->
+                            runPlayerCommand(
+                                    player(minecraftServer, friendProfile.name()),
+                                    "tpa " + playerName));
+            ClientGameTestCommands.awaitChat(
+                    context,
+                    friendProfile.name() + " has sent you a TP request.",
+                    "[ACCEPT]",
+                    "[DENY]");
+
+            context.setScreen(() -> new ChatScreen("", false));
+            context.waitTicks(CHAT_OPEN_TICKS);
+            final String denyCommand = "/tpdeny " + friend.player().getUUID();
+            ClientGameTestCommands.clickChatCommand(context, denyCommand, HOVER_SETTLE_TICKS);
+            ClientGameTestCommands.awaitChat(
+                    context, "You denied " + friendProfile.name() + "'s TP request.");
+            closeChatIfOpen(context);
+            context.waitTicks(CLOSE_SETTLE_TICKS);
+            server.runOnServer(
+                    minecraftServer -> {
+                        final ServerPlayer deniedFriend =
+                                player(minecraftServer, friendProfile.name());
+                        final double moved = deniedFriend.position().distanceTo(spot.friendPos());
+                        if (moved > POSITION_EPSILON) {
+                            throw new AssertionError(
+                                    "Expected /tpdeny to leave "
+                                            + friendProfile.name()
+                                            + " at their spot, but moved "
+                                            + moved
+                                            + " blocks.");
+                        }
+                    });
+            captureShot(context, outputDir, SHOT_TPDENY_DECLINED);
+        } finally {
+            closeFriend(server, playerName, friend);
+        }
     }
 
     private static void captureAutoAccept(
@@ -361,33 +638,40 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             final String playerName,
             final ScenicSpot spot,
             final Path outputDir) {
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer viewer = player(minecraftServer, playerName);
-                    final ServerPlayer friend = friend(minecraftServer);
-                    clearRequests(friend, viewer);
-                    placeViewerAtSpot(viewer, spot);
-                    placeFriendAtSpot(friend, spot);
-                });
-        waitForSceneReady(context);
-        ClientGameTestCommands.clearChat(context);
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer viewer = player(minecraftServer, playerName);
-                    final ServerPlayer friend = friend(minecraftServer);
-                    runPlayerCommand(viewer, "tpautoaccept add " + FRIEND_NAME);
-                    runPlayerCommand(friend, "tpa " + playerName);
-                });
-        ClientGameTestCommands.awaitChat(
-                context,
-                FRIEND_NAME + " can now instantly teleport to you",
-                FRIEND_NAME + " has teleported to you.");
-        waitForClientArrival(context);
-        server.runOnServer(
-                minecraftServer ->
-                        assertExactArrival(
-                                friend(minecraftServer), player(minecraftServer, playerName)));
-        captureShot(context, outputDir, SHOT_AUTO_ACCEPT);
+        final GalleryRoster.RosterProfile friendProfile = GalleryRoster.NINE_TAIL_DEMON_FOX;
+        final GameTestPlayer friend =
+                prepareScenario(
+                        context,
+                        server,
+                        playerName,
+                        friendProfile,
+                        BADLANDS_VIEWER,
+                        BADLANDS_FRIEND,
+                        spot);
+        try {
+            ClientGameTestCommands.clearChat(context);
+            server.runOnServer(
+                    minecraftServer -> {
+                        final ServerPlayer viewer = player(minecraftServer, playerName);
+                        final ServerPlayer companion =
+                                player(minecraftServer, friendProfile.name());
+                        runPlayerCommand(viewer, "tpautoaccept add " + friendProfile.name());
+                        runPlayerCommand(companion, "tpa " + playerName);
+                    });
+            ClientGameTestCommands.awaitChat(
+                    context,
+                    friendProfile.name() + " can now instantly teleport to you",
+                    friendProfile.name() + " has teleported to you.");
+            waitForClientArrival(context, friendProfile.name());
+            server.runOnServer(
+                    minecraftServer ->
+                            assertExactArrival(
+                                    player(minecraftServer, friendProfile.name()),
+                                    player(minecraftServer, playerName)));
+            captureShot(context, outputDir, SHOT_AUTO_ACCEPT);
+        } finally {
+            closeFriend(server, playerName, friend);
+        }
     }
 
     private static void captureSafetyBlocked(
@@ -396,42 +680,162 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             final String playerName,
             final ScenicSpot spot,
             final Path outputDir) {
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer viewer = player(minecraftServer, playerName);
-                    final ServerPlayer friend = friend(minecraftServer);
-                    clearRequests(friend, viewer);
-                    InstantTpaWhitelist.add(friend, viewer);
-                    placeViewerAtSpot(viewer, spot);
-                    placeFriendAtSpot(friend, spot);
-                    friend.setShiftKeyDown(true);
-                });
-        waitForSceneReady(context);
-        ClientGameTestCommands.clearChat(context);
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer viewer = player(minecraftServer, playerName);
-                    runPlayerCommand(viewer, "tpa " + FRIEND_NAME);
-                });
-        ClientGameTestCommands.awaitChat(
-                context,
-                FRIEND_NAME + " is somewhere unsafe",
-                "You have sent " + FRIEND_NAME + " a TP request.");
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer viewer = player(minecraftServer, playerName);
-                    final double moved = viewer.position().distanceTo(spot.viewerPos());
-                    if (moved > POSITION_EPSILON) {
-                        throw new AssertionError(
-                                "Expected safety check to block teleport onto magma, but viewer moved "
-                                        + moved
-                                        + " blocks.");
-                    }
-                });
-        captureShot(context, outputDir, SHOT_SAFETY_BLOCKED);
+        final GalleryRoster.RosterProfile friendProfile = GalleryRoster.GODS_BOOMM;
+        final GameTestPlayer friend =
+                prepareScenario(
+                        context,
+                        server,
+                        playerName,
+                        friendProfile,
+                        DESERT_VIEWER,
+                        DESERT_FRIEND,
+                        spot);
+        try {
+            ClientGameTestCommands.clearChat(context);
+            server.runOnServer(
+                    minecraftServer -> {
+                        final ServerPlayer viewer = player(minecraftServer, playerName);
+                        final ServerPlayer companion =
+                                player(minecraftServer, friendProfile.name());
+                        InstantTpaWhitelist.add(companion, viewer);
+                        companion.clearFire();
+                        runPlayerCommand(viewer, "tpa " + friendProfile.name());
+                    });
+            ClientGameTestCommands.awaitChat(
+                    context,
+                    friendProfile.name() + " is somewhere unsafe",
+                    "You have sent " + friendProfile.name() + " a TP request.");
+            server.runOnServer(
+                    minecraftServer -> {
+                        final ServerPlayer viewer = player(minecraftServer, playerName);
+                        final double moved = viewer.position().distanceTo(spot.viewerPos());
+                        if (moved > POSITION_EPSILON) {
+                            throw new AssertionError(
+                                    "Expected safety check to block teleport into desert lava lake, but viewer moved "
+                                            + moved
+                                            + " blocks.");
+                        }
+                    });
+            captureShot(context, outputDir, SHOT_SAFETY_BLOCKED);
+        } finally {
+            closeFriend(server, playerName, friend);
+        }
     }
 
-    private static void waitForClientArrival(final ClientGameTestContext context) {
+    private static GameTestPlayer prepareScenario(
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final String playerName,
+            final GalleryRoster.RosterProfile friendProfile,
+            final ViewerLoadout viewerLoadout,
+            final FriendLoadout friendLoadout,
+            final ScenicSpot spot) {
+        final GameTestPlayer friend =
+                server.computeOnServer(
+                        minecraftServer -> {
+                            final ServerPlayer viewer = player(minecraftServer, playerName);
+                            InstantTpaWhitelist.clear(viewer);
+                            InstantTpaWhitelist.setAcceptAll(viewer, false);
+                            TPRequestCommand.TP_REQUESTS.clear();
+
+                            final GameTestPlayer joined =
+                                    GameTestPlayer.join(
+                                                    minecraftServer.overworld(),
+                                                    friendProfile.toGameProfile())
+                                            .gameMode(GameType.SURVIVAL);
+                            enableAllModelParts(joined.player());
+                            equipViewer(viewer, viewerLoadout);
+                            equipFriend(joined.player(), friendLoadout);
+                            placeViewerAtSpot(viewer, spot);
+                            placeFriendAtSpot(joined.player(), spot);
+                            return joined;
+                        });
+        waitForSceneReady(context, spot.viewerPos());
+        waitForSkinsLoaded(context, playerName, friendProfile.name());
+        return friend;
+    }
+
+    private static void closeFriend(
+            final TestDedicatedServerContext server,
+            final String playerName,
+            final GameTestPlayer friend) {
+        server.runOnServer(
+                minecraftServer -> {
+                    final ServerPlayer viewer = player(minecraftServer, playerName);
+                    InstantTpaWhitelist.clear(viewer);
+                    InstantTpaWhitelist.clear(friend.player());
+                    TPRequestCommand.TP_REQUESTS.clear();
+                    friend.close();
+                });
+    }
+
+    private static void closeChatIfOpen(final ClientGameTestContext context) {
+        if (context.computeOnClient(client -> client.gui.screen() instanceof ChatScreen)) {
+            context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        }
+    }
+
+    private static void enableAllModelParts(final ServerPlayer player) {
+        int mask = 0;
+        for (PlayerModelPart part : PlayerModelPart.values()) {
+            mask |= part.getMask();
+        }
+        // ClientInformation.createDefault() sets modelCustomisation=0 (ClientInformation.java:49),
+        // hiding jacket, sleeves, pants, hat, and cape layers on GameTestPlayer companions.
+        player.updateOptions(
+                new ClientInformation(
+                        "en_us",
+                        GALLERY_VIEW_DISTANCE,
+                        ChatVisiblity.FULL,
+                        true,
+                        mask,
+                        HumanoidArm.RIGHT,
+                        false,
+                        true,
+                        ParticleStatus.ALL));
+    }
+
+    private static void waitForSkinsLoaded(
+            final ClientGameTestContext context, final String viewerName, final String friendName) {
+        context.waitFor(
+                client -> {
+                    if (client.level == null
+                            || client.getConnection() == null
+                            || client.player == null) {
+                        return false;
+                    }
+                    boolean viewerReady = false;
+                    boolean friendReady = false;
+                    for (AbstractClientPlayer entity : client.level.players()) {
+                        final String name = entity.getScoreboardName();
+                        if (!name.equals(viewerName) && !name.equals(friendName)) {
+                            continue;
+                        }
+                        final PlayerInfo info =
+                                client.getConnection().getPlayerInfo(entity.getUUID());
+                        if (info == null) {
+                            return false;
+                        }
+                        client.getSkinManager().get(info.getProfile());
+                        final PlayerSkin skin = entity.getSkin();
+                        final PlayerSkin fallback = DefaultPlayerSkin.get(entity.getUUID());
+                        final boolean loaded =
+                                skin.secure() && !skin.body().equals(fallback.body());
+                        if (name.equals(viewerName)) {
+                            viewerReady = loaded;
+                        }
+                        if (name.equals(friendName)) {
+                            friendReady = loaded;
+                        }
+                    }
+                    return viewerReady && friendReady;
+                },
+                SKIN_WAIT_TIMEOUT_TICKS);
+        context.waitTicks(CLOSE_SETTLE_TICKS);
+    }
+
+    private static void waitForClientArrival(
+            final ClientGameTestContext context, final String friendName) {
         context.waitFor(
                 client -> {
                     if (client.level == null || client.player == null) {
@@ -439,7 +843,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     }
                     for (AbstractClientPlayer other : client.level.players()) {
                         if (other != client.player
-                                && FRIEND_NAME.equals(other.getScoreboardName())) {
+                                && friendName.equals(other.getScoreboardName())) {
                             return other.position().distanceTo(client.player.position())
                                     <= CLIENT_ARRIVAL_EPSILON;
                         }
@@ -450,12 +854,21 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         context.waitTicks(CLOSE_SETTLE_TICKS);
     }
 
-    private static void waitForSceneReady(final ClientGameTestContext context) {
+    private static void waitForSceneReady(
+            final ClientGameTestContext context, final Vec3 expectedViewerPos) {
+        context.waitFor(
+                client ->
+                        client.player != null
+                                && client.player.position().distanceTo(expectedViewerPos)
+                                        <= CLIENT_ARRIVAL_EPSILON,
+                TELEPORT_SYNC_TIMEOUT_TICKS);
         ClientGameTestWaits.waitForChunkWindow(
                 context, CHUNK_WINDOW_RADIUS, CHUNK_WAIT_TIMEOUT_TICKS);
         ClientGameTestWaits.waitForRenderSettled(
                 context, RENDER_STABLE_TICKS, RENDER_WAIT_TIMEOUT_TICKS);
-        context.waitTicks(SETTLE_TICKS);
+        context.waitFor(
+                client -> client.levelRenderer.hasRenderedAllSections(), RENDER_WAIT_TIMEOUT_TICKS);
+        context.waitTicks(HELD_ITEM_TOOLTIP_FADE_TICKS);
     }
 
     private static void captureShot(
@@ -467,40 +880,77 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         .withDestinationDir(outputDir));
     }
 
-    private static void equipViewer(final ServerPlayer viewer) {
+    private static void equipViewer(final ServerPlayer viewer, final ViewerLoadout loadout) {
         viewer.getInventory().clearContent();
-        viewer.getInventory().setItem(HOTBAR_SWORD, new ItemStack(Items.DIAMOND_SWORD));
-        viewer.getInventory().setItem(HOTBAR_PICKAXE, new ItemStack(Items.DIAMOND_PICKAXE));
-        viewer.getInventory().setItem(HOTBAR_AXE, new ItemStack(Items.IRON_AXE));
-        viewer.getInventory().setItem(HOTBAR_TORCH, new ItemStack(Items.TORCH, TORCH_COUNT));
-        viewer.getInventory().setItem(HOTBAR_BREAD, new ItemStack(Items.BREAD, BREAD_COUNT));
-        viewer.getInventory()
-                .setItem(HOTBAR_COBBLE, new ItemStack(Items.COBBLESTONE, COBBLESTONE_COUNT));
-        viewer.getInventory().setItem(HOTBAR_PLANKS, new ItemStack(Items.OAK_PLANKS, PLANKS_COUNT));
+        viewer.getInventory().setItem(HOTBAR_SWORD, new ItemStack(loadout.sword()));
+        viewer.getInventory().setItem(HOTBAR_AXE_OR_ROD, new ItemStack(loadout.axeOrRod()));
+        viewer.getInventory().setItem(HOTBAR_SHOVEL_OR_BOW, new ItemStack(loadout.shovelOrBow()));
+        final ItemStack slot4 =
+                loadout.pickaxeOrPearl() == Items.ENDER_PEARL
+                        ? new ItemStack(Items.ENDER_PEARL, BADLANDS_PEARL_COUNT)
+                        : new ItemStack(loadout.pickaxeOrPearl());
+        viewer.getInventory().setItem(HOTBAR_PICKAXE_OR_PEARL, slot4);
+        viewer.getInventory().setItem(HOTBAR_FOOD, loadout.food().toStack());
+        viewer.getInventory().setItem(HOTBAR_HEALING, loadout.healing().toStack());
+        viewer.getInventory().setItem(HOTBAR_LAVA, new ItemStack(Items.LAVA_BUCKET));
+        viewer.getInventory().setItem(HOTBAR_BLOCKS, loadout.blocks().toStack());
         viewer.getInventory().setItem(HOTBAR_WATER, new ItemStack(Items.WATER_BUCKET));
-        viewer.getInventory().setItem(HOTBAR_BEEF, new ItemStack(Items.COOKED_BEEF, BEEF_COUNT));
+        for (int i = 0; i < loadout.inventoryExtras().size(); i++) {
+            viewer.getInventory()
+                    .setItem(FIRST_INVENTORY_SLOT + i, loadout.inventoryExtras().get(i).toStack());
+        }
         viewer.getInventory().setSelectedSlot(HOTBAR_SWORD);
-        viewer.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
-        viewer.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
-        viewer.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.IRON_BOOTS));
-        viewer.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
-        viewer.setHealth(viewer.getMaxHealth());
-        viewer.getFoodData().setFoodLevel(FoodConstants.MAX_FOOD);
+
+        viewer.setItemSlot(EquipmentSlot.HEAD, new ItemStack(loadout.helmet()));
+        viewer.setItemSlot(EquipmentSlot.CHEST, new ItemStack(loadout.chestplate()));
+        viewer.setItemSlot(EquipmentSlot.LEGS, new ItemStack(loadout.leggings()));
+        viewer.setItemSlot(EquipmentSlot.FEET, new ItemStack(loadout.boots()));
+        viewer.setItemSlot(
+                EquipmentSlot.OFFHAND,
+                loadout.shield() ? new ItemStack(Items.SHIELD) : ItemStack.EMPTY);
+
+        viewer.removeAllEffects();
+        if (loadout.absorption()) {
+            viewer.addEffect(
+                    new MobEffectInstance(
+                            MobEffects.ABSORPTION, EFFECT_DURATION_TICKS, 0, false, false, false));
+        }
+        viewer.setHealth(loadout.health());
+        viewer.getFoodData().setFoodLevel(loadout.foodLevel());
+        viewer.getFoodData().setSaturation(0.0F);
+        viewer.setExperienceLevels(loadout.xpLevel());
+        viewer.setExperiencePoints(
+                Math.round(viewer.getXpNeededForNextLevel() * loadout.xpProgress()));
     }
 
-    private static void equipFriend(final ServerPlayer friend) {
-        friend.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.GOLDEN_HELMET));
-        friend.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
-        friend.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
-        friend.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.GOLDEN_BOOTS));
-        friend.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_PICKAXE));
-        friend.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TORCH));
+    private static void equipFriend(final ServerPlayer friend, final FriendLoadout loadout) {
+        friend.getInventory().clearContent();
+        friend.setItemSlot(EquipmentSlot.HEAD, new ItemStack(loadout.helmet()));
+        friend.setItemSlot(EquipmentSlot.CHEST, new ItemStack(loadout.chestplate()));
+        friend.setItemSlot(EquipmentSlot.LEGS, new ItemStack(loadout.leggings()));
+        friend.setItemSlot(EquipmentSlot.FEET, new ItemStack(loadout.boots()));
+        friend.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(loadout.mainHand()));
+        friend.setItemSlot(
+                EquipmentSlot.OFFHAND,
+                loadout.shield() ? new ItemStack(Items.SHIELD) : ItemStack.EMPTY);
+        friend.removeAllEffects();
+        if (loadout.fireResistance()) {
+            friend.addEffect(
+                    new MobEffectInstance(
+                            MobEffects.FIRE_RESISTANCE,
+                            EFFECT_DURATION_TICKS,
+                            0,
+                            false,
+                            false,
+                            false));
+        }
         friend.setHealth(friend.getMaxHealth());
         friend.getFoodData().setFoodLevel(FoodConstants.MAX_FOOD);
     }
 
     private static void placeViewerAtSpot(final ServerPlayer viewer, final ScenicSpot spot) {
-        SimpleTPAFakePlayerScenario.place(viewer, spot.viewerPos(), spot.viewerYaw(), PLAYER_PITCH);
+        SimpleTPAFakePlayerScenario.place(
+                viewer, spot.viewerPos(), spot.viewerYaw(), spot.viewerPitch());
     }
 
     private static void placeFriendAtSpot(final ServerPlayer friend, final ScenicSpot spot) {
@@ -510,13 +960,6 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
 
     private static void runPlayerCommand(final ServerPlayer actor, final String command) {
         actor.connection.handleChatCommand(new ServerboundChatCommandPacket(command));
-    }
-
-    private static void clearRequests(final ServerPlayer friend, final ServerPlayer player) {
-        TPRequestCommand.TP_REQUESTS.removeIf(
-                request ->
-                        request.matches(friend.getUUID(), player.getUUID())
-                                || request.matches(player.getUUID(), friend.getUUID()));
     }
 
     private static void assertExactArrival(final ServerPlayer arrived, final ServerPlayer target) {
@@ -549,39 +992,51 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         return wrapped;
     }
 
-    private static ScenicSpot findScenicSpot(
+    private static BlockPos findBiomeCenter(
             final ServerLevel level,
             final BlockPos origin,
-            final int minDistanceFromOrigin,
-            final int maxRadius,
-            final double friendDistance) {
+            final Predicate<Holder<Biome>> biomeMatcher,
+            final String biomeLabel) {
+        final Pair<BlockPos, Holder<Biome>> found =
+                level.findClosestBiome3d(
+                        biomeMatcher,
+                        origin,
+                        BIOME_SEARCH_RADIUS,
+                        BIOME_HORIZONTAL_STEP,
+                        BIOME_VERTICAL_STEP);
+        if (found == null) {
+            throw new AssertionError(
+                    "Could not find natural " + biomeLabel + " biome near " + origin);
+        }
+        return found.getFirst();
+    }
+
+    private static ScenicSpot findBiomeScenicSpot(
+            final ServerLevel level, final BlockPos origin, final BiomeSpec spec) {
         ScenicSpot best = null;
         int bestScore = Integer.MIN_VALUE;
-        final int minSq = minDistanceFromOrigin * minDistanceFromOrigin;
         final int minSurfaceY = level.getSeaLevel();
         final int maxSurfaceY = minSurfaceY + MAX_ELEVATION_ABOVE_SEA;
 
-        for (int dx = -maxRadius; dx <= maxRadius; dx += SCAN_STEP) {
-            for (int dz = -maxRadius; dz <= maxRadius; dz += SCAN_STEP) {
-                if (dx * dx + dz * dz < minSq) {
-                    continue;
-                }
+        for (int dx = -BIOME_SCAN_RADIUS; dx <= BIOME_SCAN_RADIUS; dx += SCAN_STEP) {
+            for (int dz = -BIOME_SCAN_RADIUS; dz <= BIOME_SCAN_RADIUS; dz += SCAN_STEP) {
                 final int x = origin.getX() + dx;
                 final int z = origin.getZ() + dz;
                 final int y = surfaceY(level, x, z);
                 if (y < minSurfaceY || y > maxSurfaceY) {
                     continue;
                 }
-                final BlockPos viewerGround = new BlockPos(x, y - 1, z);
-                if (!level.getBlockState(viewerGround).is(Blocks.GRASS_BLOCK)
-                        || !isHeadClear(level, new BlockPos(x, y, z))
+                final BlockPos viewerFeet = new BlockPos(x, y, z);
+                if (!spec.biomeMatcher().test(level.getBiome(viewerFeet))
+                        || !spec.groundMatcher().test(level.getBlockState(viewerFeet.below()))
+                        || !isHeadClear(level, viewerFeet)
                         || !isFlatFootprint(level, x, y, z)) {
                     continue;
                 }
                 for (float yaw : CANDIDATE_YAWS) {
                     final ScenicSpot candidate =
-                            evaluateSpot(
-                                    level, x, y, z, yaw, friendDistance, minSurfaceY, maxSurfaceY);
+                            evaluateBiomeSpot(
+                                    level, viewerFeet, yaw, spec, minSurfaceY, maxSurfaceY);
                     if (candidate != null && candidate.score() > bestScore) {
                         bestScore = candidate.score();
                         best = candidate;
@@ -590,30 +1045,31 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             }
         }
         if (best == null) {
-            throw new AssertionError("Could not find a scenic Overworld spot near " + origin);
+            throw new AssertionError(
+                    "Could not find a scenic " + spec.kind() + " spot near " + origin);
         }
         return best;
     }
 
-    private static ScenicSpot evaluateSpot(
+    private static ScenicSpot evaluateBiomeSpot(
             final ServerLevel level,
-            final int x,
-            final int y,
-            final int z,
+            final BlockPos viewerFeet,
             final float yaw,
-            final double friendDistance,
+            final BiomeSpec spec,
             final int minSurfaceY,
             final int maxSurfaceY) {
+        final int x = viewerFeet.getX();
+        final int y = viewerFeet.getY();
+        final int z = viewerFeet.getZ();
         final double rad = Math.toRadians(yaw);
         final double dirX = -Math.sin(rad);
         final double dirZ = Math.cos(rad);
-
         if (!hasCameraClearance(level, x + HALF_BLOCK, y, z + HALF_BLOCK, dirX, dirZ)) {
             return null;
         }
 
-        final int friendX = (int) Math.floor(x + HALF_BLOCK + dirX * friendDistance);
-        final int friendZ = (int) Math.floor(z + HALF_BLOCK + dirZ * friendDistance);
+        final int friendX = (int) Math.floor(x + HALF_BLOCK + dirX * FRIEND_DISTANCE);
+        final int friendZ = (int) Math.floor(z + HALF_BLOCK + dirZ * FRIEND_DISTANCE);
         final int friendY = surfaceY(level, friendX, friendZ);
         if (friendY < minSurfaceY
                 || friendY > maxSurfaceY
@@ -621,14 +1077,14 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                 || y - friendY > MAX_ELEVATION_DELTA) {
             return null;
         }
-        final BlockPos friendGround = new BlockPos(friendX, friendY - 1, friendZ);
-        if (!level.getBlockState(friendGround).is(Blocks.GRASS_BLOCK)
-                || !isHeadClear(level, new BlockPos(friendX, friendY, friendZ))
+        final BlockPos friendFeet = new BlockPos(friendX, friendY, friendZ);
+        if (!spec.biomeMatcher().test(level.getBiome(friendFeet))
+                || !spec.groundMatcher().test(level.getBlockState(friendFeet.below()))
+                || !isHeadClear(level, friendFeet)
                 || !isFlatFootprint(level, friendX, friendY, friendZ)) {
             return null;
         }
-        if (!hasClearSightline(
-                level, x + HALF_BLOCK, y, z + HALF_BLOCK, dirX, dirZ, friendDistance, friendY)) {
+        if (!hasClearSightline(level, viewerFeet, dirX, dirZ, FRIEND_DISTANCE, friendY)) {
             return null;
         }
 
@@ -644,14 +1100,255 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             return null;
         }
         final float exactFriendYaw = wrapAngle(toFriendYaw + HALF_TURN_DEGREES);
-        int score = scenicScore(level, x, y, z, -Math.sin(cameraRad), Math.cos(cameraRad));
-        final var biome = level.getBiome(new BlockPos(x, y, z));
-        if (biome.is(Biomes.PLAINS)
-                || biome.is(Biomes.MEADOW)
-                || biome.is(Biomes.SUNFLOWER_PLAINS)) {
-            score += PLAINS_BIOME_BONUS;
+        final int score =
+                scenicScore(
+                        level, viewerFeet, -Math.sin(cameraRad), Math.cos(cameraRad), spec.kind());
+        return new ScenicSpot(
+                viewerPos, friendPos, exactViewerYaw, PLAYER_PITCH, exactFriendYaw, score);
+    }
+
+    private static ScenicSpot findDesertNaturalLavaLakeSpot(
+            final ServerLevel level, final BlockPos spawn) {
+        final BlockPos desertOrigin =
+                findBiomeCenter(level, spawn, holder -> holder.is(Biomes.DESERT), "desert");
+        final int originChunkX = SectionPos.blockToSectionCoord(desertOrigin.getX());
+        final int originChunkZ = SectionPos.blockToSectionCoord(desertOrigin.getZ());
+        final int seaLevel = level.getSeaLevel();
+        final int minLavaY = seaLevel - LAVA_MIN_SURFACE_OFFSET;
+        final int seaQuartY = QuartPos.fromBlock(seaLevel);
+
+        for (int ring = 0; ring <= LAVA_CHUNK_SEARCH_RADIUS; ring++) {
+            for (int dx = -ring; dx <= ring; dx++) {
+                for (int dz = -ring; dz <= ring; dz++) {
+                    if (Math.abs(dx) != ring && Math.abs(dz) != ring) {
+                        continue;
+                    }
+                    final int chunkX = originChunkX + dx;
+                    final int chunkZ = originChunkZ + dz;
+                    final Holder<Biome> chunkBiome =
+                            level.getUncachedNoiseBiome(
+                                    QuartPos.fromSection(chunkX) + CHUNK_CENTER_QUART,
+                                    seaQuartY,
+                                    QuartPos.fromSection(chunkZ) + CHUNK_CENTER_QUART);
+                    if (!chunkBiome.is(Biomes.DESERT)) {
+                        continue;
+                    }
+                    final ScenicSpot spot =
+                            scanChunkForDesertLavaLake(level, chunkX, chunkZ, minLavaY);
+                    if (spot != null) {
+                        return spot;
+                    }
+                }
+            }
         }
-        return new ScenicSpot(viewerPos, friendPos, exactViewerYaw, exactFriendYaw, score);
+        throw new AssertionError(
+                "Could not find a natural desert surface lava lake near " + desertOrigin);
+    }
+
+    private static ScenicSpot scanChunkForDesertLavaLake(
+            final ServerLevel level, final int chunkX, final int chunkZ, final int minLavaY) {
+        final ChunkAccess chunk = level.getChunk(chunkX, chunkZ);
+        final int baseX = SectionPos.sectionToBlockCoord(chunkX);
+        final int baseZ = SectionPos.sectionToBlockCoord(chunkZ);
+        for (int lx = 0; lx < CHUNK_SIZE; lx += 2) {
+            for (int lz = 0; lz < CHUNK_SIZE; lz += 2) {
+                final int topY = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, lx, lz);
+                if (topY < minLavaY) {
+                    continue;
+                }
+                final BlockPos candidate = new BlockPos(baseX + lx, topY, baseZ + lz);
+                if (!isSurfaceLavaSource(level, candidate)
+                        || !level.getBiome(candidate).is(Biomes.DESERT)) {
+                    continue;
+                }
+                if (countSurfaceLava(level, candidate) < MIN_LAVA_LAKE_BLOCKS) {
+                    continue;
+                }
+                final ScenicSpot spot = evaluateDesertLavaLake(level, candidate);
+                if (spot != null) {
+                    return spot;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isSurfaceLavaSource(final ServerLevel level, final BlockPos pos) {
+        final BlockState state = level.getBlockState(pos);
+        return state.getFluidState().is(FluidTags.LAVA)
+                && state.getFluidState().isSource()
+                && level.canSeeSky(pos.above());
+    }
+
+    private static int countSurfaceLava(final ServerLevel level, final BlockPos center) {
+        int count = 0;
+        for (int dx = -LAVA_CLUSTER_RADIUS; dx <= LAVA_CLUSTER_RADIUS; dx++) {
+            for (int dz = -LAVA_CLUSTER_RADIUS; dz <= LAVA_CLUSTER_RADIUS; dz++) {
+                if (isSurfaceLavaSource(level, center.offset(dx, 0, dz))) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    private static ScenicSpot evaluateDesertLavaLake(
+            final ServerLevel level, final BlockPos lavaSeed) {
+        ScenicSpot best = null;
+        int bestScore = Integer.MIN_VALUE;
+
+        for (int ldx = -LAVA_CLUSTER_RADIUS; ldx <= LAVA_CLUSTER_RADIUS; ldx++) {
+            for (int ldz = -LAVA_CLUSTER_RADIUS; ldz <= LAVA_CLUSTER_RADIUS; ldz++) {
+                final BlockPos friendLava = lavaSeed.offset(ldx, 0, ldz);
+                if (!isStandableSurfaceLava(level, friendLava)) {
+                    continue;
+                }
+                final ScenicSpot bankSpot = findBestBankForLavaCell(level, friendLava);
+                if (bankSpot != null && bankSpot.score() > bestScore) {
+                    bestScore = bankSpot.score();
+                    best = bankSpot;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean isStandableSurfaceLava(final ServerLevel level, final BlockPos pos) {
+        if (!isSurfaceLavaSource(level, pos)) {
+            return false;
+        }
+        final BlockPos below = pos.below();
+        final BlockState floor = level.getBlockState(below);
+        return floor.isFaceSturdy(level, below, Direction.UP)
+                && !floor.getFluidState().is(FluidTags.LAVA)
+                && isHeadClear(level, pos.above());
+    }
+
+    private static ScenicSpot findBestBankForLavaCell(
+            final ServerLevel level, final BlockPos friendLava) {
+        ScenicSpot best = null;
+        int bestScore = Integer.MIN_VALUE;
+        final Vec3 friendPos =
+                new Vec3(
+                        friendLava.getX() + HALF_BLOCK,
+                        friendLava.getY(),
+                        friendLava.getZ() + HALF_BLOCK);
+
+        for (int vx = -LAVA_BANK_SCAN_RADIUS; vx <= LAVA_BANK_SCAN_RADIUS; vx++) {
+            for (int vz = -LAVA_BANK_SCAN_RADIUS; vz <= LAVA_BANK_SCAN_RADIUS; vz++) {
+                final double dist = Math.hypot(vx, vz);
+                if (dist < LAVA_MIN_VIEWER_DISTANCE || dist > LAVA_MAX_VIEWER_DISTANCE) {
+                    continue;
+                }
+                final int x = friendLava.getX() + vx;
+                final int z = friendLava.getZ() + vz;
+                final int y = surfaceY(level, x, z);
+                if (y < friendLava.getY() || y > friendLava.getY() + MAX_LAVA_OVERLOOK_DELTA) {
+                    continue;
+                }
+                final BlockPos viewerFeet = new BlockPos(x, y, z);
+                final BlockState ground = level.getBlockState(viewerFeet.below());
+                if (!isDesertBankGround(ground)
+                        || !level.getBiome(viewerFeet).is(Biomes.DESERT)
+                        || !isHeadClear(level, viewerFeet)
+                        || !isFlatFootprint(level, x, y, z)) {
+                    continue;
+                }
+                final Vec3 viewerPos = new Vec3(x + HALF_BLOCK, y, z + HALF_BLOCK);
+                final float toFriendYaw = yawTowards(viewerPos, friendPos);
+                final double toFriendRad = Math.toRadians(toFriendYaw);
+                if (!hasClearSightline(
+                        level,
+                        viewerFeet,
+                        -Math.sin(toFriendRad),
+                        Math.cos(toFriendRad),
+                        dist,
+                        friendLava.getY() + 1)) {
+                    continue;
+                }
+                final float exactViewerYaw = wrapAngle(toFriendYaw - CAMERA_SUBJECT_OFFSET_DEGREES);
+                final double cameraRad = Math.toRadians(exactViewerYaw);
+                final double camDirX = -Math.sin(cameraRad);
+                final double camDirZ = Math.cos(cameraRad);
+                if (!hasCameraClearance(level, viewerPos.x, y, viewerPos.z, camDirX, camDirZ)) {
+                    continue;
+                }
+                final float exactFriendYaw = wrapAngle(toFriendYaw + HALF_TURN_DEGREES);
+                final float viewerPitch =
+                        Math.clamp(
+                                pitchTowards(viewerPos, friendPos), MIN_LAVA_PITCH, MAX_LAVA_PITCH);
+                final int score =
+                        desertLavaScore(level, viewerFeet, friendLava.getY(), camDirX, camDirZ);
+                if (score > bestScore) {
+                    bestScore = score;
+                    best =
+                            new ScenicSpot(
+                                    viewerPos,
+                                    friendPos,
+                                    exactViewerYaw,
+                                    viewerPitch,
+                                    exactFriendYaw,
+                                    score);
+                }
+            }
+        }
+        return best;
+    }
+
+    private static int desertLavaScore(
+            final ServerLevel level,
+            final BlockPos viewerFeet,
+            final int lavaY,
+            final double dirX,
+            final double dirZ) {
+        int score = scenicScore(level, viewerFeet, dirX, dirZ, EnumBiomeKind.DESERT);
+        if (viewerFeet.getY() > lavaY) {
+            score += LAVA_OVERLOOK_BONUS;
+        }
+        final double perpX = -dirZ;
+        final double perpZ = dirX;
+        int visibleLava = 0;
+        for (int dist = 2; dist <= LAVA_BANK_SCAN_RADIUS + 2; dist++) {
+            for (int side = -LAVA_CLUSTER_RADIUS; side <= LAVA_CLUSTER_RADIUS; side++) {
+                final int sx = (int) Math.floor(viewerFeet.getX() + dirX * dist + perpX * side);
+                final int sz = (int) Math.floor(viewerFeet.getZ() + dirZ * dist + perpZ * side);
+                if (isSurfaceLavaSource(level, new BlockPos(sx, lavaY, sz))) {
+                    visibleLava++;
+                }
+            }
+        }
+        score += visibleLava * LAVA_VISIBLE_WEIGHT;
+        return score;
+    }
+
+    private static boolean isPlainsBiome(final Holder<Biome> biome) {
+        return biome.is(Biomes.PLAINS)
+                || biome.is(Biomes.SUNFLOWER_PLAINS)
+                || biome.is(Biomes.MEADOW);
+    }
+
+    private static boolean isBadlandsBiome(final Holder<Biome> biome) {
+        return biome.is(Biomes.BADLANDS)
+                || biome.is(Biomes.ERODED_BADLANDS)
+                || biome.is(Biomes.WOODED_BADLANDS);
+    }
+
+    private static boolean isSnowyTaigaGround(final BlockState state) {
+        return state.is(Blocks.GRASS_BLOCK)
+                || state.is(BlockTags.SNOW)
+                || state.is(Blocks.PODZOL)
+                || state.is(Blocks.COARSE_DIRT);
+    }
+
+    private static boolean isBadlandsGround(final BlockState state) {
+        return state.is(BlockTags.SAND)
+                || state.is(BlockTags.TERRACOTTA)
+                || state.is(Blocks.RED_SANDSTONE)
+                || state.is(Blocks.COARSE_DIRT);
+    }
+
+    private static boolean isDesertBankGround(final BlockState state) {
+        return state.is(BlockTags.SAND) || state.is(Blocks.SANDSTONE) || state.is(Blocks.STONE);
     }
 
     private static boolean isFlatFootprint(
@@ -696,15 +1393,17 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
 
     private static boolean hasClearSightline(
             final ServerLevel level,
-            final double startX,
-            final int startY,
-            final double startZ,
+            final BlockPos viewerFeet,
             final double dirX,
             final double dirZ,
             final double distance,
-            final int friendY) {
+            final int targetY) {
+        final double startX = viewerFeet.getX() + HALF_BLOCK;
+        final int startY = viewerFeet.getY();
+        final double startZ = viewerFeet.getZ() + HALF_BLOCK;
         final int steps = (int) Math.ceil(distance);
-        final int maxGroundY = Math.max(startY, friendY);
+        final int maxGroundY = Math.max(startY, targetY);
+        final int minAirY = Math.min(startY, targetY);
         for (int step = 1; step < steps; step++) {
             final int cx = (int) Math.floor(startX + dirX * step);
             final int cz = (int) Math.floor(startZ + dirZ * step);
@@ -712,7 +1411,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                 return false;
             }
             for (int dy = 1; dy <= SIGHTLINE_CLEARANCE_HEIGHT; dy++) {
-                final BlockState state = level.getBlockState(new BlockPos(cx, startY + dy, cz));
+                final BlockState state = level.getBlockState(new BlockPos(cx, minAirY + dy, cz));
                 if (!isPassable(state)) {
                     return false;
                 }
@@ -723,11 +1422,13 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
 
     private static int scenicScore(
             final ServerLevel level,
-            final int x,
-            final int y,
-            final int z,
+            final BlockPos viewerFeet,
             final double dirX,
-            final double dirZ) {
+            final double dirZ,
+            final EnumBiomeKind kind) {
+        final int x = viewerFeet.getX();
+        final int y = viewerFeet.getY();
+        final int z = viewerFeet.getZ();
         int score = 0;
         final double perpX = -dirZ;
         final double perpZ = dirX;
@@ -746,7 +1447,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                 }
             }
         }
-        int treesSeen = 0;
+        int featureHits = 0;
         int hillsSeen = 0;
         for (int dist = SCENIC_MIN_DISTANCE; dist <= SCENIC_MAX_DISTANCE; dist += SCENIC_STEP) {
             for (int side = -SCENIC_LATERAL_HALF_SPAN;
@@ -756,11 +1457,16 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                 final int sz = (int) Math.floor(z + dirZ * dist + perpZ * side);
                 final int topMotion = heightAt(level, Heightmap.Types.MOTION_BLOCKING, sx, sz);
                 final int topNoLeaves = surfaceY(level, sx, sz);
+                final BlockState ground =
+                        level.getBlockState(new BlockPos(sx, topNoLeaves - 1, sz));
+                final BlockState surface = level.getBlockState(new BlockPos(sx, topNoLeaves, sz));
                 if (topMotion > topNoLeaves) {
                     final BlockState canopy =
                             level.getBlockState(new BlockPos(sx, topMotion - 1, sz));
-                    if (canopy.is(BlockTags.LEAVES)) {
-                        treesSeen++;
+                    if (canopy.is(BlockTags.LEAVES)
+                            && (kind == EnumBiomeKind.PLAINS
+                                    || kind == EnumBiomeKind.SNOWY_TAIGA)) {
+                        featureHits++;
                     }
                 } else {
                     score += OPEN_SKY_WEIGHT;
@@ -769,15 +1475,37 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         && topNoLeaves <= y + SCENIC_HILL_MAX_DELTA) {
                     hillsSeen++;
                 }
-                if (level.getBlockState(new BlockPos(sx, topNoLeaves - 1, sz))
-                        .is(Blocks.GRASS_BLOCK)) {
-                    score++;
+                score += biomeSurfaceScore(kind, ground, surface);
+                if (kind == EnumBiomeKind.BADLANDS && ground.is(BlockTags.TERRACOTTA)) {
+                    featureHits++;
+                } else if (kind == EnumBiomeKind.SNOWY_TAIGA
+                        && (surface.is(BlockTags.SNOW) || ground.is(BlockTags.SNOW))) {
+                    featureHits++;
                 }
             }
         }
-        score += Math.min(treesSeen, SCENIC_TREE_CAP) * SCENIC_TREE_WEIGHT;
+        score += Math.min(featureHits, SCENIC_FEATURE_CAP) * SCENIC_FEATURE_WEIGHT;
         score += Math.min(hillsSeen, SCENIC_HILL_CAP) * SCENIC_HILL_WEIGHT;
         return score;
+    }
+
+    private static int biomeSurfaceScore(
+            final EnumBiomeKind kind, final BlockState ground, final BlockState surface) {
+        return switch (kind) {
+            case PLAINS -> ground.is(Blocks.GRASS_BLOCK) ? 1 : 0;
+            case SNOWY_TAIGA ->
+                    (surface.is(BlockTags.SNOW) || ground.is(BlockTags.SNOW))
+                            ? BIOME_SURFACE_WEIGHT
+                            : 0;
+            case BADLANDS ->
+                    (ground.is(BlockTags.TERRACOTTA) || ground.is(BlockTags.SAND))
+                            ? BIOME_SURFACE_WEIGHT
+                            : 0;
+            case DESERT ->
+                    (ground.is(BlockTags.SAND) || ground.is(Blocks.SANDSTONE))
+                            ? BIOME_SURFACE_WEIGHT
+                            : 0;
+        };
     }
 
     private static int surfaceY(final ServerLevel level, final int x, final int z) {
@@ -803,36 +1531,19 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         return state.isAir() || state.canBeReplaced();
     }
 
-    private static void buildNaturalMagmaPatch(final ServerLevel level, final BlockPos center) {
-        for (int dx = -MAGMA_PATCH_RADIUS; dx <= MAGMA_PATCH_RADIUS; dx++) {
-            for (int dz = -MAGMA_PATCH_RADIUS; dz <= MAGMA_PATCH_RADIUS; dz++) {
-                if (Math.abs(dx) == MAGMA_PATCH_RADIUS && Math.abs(dz) == MAGMA_PATCH_RADIUS) {
-                    continue;
-                }
-                final int bx = center.getX() + dx;
-                final int bz = center.getZ() + dz;
-                final int by = surfaceY(level, bx, bz) - 1;
-                final BlockPos pos = new BlockPos(bx, by, bz);
-                final boolean core =
-                        Math.abs(dx) <= MAGMA_CORE_RADIUS && Math.abs(dz) <= MAGMA_CORE_RADIUS;
-                final BlockState replacement =
-                        core
-                                ? Blocks.MAGMA_BLOCK.defaultBlockState()
-                                : Blocks.COBBLESTONE.defaultBlockState();
-                level.setBlock(pos, replacement, Block.UPDATE_ALL);
-                level.setBlock(pos.above(), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-            }
-        }
-    }
-
     private static float yawTowards(final Vec3 from, final Vec3 to) {
         final double eyeHeight = EntityTypes.PLAYER.getDimensions().eyeHeight();
         final Vec3 delta = to.subtract(from.add(0.0D, eyeHeight, 0.0D));
         return (float) Math.toDegrees(Math.atan2(delta.z, delta.x)) - QUARTER_TURN_DEGREES;
     }
 
-    private static ServerPlayer friend(final MinecraftServer server) {
-        return player(server, FRIEND_NAME);
+    private static float pitchTowards(final Vec3 from, final Vec3 to) {
+        final double eyeHeight = EntityTypes.PLAYER.getDimensions().eyeHeight();
+        final Vec3 delta =
+                to.add(0.0D, eyeHeight * HALF_BLOCK, 0.0D)
+                        .subtract(from.add(0.0D, eyeHeight, 0.0D));
+        final double horizontal = Math.hypot(delta.x, delta.z);
+        return (float) -Math.toDegrees(Math.atan2(delta.y, horizontal));
     }
 
     private static ServerPlayer player(final MinecraftServer server, final String name) {
@@ -843,6 +1554,64 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         return player;
     }
 
+    private enum EnumBiomeKind {
+        PLAINS,
+        SNOWY_TAIGA,
+        BADLANDS,
+        DESERT
+    }
+
+    private record BiomeSpec(
+            Predicate<Holder<Biome>> biomeMatcher,
+            Predicate<BlockState> groundMatcher,
+            EnumBiomeKind kind) {}
+
+    private record GallerySpots(
+            ScenicSpot plains,
+            ScenicSpot snowyTaiga,
+            ScenicSpot badlands,
+            ScenicSpot desertLavaLake) {}
+
     private record ScenicSpot(
-            Vec3 viewerPos, Vec3 friendPos, float viewerYaw, float friendYaw, int score) {}
+            Vec3 viewerPos,
+            Vec3 friendPos,
+            float viewerYaw,
+            float viewerPitch,
+            float friendYaw,
+            int score) {}
+
+    private record ViewerLoadout(
+            Item helmet,
+            Item chestplate,
+            Item leggings,
+            Item boots,
+            boolean shield,
+            Item sword,
+            Item axeOrRod,
+            Item shovelOrBow,
+            Item pickaxeOrPearl,
+            StackSpec food,
+            StackSpec healing,
+            StackSpec blocks,
+            List<StackSpec> inventoryExtras,
+            int xpLevel,
+            float xpProgress,
+            float health,
+            int foodLevel,
+            boolean absorption) {}
+
+    private record StackSpec(Item item, int count) {
+        ItemStack toStack() {
+            return new ItemStack(this.item, this.count);
+        }
+    }
+
+    private record FriendLoadout(
+            Item helmet,
+            Item chestplate,
+            Item leggings,
+            Item boots,
+            Item mainHand,
+            boolean shield,
+            boolean fireResistance) {}
 }
