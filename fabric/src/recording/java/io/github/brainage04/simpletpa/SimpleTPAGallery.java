@@ -10,10 +10,17 @@ import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import io.github.brainage04.minecraftmodconventions.MinecraftModConventions;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
+import java.lang.reflect.Field;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
+import java.util.Queue;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
@@ -51,6 +58,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.ChatVisiblity;
 import net.minecraft.world.entity.player.PlayerModelPart;
+import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.food.FoodConstants;
 import net.minecraft.world.item.Item;
@@ -111,16 +119,18 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final float CAMERA_SUBJECT_OFFSET_DEGREES = 16.0F;
     private static final double FRIEND_DISTANCE = 6.5D;
     private static final double LAVA_MIN_VIEWER_DISTANCE = 5.0D;
-    private static final double LAVA_MAX_VIEWER_DISTANCE = 8.0D;
+    private static final double LAVA_MAX_VIEWER_DISTANCE = 11.5D;
     private static final double HALF_BLOCK = 0.5D;
     private static final double POSITION_EPSILON = 1.0E-4D;
     private static final double CLIENT_ARRIVAL_EPSILON = 0.05D;
     private static final float ROTATION_EPSILON = 1.0E-2F;
     private static final int EFFECT_DURATION_TICKS = 6000;
+    private static final float BURN_DURATION_SECONDS = 60.0F;
+    private static final int FIRE_SYNC_TIMEOUT_TICKS = 40;
 
     private static final int MAX_ELEVATION_ABOVE_SEA = 100;
     private static final int MAX_ELEVATION_DELTA = 1;
-    private static final int MAX_LAVA_OVERLOOK_DELTA = 3;
+    private static final int MAX_LAVA_OVERLOOK_DELTA = 4;
     private static final int LAVA_MIN_SURFACE_OFFSET = 4;
     private static final int CAMERA_CLEARANCE_BLOCKS = 5;
     private static final int CAMERA_CLEARANCE_HEIGHT = 3;
@@ -146,14 +156,18 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final int SCENIC_HILL_WEIGHT = 2;
     private static final int SCAN_STEP = 4;
     private static final int BIOME_SCAN_RADIUS = 48;
-    private static final int LAVA_CHUNK_SEARCH_RADIUS = 40;
+    private static final int LAVA_CHUNK_SEARCH_RADIUS = 56;
     private static final int CHUNK_SIZE = 16;
     private static final int CHUNK_CENTER_QUART = 2;
-    private static final int LAVA_CLUSTER_RADIUS = 4;
-    private static final int MIN_LAVA_LAKE_BLOCKS = 8;
-    private static final int LAVA_BANK_SCAN_RADIUS = 9;
-    private static final int LAVA_VISIBLE_WEIGHT = 6;
-    private static final int LAVA_OVERLOOK_BONUS = 10;
+    private static final int LAVA_POOL_MAX_EXTENT = 16;
+    private static final int MIN_LAVA_LAKE_BLOCKS = 24;
+    private static final int PREFERRED_LAVA_LAKE_BLOCKS = 40;
+    private static final int LAVA_POOL_SIZE_WEIGHT = 25;
+    private static final int LAVA_NEIGHBOR_WEIGHT = 15;
+    private static final int LAVA_BANK_SCAN_RADIUS = 13;
+    private static final int LAVA_VISIBLE_SCAN_SIDE = 7;
+    private static final int LAVA_VISIBLE_WEIGHT = 10;
+    private static final int LAVA_OVERLOOK_BONUS = 18;
     private static final int BIOME_SURFACE_WEIGHT = 2;
 
     private static final int HOTBAR_SWORD = 0;
@@ -712,6 +726,10 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             server.runOnServer(
                     minecraftServer -> {
                         final ServerPlayer viewer = player(minecraftServer, playerName);
+                        final ServerPlayer companion =
+                                player(minecraftServer, friendProfile.name());
+                        companion.igniteForSeconds(BURN_DURATION_SECONDS);
+                        companion.setSharedFlagOnFire(true);
                         final double moved = viewer.position().distanceTo(spot.viewerPos());
                         if (moved > POSITION_EPSILON) {
                             throw new AssertionError(
@@ -720,6 +738,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                                             + " blocks.");
                         }
                     });
+            waitForFriendOnFire(context, friendProfile.name());
             captureShot(context, outputDir, SHOT_SAFETY_BLOCKED);
         } finally {
             closeFriend(server, playerName, friend);
@@ -756,6 +775,9 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         });
         waitForSceneReady(context, spot.viewerPos());
         waitForSkinsLoaded(context, playerName, friendProfile.name());
+        if (GalleryRoster.DELUXE_DAVE.name().equalsIgnoreCase(friendProfile.name())) {
+            applySlimArmOverride(context, friendProfile.name());
+        }
         return friend;
     }
 
@@ -836,6 +858,81 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     return viewerReady && friendReady;
                 },
                 SKIN_WAIT_TIMEOUT_TICKS);
+        context.waitTicks(CLOSE_SETTLE_TICKS);
+    }
+
+    /**
+     * Overrides the client skin model to 3px slim arms for {@code targetName} (Deluxe_Dave's Mojang
+     * texture is authored for slim arms, so rendering it on the default 4px wide model produces
+     * black lines down the inner arm). PlayerInfo.skinLookup (PlayerInfo.java:17, 83-89) feeds both
+     * AbstractClientPlayer.getSkin() (AbstractClientPlayer.java:59-62) and
+     * EntityRenderDispatcher.getAvatarRenderer() (EntityRenderDispatcher.java:98-106).
+     */
+    private static void applySlimArmOverride(
+            final ClientGameTestContext context, final String targetName) {
+        context.runOnClient(
+                client -> {
+                    if (client.getConnection() == null || client.level == null) {
+                        throw new AssertionError("Expected active client connection and level.");
+                    }
+                    boolean applied = false;
+                    for (PlayerInfo info : client.getConnection().getOnlinePlayers()) {
+                        if (!targetName.equalsIgnoreCase(info.getProfile().name())) {
+                            continue;
+                        }
+                        info.getSkin();
+                        try {
+                            final Field lookupField = PlayerInfo.class.getDeclaredField("skinLookup");
+                            lookupField.setAccessible(true);
+                            @SuppressWarnings("unchecked")
+                            final Supplier<PlayerSkin> original =
+                                    (Supplier<PlayerSkin>) lookupField.get(info);
+                            final Supplier<PlayerSkin> slimSupplier =
+                                    () -> {
+                                        final PlayerSkin base = original.get();
+                                        return new PlayerSkin(
+                                                base.body(),
+                                                base.cape(),
+                                                base.elytra(),
+                                                PlayerModelType.SLIM,
+                                                base.secure());
+                                    };
+                            lookupField.set(info, slimSupplier);
+                        } catch (ReflectiveOperationException e) {
+                            throw new IllegalStateException(
+                                    "Failed to apply SLIM arm model override for " + targetName, e);
+                        }
+                        if (info.getSkin().model() != PlayerModelType.SLIM) {
+                            throw new AssertionError(
+                                    "Expected SLIM model for "
+                                            + targetName
+                                            + ", got "
+                                            + info.getSkin().model());
+                        }
+                        applied = true;
+                    }
+                    if (!applied) {
+                        throw new AssertionError("PlayerInfo not found for " + targetName);
+                    }
+                });
+        context.waitTicks(CLOSE_SETTLE_TICKS);
+    }
+
+    private static void waitForFriendOnFire(
+            final ClientGameTestContext context, final String friendName) {
+        context.waitFor(
+                client -> {
+                    if (client.level == null) {
+                        return false;
+                    }
+                    for (AbstractClientPlayer other : client.level.players()) {
+                        if (friendName.equalsIgnoreCase(other.getScoreboardName())) {
+                            return other.displayFireAnimation();
+                        }
+                    }
+                    return false;
+                },
+                FIRE_SYNC_TIMEOUT_TICKS);
         context.waitTicks(CLOSE_SETTLE_TICKS);
     }
 
@@ -944,6 +1041,13 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                             false,
                             false,
                             false));
+            // Keep fire visible on the companion in the lava lake even without client movement
+            // ticks (Entity.java:574-576, 595-597).
+            friend.igniteForSeconds(BURN_DURATION_SECONDS);
+            friend.setSharedFlagOnFire(true);
+        } else {
+            friend.clearFire();
+            friend.setSharedFlagOnFire(false);
         }
         friend.setHealth(friend.getMaxHealth());
         friend.getFoodData().setFoodLevel(FoodConstants.MAX_FOOD);
@@ -1118,6 +1222,10 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         final int minLavaY = seaLevel - LAVA_MIN_SURFACE_OFFSET;
         final int seaQuartY = QuartPos.fromBlock(seaLevel);
 
+        final Set<Long> visitedLavaCells = new HashSet<>();
+        ScenicSpot bestOverall = null;
+        int bestPoolSize = 0;
+
         for (int ring = 0; ring <= LAVA_CHUNK_SEARCH_RADIUS; ring++) {
             for (int dx = -ring; dx <= ring; dx++) {
                 for (int dz = -ring; dz <= ring; dz++) {
@@ -1134,23 +1242,45 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     if (!chunkBiome.is(Biomes.DESERT)) {
                         continue;
                     }
-                    final ScenicSpot spot =
-                            scanChunkForDesertLavaLake(level, chunkX, chunkZ, minLavaY);
-                    if (spot != null) {
-                        return spot;
+                    final LavaPoolCandidate candidate =
+                            scanChunkForDesertLavaLake(
+                                    level, chunkX, chunkZ, minLavaY, visitedLavaCells);
+                    if (candidate != null
+                            && (bestOverall == null
+                                    || candidate.spot().score() > bestOverall.score())) {
+                        bestOverall = candidate.spot();
+                        bestPoolSize = candidate.poolSize();
                     }
                 }
             }
+            if (bestOverall != null && bestPoolSize >= PREFERRED_LAVA_LAKE_BLOCKS && ring >= 16) {
+                break;
+            }
         }
-        throw new AssertionError(
-                "Could not find a natural desert surface lava lake near " + desertOrigin);
+        if (bestOverall == null) {
+            throw new AssertionError(
+                    "Could not find a large natural open-sky desert lava lake near "
+                            + desertOrigin);
+        }
+        SimpleTPA.LOGGER.info(
+                "Selected open-sky desert lava lake: poolBlocks={} viewer={} friend={} score={}",
+                bestPoolSize,
+                bestOverall.viewerPos(),
+                bestOverall.friendPos(),
+                bestOverall.score());
+        return bestOverall;
     }
 
-    private static ScenicSpot scanChunkForDesertLavaLake(
-            final ServerLevel level, final int chunkX, final int chunkZ, final int minLavaY) {
+    private static LavaPoolCandidate scanChunkForDesertLavaLake(
+            final ServerLevel level,
+            final int chunkX,
+            final int chunkZ,
+            final int minLavaY,
+            final Set<Long> visitedLavaCells) {
         final ChunkAccess chunk = level.getChunk(chunkX, chunkZ);
         final int baseX = SectionPos.sectionToBlockCoord(chunkX);
         final int baseZ = SectionPos.sectionToBlockCoord(chunkZ);
+        LavaPoolCandidate bestInChunk = null;
         for (int lx = 0; lx < CHUNK_SIZE; lx += 2) {
             for (int lz = 0; lz < CHUNK_SIZE; lz += 2) {
                 final int topY = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, lx, lz);
@@ -1158,75 +1288,103 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     continue;
                 }
                 final BlockPos candidate = new BlockPos(baseX + lx, topY, baseZ + lz);
-                if (!isSurfaceLavaSource(level, candidate)
+                if (visitedLavaCells.contains(candidate.asLong())
+                        || !isSurfaceLavaSource(level, candidate)
                         || !level.getBiome(candidate).is(Biomes.DESERT)) {
                     continue;
                 }
-                if (countSurfaceLava(level, candidate) < MIN_LAVA_LAKE_BLOCKS) {
+                final List<BlockPos> pool = collectSurfaceLavaPool(level, candidate);
+                for (BlockPos cell : pool) {
+                    visitedLavaCells.add(cell.asLong());
+                }
+                if (pool.size() < MIN_LAVA_LAKE_BLOCKS) {
                     continue;
                 }
-                final ScenicSpot spot = evaluateDesertLavaLake(level, candidate);
-                if (spot != null) {
-                    return spot;
+                final ScenicSpot spot = evaluateDesertLavaLake(level, pool);
+                if (spot != null
+                        && (bestInChunk == null || spot.score() > bestInChunk.spot().score())) {
+                    bestInChunk = new LavaPoolCandidate(spot, pool.size());
                 }
             }
         }
-        return null;
+        return bestInChunk;
     }
 
     private static boolean isSurfaceLavaSource(final ServerLevel level, final BlockPos pos) {
         final BlockState state = level.getBlockState(pos);
         return state.getFluidState().is(FluidTags.LAVA)
                 && state.getFluidState().isSource()
-                && level.canSeeSky(pos.above());
+                && level.canSeeSky(pos.above())
+                && isHeadClear(level, pos.above());
     }
 
-    private static int countSurfaceLava(final ServerLevel level, final BlockPos center) {
-        int count = 0;
-        for (int dx = -LAVA_CLUSTER_RADIUS; dx <= LAVA_CLUSTER_RADIUS; dx++) {
-            for (int dz = -LAVA_CLUSTER_RADIUS; dz <= LAVA_CLUSTER_RADIUS; dz++) {
-                if (isSurfaceLavaSource(level, center.offset(dx, 0, dz))) {
-                    count++;
+    private static List<BlockPos> collectSurfaceLavaPool(
+            final ServerLevel level, final BlockPos seed) {
+        final List<BlockPos> pool = new ArrayList<>();
+        final Set<Long> seen = new HashSet<>();
+        final Queue<BlockPos> queue = new ArrayDeque<>();
+        seen.add(seed.asLong());
+        queue.add(seed);
+        while (!queue.isEmpty()) {
+            final BlockPos current = queue.poll();
+            pool.add(current);
+            for (Direction dir : Direction.Plane.HORIZONTAL) {
+                final BlockPos next = current.relative(dir);
+                if (Math.abs(next.getX() - seed.getX()) > LAVA_POOL_MAX_EXTENT
+                        || Math.abs(next.getZ() - seed.getZ()) > LAVA_POOL_MAX_EXTENT) {
+                    continue;
+                }
+                if (seen.contains(next.asLong())) {
+                    continue;
+                }
+                if (isSurfaceLavaSource(level, next)) {
+                    seen.add(next.asLong());
+                    queue.add(next);
                 }
             }
         }
-        return count;
+        return pool;
     }
 
     private static ScenicSpot evaluateDesertLavaLake(
-            final ServerLevel level, final BlockPos lavaSeed) {
+            final ServerLevel level, final List<BlockPos> pool) {
         ScenicSpot best = null;
         int bestScore = Integer.MIN_VALUE;
+        final Set<Long> poolSet = new HashSet<>();
+        for (BlockPos cell : pool) {
+            poolSet.add(cell.asLong());
+        }
 
-        for (int ldx = -LAVA_CLUSTER_RADIUS; ldx <= LAVA_CLUSTER_RADIUS; ldx++) {
-            for (int ldz = -LAVA_CLUSTER_RADIUS; ldz <= LAVA_CLUSTER_RADIUS; ldz++) {
-                final BlockPos friendLava = lavaSeed.offset(ldx, 0, ldz);
-                if (!isStandableSurfaceLava(level, friendLava)) {
-                    continue;
-                }
-                final ScenicSpot bankSpot = findBestBankForLavaCell(level, friendLava);
-                if (bankSpot != null && bankSpot.score() > bestScore) {
-                    bestScore = bankSpot.score();
-                    best = bankSpot;
-                }
+        for (BlockPos friendLava : pool) {
+            final int lavaNeighbors = countLavaNeighbors(poolSet, friendLava);
+            if (lavaNeighbors < 2) {
+                continue;
+            }
+            final ScenicSpot bankSpot =
+                    findBestBankForLavaCell(level, friendLava, pool.size(), lavaNeighbors);
+            if (bankSpot != null && bankSpot.score() > bestScore) {
+                bestScore = bankSpot.score();
+                best = bankSpot;
             }
         }
         return best;
     }
 
-    private static boolean isStandableSurfaceLava(final ServerLevel level, final BlockPos pos) {
-        if (!isSurfaceLavaSource(level, pos)) {
-            return false;
+    private static int countLavaNeighbors(final Set<Long> poolSet, final BlockPos pos) {
+        int count = 0;
+        for (Direction dir : Direction.Plane.HORIZONTAL) {
+            if (poolSet.contains(pos.relative(dir).asLong())) {
+                count++;
+            }
         }
-        final BlockPos below = pos.below();
-        final BlockState floor = level.getBlockState(below);
-        return floor.isFaceSturdy(level, below, Direction.UP)
-                && !floor.getFluidState().is(FluidTags.LAVA)
-                && isHeadClear(level, pos.above());
+        return count;
     }
 
     private static ScenicSpot findBestBankForLavaCell(
-            final ServerLevel level, final BlockPos friendLava) {
+            final ServerLevel level,
+            final BlockPos friendLava,
+            final int poolSize,
+            final int lavaNeighbors) {
         ScenicSpot best = null;
         int bestScore = Integer.MIN_VALUE;
         final Vec3 friendPos =
@@ -1279,7 +1437,14 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         Math.clamp(
                                 pitchTowards(viewerPos, friendPos), MIN_LAVA_PITCH, MAX_LAVA_PITCH);
                 final int score =
-                        desertLavaScore(level, viewerFeet, friendLava.getY(), camDirX, camDirZ);
+                        desertLavaScore(
+                                level,
+                                viewerFeet,
+                                friendLava.getY(),
+                                camDirX,
+                                camDirZ,
+                                poolSize,
+                                lavaNeighbors);
                 if (score > bestScore) {
                     bestScore = score;
                     best =
@@ -1301,16 +1466,20 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             final BlockPos viewerFeet,
             final int lavaY,
             final double dirX,
-            final double dirZ) {
+            final double dirZ,
+            final int poolSize,
+            final int lavaNeighbors) {
         int score = scenicScore(level, viewerFeet, dirX, dirZ, EnumBiomeKind.DESERT);
+        score += poolSize * LAVA_POOL_SIZE_WEIGHT;
+        score += lavaNeighbors * LAVA_NEIGHBOR_WEIGHT;
         if (viewerFeet.getY() > lavaY) {
             score += LAVA_OVERLOOK_BONUS;
         }
         final double perpX = -dirZ;
         final double perpZ = dirX;
         int visibleLava = 0;
-        for (int dist = 2; dist <= LAVA_BANK_SCAN_RADIUS + 2; dist++) {
-            for (int side = -LAVA_CLUSTER_RADIUS; side <= LAVA_CLUSTER_RADIUS; side++) {
+        for (int dist = 2; dist <= LAVA_BANK_SCAN_RADIUS + 4; dist++) {
+            for (int side = -LAVA_VISIBLE_SCAN_SIDE; side <= LAVA_VISIBLE_SCAN_SIDE; side++) {
                 final int sx = (int) Math.floor(viewerFeet.getX() + dirX * dist + perpX * side);
                 final int sz = (int) Math.floor(viewerFeet.getZ() + dirZ * dist + perpZ * side);
                 if (isSurfaceLavaSource(level, new BlockPos(sx, lavaY, sz))) {
@@ -1564,6 +1733,8 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             ScenicSpot snowyTaiga,
             ScenicSpot badlands,
             ScenicSpot desertLavaLake) {}
+
+    private record LavaPoolCandidate(ScenicSpot spot, int poolSize) {}
 
     private record ScenicSpot(
             Vec3 viewerPos,
