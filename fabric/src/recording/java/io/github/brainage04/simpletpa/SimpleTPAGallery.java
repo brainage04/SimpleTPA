@@ -160,11 +160,14 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final int CHUNK_SIZE = 16;
     private static final int CHUNK_CENTER_QUART = 2;
     private static final int LAVA_POOL_MAX_EXTENT = 16;
+    private static final int MIN_LAVA_SEARCH_RINGS = 16;
     private static final int MIN_LAVA_LAKE_BLOCKS = 24;
     private static final int PREFERRED_LAVA_LAKE_BLOCKS = 40;
+    private static final int MIN_LAVA_NEIGHBORS = 2;
     private static final int LAVA_POOL_SIZE_WEIGHT = 25;
     private static final int LAVA_NEIGHBOR_WEIGHT = 15;
     private static final int LAVA_BANK_SCAN_RADIUS = 13;
+    private static final int LAVA_VISIBLE_SCAN_MARGIN = 4;
     private static final int LAVA_VISIBLE_SCAN_SIDE = 7;
     private static final int LAVA_VISIBLE_WEIGHT = 10;
     private static final int LAVA_OVERLOOK_BONUS = 18;
@@ -880,9 +883,12 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         if (!targetName.equalsIgnoreCase(info.getProfile().name())) {
                             continue;
                         }
+                        // Force lazy skinLookup initialization before wrapping
+                        // (PlayerInfo.java:83-88).
                         info.getSkin();
                         try {
-                            final Field lookupField = PlayerInfo.class.getDeclaredField("skinLookup");
+                            final Field lookupField =
+                                    PlayerInfo.class.getDeclaredField("skinLookup");
                             lookupField.setAccessible(true);
                             @SuppressWarnings("unchecked")
                             final Supplier<PlayerSkin> original =
@@ -1253,7 +1259,9 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     }
                 }
             }
-            if (bestOverall != null && bestPoolSize >= PREFERRED_LAVA_LAKE_BLOCKS && ring >= 16) {
+            if (bestOverall != null
+                    && bestPoolSize >= PREFERRED_LAVA_LAKE_BLOCKS
+                    && ring >= MIN_LAVA_SEARCH_RINGS) {
                 break;
             }
         }
@@ -1357,9 +1365,12 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
 
         for (BlockPos friendLava : pool) {
             final int lavaNeighbors = countLavaNeighbors(poolSet, friendLava);
-            if (lavaNeighbors < 2) {
+            if (lavaNeighbors < MIN_LAVA_NEIGHBORS) {
                 continue;
             }
+            // GameTestPlayer sends no client movement packets so ServerGamePacketListenerImpl
+            // keeps it at the teleported surface lava Y without sinking
+            // (ServerGamePacketListenerImpl.java:322-328; RemotePlayer.java:17,43-65).
             final ScenicSpot bankSpot =
                     findBestBankForLavaCell(level, friendLava, pool.size(), lavaNeighbors);
             if (bankSpot != null && bankSpot.score() > bestScore) {
@@ -1478,7 +1489,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         final double perpX = -dirZ;
         final double perpZ = dirX;
         int visibleLava = 0;
-        for (int dist = 2; dist <= LAVA_BANK_SCAN_RADIUS + 4; dist++) {
+        for (int dist = 2; dist <= LAVA_BANK_SCAN_RADIUS + LAVA_VISIBLE_SCAN_MARGIN; dist++) {
             for (int side = -LAVA_VISIBLE_SCAN_SIDE; side <= LAVA_VISIBLE_SCAN_SIDE; side++) {
                 final int sx = (int) Math.floor(viewerFeet.getX() + dirX * dist + perpX * side);
                 final int sz = (int) Math.floor(viewerFeet.getZ() + dirZ * dist + perpZ * side);
