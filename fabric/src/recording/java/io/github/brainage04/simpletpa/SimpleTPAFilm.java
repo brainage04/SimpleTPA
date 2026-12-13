@@ -368,9 +368,9 @@ public final class SimpleTPAFilm {
                 });
         context.waitTicks(10);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(25);
+        ClientGameTestStages.hold(context, 25);
         assertOnGhast(context, server, friend);
-        context.waitTicks(20);
+        ClientGameTestStages.hold(context, 20);
 
         show(context, SHORT_DROP);
         server.runOnServer(
@@ -392,7 +392,7 @@ public final class SimpleTPAFilm {
         typeCommand(context, "tpa " + FRIEND_NAME);
         context.waitTicks(8);
         server.runOnServer(minecraftServer -> stepAside(friend(minecraftServer)));
-        context.waitTicks(30);
+        ClientGameTestStages.hold(context, 30);
 
         show(context, ON_MAGMA);
         server.runOnServer(
@@ -406,7 +406,7 @@ public final class SimpleTPAFilm {
                 });
         context.waitTicks(10);
         typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(35);
+        ClientGameTestStages.hold(context, 35);
 
         show(context, CREATIVE);
         server.runOnServer(
@@ -420,7 +420,7 @@ public final class SimpleTPAFilm {
         typeCommand(context, "tpa " + FRIEND_NAME);
         context.waitTicks(8);
         server.runOnServer(minecraftServer -> stepAside(friend(minecraftServer)));
-        context.waitTicks(30);
+        ClientGameTestStages.hold(context, 30);
         server.runOnServer(
                 minecraftServer ->
                         player(minecraftServer, playerName).setGameMode(GameType.SURVIVAL));
@@ -513,7 +513,7 @@ public final class SimpleTPAFilm {
     private static void typeCommand(final ClientGameTestContext context, final String command) {
         context.setScreen(() -> new ChatScreen("", false));
         context.getInput().typeChars("/" + command);
-        context.waitTicks(COMMAND_VISIBLE_TICKS);
+        ClientGameTestStages.hold(context, COMMAND_VISIBLE_TICKS);
         context.getInput().pressKey(InputConstants.KEY_RETURN);
     }
 
