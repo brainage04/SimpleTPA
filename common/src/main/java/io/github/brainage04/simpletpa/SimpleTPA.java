@@ -6,12 +6,12 @@ import io.github.brainage04.brainagelib.help.ServerModHelpRegistry;
 import io.github.brainage04.simpletpa.command.TPAutoAcceptCommand;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
 import io.github.brainage04.simpletpa.command.core.ModCommands;
+import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
-import io.github.brainage04.simpletpa.data.LegacyGameRule;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
 import io.github.brainage04.simpletpa.event.ModTickEvents;
 import io.github.brainage04.simpletpa.platform.IServerPlatform;
-import net.minecraft.world.level.gamerules.GameRule;
+import java.nio.file.Path;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,18 +20,21 @@ public final class SimpleTPA {
     public static final String MOD_NAME = "SimpleTPA";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     public static final ModFeedback FEEDBACK = ModFeedback.create(MOD_NAME);
-    public static GameRule<Boolean> autoAccept;
 
     private SimpleTPA() {}
 
     public static void initialize(final IServerPlatform platform) {
         LOGGER.info("{} initializing on {}...", MOD_NAME, platform.loaderName());
-        autoAccept = platform.registerAutoAcceptGameRule();
+        final Path configDirectory = platform.configDirectory();
+        SimpleTPAConfigManager.initialize(configDirectory);
         platform.registerCommands(ModCommands::register);
         platform.registerEndServerTick(ModTickEvents::onEndServerTick);
-        platform.registerServerStarting(LegacyGameRule::migrate);
-        platform.registerServerStarted(InstantTpaWhitelist::load);
-        platform.registerServerStarted(SafetyPreference::load);
+        platform.registerServerStarted(
+                server ->
+                        InstantTpaWhitelist.load(
+                                configDirectory.resolve(InstantTpaWhitelist.FILE_NAME)));
+        platform.registerServerStarted(
+                server -> SafetyPreference.load(configDirectory.resolve(SafetyPreference.FILE_NAME)));
         platform.registerPlayerJoin(InstantTpaWhitelist::refreshName);
         platform.registerServerStopping(
                 server -> {
@@ -51,7 +54,7 @@ public final class SimpleTPA {
                         MOD_NAME,
                         "Adds player-to-player teleport requests with persistent automatic-approval lists.",
                         "/simpletpa help",
-                        "/gamerule simpletpa:auto_accept"));
+                        "/simpletpa config"));
         LOGGER.info("{} initialized.", MOD_NAME);
     }
 }

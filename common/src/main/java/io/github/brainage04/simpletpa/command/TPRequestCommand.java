@@ -1,6 +1,7 @@
 package io.github.brainage04.simpletpa.command;
 
 import io.github.brainage04.simpletpa.SimpleTPA;
+import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
 import java.util.ArrayList;
@@ -35,7 +36,7 @@ public class TPRequestCommand {
 
         final TPRequest request = TPRequest.create(to, from, source.getLevel().getGameTime());
 
-        if (source.getServer().getGameRules().get(SimpleTPA.autoAccept)
+        if (SimpleTPAConfigManager.autoAccept()
                 && InstantTpaWhitelist.allows(to, from)) {
             final Optional<String> blocked =
                     canBeMoved(from) ? blockedReason(from, to) : Optional.empty();

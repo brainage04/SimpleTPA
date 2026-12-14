@@ -1,4 +1,0 @@
-{
-	"gamerule.simpletpa.auto_accept": "Auto-accept teleport requests",
-	"gamerule.simpletpa.auto_accept.description": "Lets players' /tpautoaccept whitelist and accept-all teleport requesters to them without asking"
-}

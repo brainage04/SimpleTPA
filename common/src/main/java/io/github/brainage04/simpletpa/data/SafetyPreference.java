@@ -5,13 +5,12 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import io.github.brainage04.brainagelib.storage.JsonFile;
 import io.github.brainage04.simpletpa.SimpleTPA;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.storage.LevelResource;
 
 /**
  * Whether each player's TP requests wait while the drop below the player they teleport to would
@@ -20,6 +19,7 @@ import net.minecraft.world.level.storage.LevelResource;
  * InstantTpaWhitelist}.
  */
 public final class SafetyPreference {
+    public static final String FILE_NAME = "simpletpa-safety.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final TypeToken<Map<String, Boolean>> FILE_TYPE = new TypeToken<>() {};
     private static final Map<UUID, Boolean> REFUSES_DANGEROUS_DROP = new HashMap<>();
@@ -27,8 +27,8 @@ public final class SafetyPreference {
 
     private SafetyPreference() {}
 
-    public static synchronized void load(final MinecraftServer server) {
-        file = safetyFile(server);
+    public static synchronized void load(final Path path) {
+        file = safetyFile(path);
         REFUSES_DANGEROUS_DROP.clear();
 
         if (!(file.load()
@@ -63,11 +63,8 @@ public final class SafetyPreference {
         REFUSES_DANGEROUS_DROP.clear();
     }
 
-    private static JsonFile<Map<String, Boolean>> safetyFile(final MinecraftServer server) {
-        return JsonFile.builder(
-                        server.getWorldPath(LevelResource.ROOT).resolve("simpletpa-safety.json"),
-                        GSON,
-                        FILE_TYPE)
+    private static JsonFile<Map<String, Boolean>> safetyFile(final Path path) {
+        return JsonFile.builder(path, GSON, FILE_TYPE)
                 .description("SimpleTPA safety preferences")
                 .logger(SimpleTPA.LOGGER)
                 .build();

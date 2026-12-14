@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import io.github.brainage04.brainagelib.storage.JsonFile;
 import io.github.brainage04.simpletpa.SimpleTPA;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -18,9 +19,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.storage.LevelResource;
 
 /**
  * Accept-all is an entry whose uuid is {@value #ACCEPT_ALL_MARKER}. Files written before accept-all
@@ -32,6 +31,7 @@ import net.minecraft.world.level.storage.LevelResource;
  * (MinecraftServer.java:700-703,772-775), so a save there would write empty lists over the file.
  */
 public final class InstantTpaWhitelist {
+    public static final String FILE_NAME = "simpletpa-instant-accept-whitelist.json";
     public static final String ACCEPT_ALL_MARKER = "*";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final TypeToken<Map<String, List<Entry>>> FILE_TYPE = new TypeToken<>() {};
@@ -41,8 +41,8 @@ public final class InstantTpaWhitelist {
 
     private InstantTpaWhitelist() {}
 
-    public static synchronized void load(final MinecraftServer server) {
-        file = whitelistFile(server);
+    public static synchronized void load(final Path path) {
+        file = whitelistFile(path);
         WHITELISTS.clear();
         ACCEPT_ALL.clear();
 
@@ -122,12 +122,8 @@ public final class InstantTpaWhitelist {
         ACCEPT_ALL.clear();
     }
 
-    private static JsonFile<Map<String, List<Entry>>> whitelistFile(final MinecraftServer server) {
-        return JsonFile.builder(
-                        server.getWorldPath(LevelResource.ROOT)
-                                .resolve("simpletpa-instant-accept-whitelist.json"),
-                        GSON,
-                        FILE_TYPE)
+    private static JsonFile<Map<String, List<Entry>>> whitelistFile(final Path path) {
+        return JsonFile.builder(path, GSON, FILE_TYPE)
                 .description("SimpleTPA instant accept whitelist")
                 .logger(SimpleTPA.LOGGER)
                 .build();
