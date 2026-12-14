@@ -20,4 +20,4 @@ jobs:
     secrets:
       release_token: ${{ secrets.GITHUB_TOKEN }}
       modrinth_token: ${{ secrets.MODRINTH_TOKEN }}
-      curseforge_token: ${{ secrets.CURSEFORGE_API_KEY }}
+      curseforge_token: ${{ secrets.CURSEFORGE_TOKEN }}
