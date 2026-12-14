@@ -1730,36 +1730,38 @@ public final class SimpleTPAGameTests {
                 });
     }
 
+    /** Runs in one step, because the config is shared with tests that run alongside. */
     public static void acceptAllWhileAutoAcceptDisabled(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    SimpleTPAConfigManager.config().setAutoAccept(false);
-                    at(helper, 1, () -> command(players[1], "tpauto"));
-                    at(helper, 2, () -> command(players[1], "tpauto"));
                     at(
                             helper,
-                            3,
+                            1,
                             () -> {
-                                players[0].setPos(new Vec3(0, 0, 0));
-                                standOnStone(helper, players[1], new Vec3(10, 10, 10));
-                                command(players[0], "tpa " + players[1].getScoreboardName());
-                            });
-                    at(
-                            helper,
-                            5,
-                            () -> {
-                                if (!InstantTpaWhitelist.acceptsAll(players[1])) {
-                                    fail(helper, "accept-all was not turned on");
-                                } else if (!received(
-                                        players[1],
-                                        "[SimpleTPA] It has no effect while auto_accept is disabled in the config.")) {
-                                    fail(helper, "no config note, got " + texts(players[1]));
-                                } else if (!players[0].blockPosition().equals(new BlockPos(0, 0, 0))
-                                        || !pending(players[1], players[0])) {
-                                    fail(helper, "accept-all bypassed auto_accept disabled");
-                                } else {
-                                    succeed(helper);
+                                SimpleTPAConfigManager.config().setAutoAccept(false);
+                                try {
+                                    command(players[1], "tpauto");
+                                    command(players[1], "tpauto");
+                                    players[0].setPos(new Vec3(0, 0, 0));
+                                    standOnStone(helper, players[1], new Vec3(10, 10, 10));
+                                    command(players[0], "tpa " + players[1].getScoreboardName());
+                                    if (!InstantTpaWhitelist.acceptsAll(players[1])) {
+                                        fail(helper, "accept-all was not turned on");
+                                    } else if (!received(
+                                            players[1],
+                                            "[SimpleTPA] It has no effect while auto_accept is disabled in the config.")) {
+                                        fail(helper, "no config note, got " + texts(players[1]));
+                                    } else if (!players[0]
+                                                    .blockPosition()
+                                                    .equals(new BlockPos(0, 0, 0))
+                                            || !pending(players[1], players[0])) {
+                                        fail(helper, "accept-all bypassed auto_accept disabled");
+                                    } else {
+                                        succeed(helper);
+                                    }
+                                } finally {
+                                    SimpleTPAConfigManager.config().setAutoAccept(true);
                                 }
                             });
                 });
@@ -2069,65 +2071,68 @@ public final class SimpleTPAGameTests {
                     final var operator = server.createCommandSourceStack();
                     final Path file = testConfigDirectory.resolve(SimpleTPAConfigManager.FILE_NAME);
 
-                    command(players[0], "simpletpa config auto_accept disable");
-                    if (!SimpleTPAConfigManager.autoAccept()) {
-                        fail(helper, "a player without permission changed the config");
-                        return;
-                    }
-
                     try {
-                        dispatcher.execute("simpletpa config auto_accept disable", operator);
-                        if (SimpleTPAConfigManager.autoAccept()
-                                || !Files.readString(file).contains("\"auto_accept\": false")) {
-                            fail(helper, "disable was not applied and saved: " + readOrEmpty(file));
-                            return;
-                        }
-                        dispatcher.execute("simpletpa config auto_accept toggle", operator);
+                        command(players[0], "simpletpa config auto_accept disable");
                         if (!SimpleTPAConfigManager.autoAccept()) {
-                            fail(helper, "toggle did not turn auto_accept on");
+                            fail(helper, "a player without permission changed the config");
                             return;
                         }
 
-                        Files.writeString(file, "{\"auto_accept\": false}");
-                        dispatcher.execute("simpletpa config reload", operator);
-                        if (SimpleTPAConfigManager.autoAccept()) {
-                            fail(helper, "reload did not read the edited file");
-                            return;
+                        try {
+                            dispatcher.execute("simpletpa config auto_accept disable", operator);
+                            if (SimpleTPAConfigManager.autoAccept()
+                                    || !Files.readString(file).contains("\"auto_accept\": false")) {
+                                fail(helper, "disable was not applied and saved: " + readOrEmpty(file));
+                                return;
+                            }
+                            dispatcher.execute("simpletpa config auto_accept toggle", operator);
+                            if (!SimpleTPAConfigManager.autoAccept()) {
+                                fail(helper, "toggle did not turn auto_accept on");
+                                return;
+                            }
+
+                            Files.writeString(file, "{\"auto_accept\": false}");
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (SimpleTPAConfigManager.autoAccept()) {
+                                fail(helper, "reload did not read the edited file");
+                                return;
+                            }
+
+                            Files.writeString(file, "{\"auto_accept\": \"maybe\"}");
+                            dispatcher.execute("simpletpa config reload", operator);
+                            dispatcher.execute("simpletpa config auto_accept enable", operator);
+                            if (!SimpleTPAConfigManager.autoAccept()
+                                    || !Files.readString(file).equals("{\"auto_accept\": \"maybe\"}")) {
+                                fail(
+                                        helper,
+                                        "a file that failed to load changed the config or was overwritten: "
+                                                + readOrEmpty(file));
+                                return;
+                            }
+                        } catch (CommandSyntaxException | IOException exception) {
+                            throw new IllegalStateException(exception);
                         }
 
-                        Files.writeString(file, "{\"auto_accept\": \"maybe\"}");
-                        dispatcher.execute("simpletpa config reload", operator);
-                        dispatcher.execute("simpletpa config auto_accept enable", operator);
-                        if (!SimpleTPAConfigManager.autoAccept()
-                                || !Files.readString(file).equals("{\"auto_accept\": \"maybe\"}")) {
-                            fail(
-                                    helper,
-                                    "a file that failed to load changed the config or was overwritten: "
-                                            + readOrEmpty(file));
+                        final List<String> offered =
+                                suggestions(operator, "simpletpa config auto_accept ");
+                        if (!offered.containsAll(List.of("status", "enable", "disable", "toggle"))) {
+                            fail(helper, "auto_accept suggested " + offered);
                             return;
                         }
-                    } catch (CommandSyntaxException | IOException exception) {
-                        throw new IllegalStateException(exception);
+                        final List<String> settings = suggestions(operator, "simpletpa config ");
+                        if (!settings.containsAll(
+                                List.of("status", SimpleTPAConfig.AUTO_ACCEPT_KEY, "reload"))) {
+                            fail(helper, "config suggested " + settings);
+                            return;
+                        }
+                    } finally {
+                        try {
+                            Files.writeString(file, "{}");
+                        } catch (IOException exception) {
+                            throw new IllegalStateException(exception);
+                        }
+                        SimpleTPAConfigManager.reload();
                     }
-
-                    final List<String> offered =
-                            suggestions(operator, "simpletpa config auto_accept ");
-                    if (!offered.containsAll(List.of("status", "enable", "disable", "toggle"))) {
-                        fail(helper, "auto_accept suggested " + offered);
-                        return;
-                    }
-                    final List<String> settings = suggestions(operator, "simpletpa config ");
-                    if (!settings.containsAll(
-                            List.of("status", SimpleTPAConfig.AUTO_ACCEPT_KEY, "reload"))) {
-                        fail(helper, "config suggested " + settings);
-                        return;
-                    }
-                    try {
-                        Files.writeString(file, "{}");
-                    } catch (IOException exception) {
-                        throw new IllegalStateException(exception);
-                    }
-                    SimpleTPAConfigManager.reload();
                     succeed(helper);
                 });
     }
@@ -2254,7 +2259,7 @@ public final class SimpleTPAGameTests {
 
     /**
      * Points the config and both player stores at a temporary directory, once, so no test writes
-     * the config directory of the run, and gives every test the default config.
+     * the config directory of the run.
      */
     private static synchronized void isolateStores() {
         if (testConfigDirectory == null) {
@@ -2269,7 +2274,6 @@ public final class SimpleTPAGameTests {
             InstantTpaWhitelist.load(directory.resolve(InstantTpaWhitelist.FILE_NAME));
             SafetyPreference.load(directory.resolve(SafetyPreference.FILE_NAME));
         }
-        SimpleTPAConfigManager.config().setAutoAccept(true);
     }
 
     private static Path whitelistFile() {
