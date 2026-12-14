@@ -97,12 +97,11 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final int SCREENSHOT_WIDTH = 1920;
     private static final int SCREENSHOT_HEIGHT = 1080;
     private static final int GALLERY_GUI_SCALE = 3;
-    private static final int GALLERY_VIEW_DISTANCE = 10;
+    private static final int GALLERY_VIEW_DISTANCE = 32;
     private static final int GALLERY_SIMULATION_DISTANCE = 8;
-    // Radius viewDistance - 1 loads the outer visible ring so distant hills and trees do not clip
-    // into sky gaps after cross-biome teleports (ChunkTrackingView.java:71-80 still includes
-    // dx^2+dz^2<=81).
-    private static final int CHUNK_WINDOW_RADIUS = GALLERY_VIEW_DISTANCE - 1;
+    // The window is the 9-chunk radius the gallery waited for at distance 10. A window of
+    // GALLERY_VIEW_DISTANCE - 1 would wait for 63 x 63 chunks before every shot.
+    private static final int CHUNK_WINDOW_RADIUS = 9;
     private static final int TELEPORT_SYNC_TIMEOUT_TICKS = 100;
     private static final int CHUNK_WAIT_TIMEOUT_TICKS = 600;
     private static final int RENDER_STABLE_TICKS = 8;
@@ -111,7 +110,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final int HELD_ITEM_TOOLTIP_FADE_TICKS = 45;
     private static final int MAX_PLAYERS = 4;
 
-    private static final int MORNING_TIME = 3000;
+    private static final int DAYTIME_TICKS = 6000;
     private static final float PLAYER_PITCH = 7.0F;
     private static final float MIN_LAVA_PITCH = 6.0F;
     private static final float MAX_LAVA_PITCH = 16.0F;
@@ -525,7 +524,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         server.getCommands()
                 .performPrefixedCommand(
                         server.createCommandSourceStack().withSuppressedOutput(),
-                        "time set " + MORNING_TIME);
+                        "time set " + DAYTIME_TICKS);
         server.getCommands()
                 .performPrefixedCommand(
                         server.createCommandSourceStack().withSuppressedOutput(), "weather clear");
