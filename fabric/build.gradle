@@ -54,7 +54,6 @@ def prepareGalleryRun = tasks.register('prepareGalleryRun') {
 		options.put("biomeBlendRadius", "2")
 		options.put("entityDistanceScaling", "1.0")
 		options.put("mipmapLevels", "4")
-		options.put("chatWidth", "0.64")
 		def contents = options.collect { k, v -> "${k}:${v}" }.join("\n") + "\n"
 		java.nio.file.Files.writeString(runPath.resolve('options.txt'), contents)
 	}
