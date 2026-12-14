@@ -203,4 +203,9 @@ public class SimpleTPAGameTest {
     public void configCommands(final GameTestHelper helper) {
         SimpleTPAGameTests.configCommands(helper);
     }
+
+    @GameTest
+    public void reloadReadsPlayerFiles(final GameTestHelper helper) {
+        SimpleTPAGameTests.reloadReadsPlayerFiles(helper);
+    }
 }

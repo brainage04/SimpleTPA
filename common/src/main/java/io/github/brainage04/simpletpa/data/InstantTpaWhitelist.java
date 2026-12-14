@@ -24,7 +24,8 @@ import net.minecraft.server.level.ServerPlayer;
 /**
  * Accept-all is an entry whose uuid is {@value #ACCEPT_ALL_MARKER}. Files written before accept-all
  * existed load unchanged, and older versions skip the marker entry because it is not a valid UUID.
- * A file that fails to load is never overwritten; changes then apply until the server stops.
+ * A file that fails to load keeps the lists in memory and is never overwritten, so changes then
+ * apply until the server stops or a later {@link #reload} succeeds.
  *
  * <p>Nothing is saved unless {@link #load} ran in this server run. Fabric fires SERVER_STOPPING at
  * the head of {@code stopServer}, which vanilla also calls when the start failed
@@ -38,20 +39,40 @@ public final class InstantTpaWhitelist {
     private static final Map<UUID, Map<UUID, String>> WHITELISTS = new HashMap<>();
     private static final Set<UUID> ACCEPT_ALL = new HashSet<>();
     private static JsonFile<Map<String, List<Entry>>> file;
+    private static boolean reloadFailed;
 
     private InstantTpaWhitelist() {}
 
-    public static synchronized void load(final Path path) {
+    public static synchronized boolean load(final Path path) {
         file = whitelistFile(path);
-        WHITELISTS.clear();
-        ACCEPT_ALL.clear();
+        reloadFailed = false;
+        return reload();
+    }
 
-        if (!(file.load()
+    /**
+     * Re-reads the file, and returns whether it loaded. A file that fails to load keeps the lists
+     * and blocks {@link #save} until a later reload succeeds; a missing file keeps the lists.
+     */
+    public static synchronized boolean reload() {
+        if (file == null) {
+            return false;
+        }
+
+        final JsonFile.LoadResult<Map<String, List<Entry>>> result = file.load();
+        if (result instanceof JsonFile.LoadResult.Missing<Map<String, List<Entry>>>) {
+            reloadFailed = false;
+            return true;
+        }
+        if (!(result
                 instanceof
                 JsonFile.LoadResult.Loaded<Map<String, List<Entry>>>(
                         Map<String, List<Entry>> saved))) {
-            return;
+            reloadFailed = true;
+            return false;
         }
+        reloadFailed = false;
+        WHITELISTS.clear();
+        ACCEPT_ALL.clear();
 
         for (Map.Entry<String, List<Entry>> ownerEntry : saved.entrySet()) {
             final UUID ownerId = parseUuid(ownerEntry.getKey());
@@ -83,10 +104,11 @@ public final class InstantTpaWhitelist {
                 WHITELISTS.put(ownerId, allowedPlayers);
             }
         }
+        return true;
     }
 
     public static synchronized boolean save() {
-        if (file == null) {
+        if (file == null || reloadFailed) {
             return false;
         }
 
@@ -118,6 +140,7 @@ public final class InstantTpaWhitelist {
     /** Forgets the loaded file and lists, so nothing is saved until the next {@link #load}. */
     public static synchronized void unload() {
         file = null;
+        reloadFailed = false;
         WHITELISTS.clear();
         ACCEPT_ALL.clear();
     }

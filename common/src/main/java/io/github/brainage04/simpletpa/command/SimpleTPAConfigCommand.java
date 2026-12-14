@@ -6,6 +6,8 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfig;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
+import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
+import io.github.brainage04.simpletpa.data.SafetyPreference;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 
@@ -83,19 +85,41 @@ public final class SimpleTPAConfigCommand {
     }
 
     private static int reload(final CommandSourceStack source) {
-        if (!SimpleTPAConfigManager.reload()) {
-            return SimpleTPA.FEEDBACK.failure(
+        int result = 1;
+        if (SimpleTPAConfigManager.reload()) {
+            SimpleTPA.FEEDBACK.success(
+                    source,
+                    "Reloaded %s. %s is %s.",
+                    false,
+                    SimpleTPAConfigManager.FILE_NAME,
+                    SimpleTPAConfig.AUTO_ACCEPT_KEY,
+                    state(SimpleTPAConfigManager.autoAccept()));
+        } else {
+            result = SimpleTPA.FEEDBACK.failure(
                     source,
                     "Could not reload %s. The current settings were kept.",
                     SimpleTPAConfigManager.FILE_NAME);
         }
-        return SimpleTPA.FEEDBACK.success(
+        result =
+                Math.min(
+                        result,
+                        reloadStore(source, SafetyPreference.FILE_NAME, SafetyPreference.reload()));
+        return Math.min(
+                result,
+                reloadStore(
+                        source, InstantTpaWhitelist.FILE_NAME, InstantTpaWhitelist.reload()));
+    }
+
+    private static int reloadStore(
+            final CommandSourceStack source, final String fileName, final boolean reloaded) {
+        if (reloaded) {
+            return SimpleTPA.FEEDBACK.success(source, "Reloaded %s.", false, fileName);
+        }
+        return SimpleTPA.FEEDBACK.failure(
                 source,
-                "Reloaded %s. %s is %s.",
-                false,
-                SimpleTPAConfigManager.FILE_NAME,
-                SimpleTPAConfig.AUTO_ACCEPT_KEY,
-                state(SimpleTPAConfigManager.autoAccept()));
+                "Could not reload %s. The current values were kept and %s is not saved until a reload succeeds.",
+                fileName,
+                fileName);
     }
 
     private static String state(final boolean enabled) {

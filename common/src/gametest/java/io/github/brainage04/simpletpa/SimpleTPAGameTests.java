@@ -10,6 +10,7 @@ import io.github.brainage04.brainagelib.help.ServerModHelpRegistry;
 import io.github.brainage04.simpletpa.command.Landing;
 import io.github.brainage04.simpletpa.command.TPAutoAcceptCommand;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
+import io.github.brainage04.simpletpa.command.TPSafetyCommand;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfig;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
@@ -2132,6 +2133,81 @@ public final class SimpleTPAGameTests {
                             throw new IllegalStateException(exception);
                         }
                         SimpleTPAConfigManager.reload();
+                    }
+                    succeed(helper);
+                });
+    }
+
+    /**
+     * Hand edits to the player files apply on reload, and a broken edit keeps the lists in memory
+     * and is never saved over. Runs in one step and restores both files afterwards.
+     */
+    public static void reloadReadsPlayerFiles(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final var server = helper.getLevel().getServer();
+                    final var dispatcher = server.getCommands().getDispatcher();
+                    final var operator = server.createCommandSourceStack();
+                    final Path whitelist = whitelistFile();
+                    final Path safety = testConfigDirectory.resolve(SafetyPreference.FILE_NAME);
+                    final UUID friend = UUID.fromString("00000000-0000-4000-8000-000000000002");
+                    try {
+                        InstantTpaWhitelist.save();
+                        SafetyPreference.save();
+                        final byte[] originalWhitelist = Files.readAllBytes(whitelist);
+                        final byte[] originalSafety = Files.readAllBytes(safety);
+                        try {
+                            Files.writeString(
+                                    whitelist,
+                                    "{\""
+                                            + players[0].getUUID()
+                                            + "\": [{\"uuid\": \""
+                                            + friend
+                                            + "\", \"name\": \"handEdited\"}]}");
+                            Files.writeString(
+                                    safety, "{\"" + players[0].getUUID() + "\": false}");
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (!InstantTpaWhitelist.list(players[0]).equals(List.of("handEdited"))
+                                    || SafetyPreference.refusesDangerousDrop(players[0])) {
+                                fail(helper, "reload did not apply the hand edited player files");
+                                return;
+                            }
+
+                            final byte[] broken =
+                                    "{broken".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                            Files.write(whitelist, broken);
+                            Files.write(safety, broken);
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (!InstantTpaWhitelist.list(players[0]).equals(List.of("handEdited"))
+                                    || SafetyPreference.refusesDangerousDrop(players[0])) {
+                                fail(helper, "a failed reload changed the values in memory");
+                                return;
+                            }
+                            if (TPAutoAcceptCommand.add(
+                                            players[0].createCommandSourceStack(), players[1])
+                                    != -1) {
+                                fail(helper, "adding after a failed reload reported success");
+                                return;
+                            }
+                            if (TPSafetyCommand.set(players[0].createCommandSourceStack(), true)
+                                    != -1) {
+                                fail(helper, "/tpasafety after a failed reload reported success");
+                                return;
+                            }
+                            if (!Arrays.equals(Files.readAllBytes(whitelist), broken)
+                                    || !Arrays.equals(Files.readAllBytes(safety), broken)) {
+                                fail(helper, "a file that failed to reload was overwritten");
+                                return;
+                            }
+                        } finally {
+                            Files.write(whitelist, originalWhitelist);
+                            Files.write(safety, originalSafety);
+                            InstantTpaWhitelist.reload();
+                            SafetyPreference.reload();
+                        }
+                    } catch (CommandSyntaxException | IOException exception) {
+                        throw new IllegalStateException(exception);
                     }
                     succeed(helper);
                 });

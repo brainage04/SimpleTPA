@@ -125,6 +125,7 @@ public final class NeoForgeServerGameTests {
         register(event, "add_wildcard_rejected", SimpleTPAGameTests::addWildcardRejected);
         register(event, "combined_server_help", SimpleTPAGameTests::combinedServerHelp);
         register(event, "config_commands", SimpleTPAGameTests::configCommands);
+        register(event, "reload_reads_player_files", SimpleTPAGameTests::reloadReadsPlayerFiles);
         register(
                 event,
                 "brainagelib_dependency_stops_below_next_major",

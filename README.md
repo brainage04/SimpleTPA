@@ -36,15 +36,14 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - `/tpauto` - short for `/tpautoaccept`, with all the same subcommands
 - `/tpasafety [on | off]` - `on` makes your requests wait while the player you teleport to is in the air above a long drop and tells you why, `off` lets them through so you fall when you arrive, and without an argument it prints which one is set
 - `/simpletpa config [status]` - shows every setting (operators only)
-- `/simpletpa config auto_accept [status]` - shows whether players on an "auto-accept" whitelist, and players with accept-all on, teleport instantly (operators only)
-- `/simpletpa config auto_accept <enable|disable|toggle>` - changes it and saves the config (operators only)
-- `/simpletpa config reload` - re-reads `simpletpa.json` (operators only)
+- `/simpletpa config auto_accept [status|enable|disable|toggle]` - shows or changes whether players on an "auto-accept" whitelist, and players with accept-all on, teleport instantly, and saves the change (operators only)
+- `/simpletpa config reload` - re-reads all three config files and reports each result (operators only)
 
 SimpleTPA also uses the `/servermods` commands of [BrainageLib](https://github.com/brainage04/BrainageLib#commands).
 
 ## Config
 
-`config/simpletpa.json` holds the server-wide setting. Edits to the file apply with `/simpletpa config reload`.
+`config/simpletpa.json` holds the server-wide setting. Edits to any of the three files apply with `/simpletpa config reload`. A file that fails to load keeps its current values and is not saved over until a reload succeeds.
 
 - **auto_accept**: whether whitelisted and accept-all requesters teleport instantly (default `true`)
 

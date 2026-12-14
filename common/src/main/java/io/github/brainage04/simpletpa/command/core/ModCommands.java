@@ -116,7 +116,7 @@ public final class ModCommands {
                 .line("/simpletpa config [status] - operators: show the settings")
                 .line(
                         "/simpletpa config auto_accept [status|enable|disable|toggle] - operators: show or change whether whitelisted and accept-all requests teleport instantly")
-                .line("/simpletpa config reload - operators: re-read simpletpa.json")
+                .line("/simpletpa config reload - operators: re-read simpletpa.json and the two player files")
                 .register(dispatcher);
     }
 

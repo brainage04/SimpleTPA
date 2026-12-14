@@ -9,10 +9,6 @@ import io.github.brainage04.brainagelib.storage.ConfigFile;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import java.nio.file.Path;
 
-/**
- * The {@code simpletpa.json} settings. A file that fails to load keeps the values in effect and is
- * not overwritten until a later reload succeeds; changes made meanwhile apply for the session only.
- */
 public final class SimpleTPAConfigManager {
     public static final String FILE_NAME = "simpletpa.json";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();

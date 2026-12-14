@@ -290,8 +290,11 @@ public final class SimpleTPAFilm {
             final String playerName) {
         show(context, AUTO_ACCEPT);
         server.runOnServer(
-                minecraftServer ->
-                        placeActors(player(minecraftServer, playerName), friend(minecraftServer)));
+                minecraftServer -> {
+                    InstantTpaWhitelist.clear(player(minecraftServer, playerName));
+                    InstantTpaWhitelist.clear(friend(minecraftServer));
+                    placeActors(player(minecraftServer, playerName), friend(minecraftServer));
+                });
         context.waitTicks(10);
         typeCommand(context, "tpautoaccept add " + FRIEND_NAME);
         context.waitTicks(25);

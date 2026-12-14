@@ -24,20 +24,40 @@ public final class SafetyPreference {
     private static final TypeToken<Map<String, Boolean>> FILE_TYPE = new TypeToken<>() {};
     private static final Map<UUID, Boolean> REFUSES_DANGEROUS_DROP = new HashMap<>();
     private static JsonFile<Map<String, Boolean>> file;
+    private static boolean reloadFailed;
 
     private SafetyPreference() {}
 
-    public static synchronized void load(final Path path) {
+    public static synchronized boolean load(final Path path) {
         file = safetyFile(path);
-        REFUSES_DANGEROUS_DROP.clear();
+        reloadFailed = false;
+        return reload();
+    }
 
-        if (!(file.load()
+    /**
+     * Re-reads the file, and returns whether it loaded. A file that fails to load keeps the
+     * choices and blocks {@link #save} until a later reload succeeds; a missing file keeps them.
+     */
+    public static synchronized boolean reload() {
+        if (file == null) {
+            return false;
+        }
+
+        final JsonFile.LoadResult<Map<String, Boolean>> result = file.load();
+        if (result instanceof JsonFile.LoadResult.Missing<Map<String, Boolean>>) {
+            reloadFailed = false;
+            return true;
+        }
+        if (!(result
                         instanceof
                         JsonFile.LoadResult.Loaded<Map<String, Boolean>>(
                                 Map<String, Boolean> saved))
                 || saved == null) {
-            return;
+            reloadFailed = true;
+            return false;
         }
+        reloadFailed = false;
+        REFUSES_DANGEROUS_DROP.clear();
 
         for (Map.Entry<String, Boolean> entry : saved.entrySet()) {
             final UUID player = parseUuid(entry.getKey());
@@ -45,10 +65,11 @@ public final class SafetyPreference {
                 REFUSES_DANGEROUS_DROP.put(player, entry.getValue());
             }
         }
+        return true;
     }
 
     public static synchronized boolean save() {
-        if (file == null) {
+        if (file == null || reloadFailed) {
             return false;
         }
 
@@ -60,6 +81,7 @@ public final class SafetyPreference {
     /** Forgets the loaded file and choices, so nothing is saved until the next {@link #load}. */
     public static synchronized void unload() {
         file = null;
+        reloadFailed = false;
         REFUSES_DANGEROUS_DROP.clear();
     }
 
