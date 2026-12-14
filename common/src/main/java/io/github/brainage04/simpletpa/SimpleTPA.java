@@ -34,7 +34,8 @@ public final class SimpleTPA {
                         InstantTpaWhitelist.load(
                                 configDirectory.resolve(InstantTpaWhitelist.FILE_NAME)));
         platform.registerServerStarted(
-                server -> SafetyPreference.load(configDirectory.resolve(SafetyPreference.FILE_NAME)));
+                server ->
+                        SafetyPreference.load(configDirectory.resolve(SafetyPreference.FILE_NAME)));
         platform.registerPlayerJoin(InstantTpaWhitelist::refreshName);
         platform.registerServerStopping(
                 server -> {

@@ -4,6 +4,7 @@ import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.brainage04.simpletpa.SimpleTPA;
+import io.github.brainage04.simpletpa.config.ReloadResult;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfig;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
@@ -11,7 +12,6 @@ import io.github.brainage04.simpletpa.data.SafetyPreference;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 
-/** The operator-only {@code /simpletpa config} commands. */
 public final class SimpleTPAConfigCommand {
     private static final String STATUS = "status";
 
@@ -85,41 +85,29 @@ public final class SimpleTPAConfigCommand {
     }
 
     private static int reload(final CommandSourceStack source) {
-        int result = 1;
-        if (SimpleTPAConfigManager.reload()) {
-            SimpleTPA.FEEDBACK.success(
-                    source,
-                    "Reloaded %s. %s is %s.",
-                    false,
-                    SimpleTPAConfigManager.FILE_NAME,
-                    SimpleTPAConfig.AUTO_ACCEPT_KEY,
-                    state(SimpleTPAConfigManager.autoAccept()));
-        } else {
-            result = SimpleTPA.FEEDBACK.failure(
-                    source,
-                    "Could not reload %s. The current settings were kept.",
-                    SimpleTPAConfigManager.FILE_NAME);
-        }
-        result =
-                Math.min(
-                        result,
-                        reloadStore(source, SafetyPreference.FILE_NAME, SafetyPreference.reload()));
         return Math.min(
-                result,
-                reloadStore(
-                        source, InstantTpaWhitelist.FILE_NAME, InstantTpaWhitelist.reload()));
+                reloaded(source, SimpleTPAConfigManager.FILE_NAME, SimpleTPAConfigManager.reload()),
+                Math.min(
+                        reloaded(source, SafetyPreference.FILE_NAME, SafetyPreference.reload()),
+                        reloaded(
+                                source,
+                                InstantTpaWhitelist.FILE_NAME,
+                                InstantTpaWhitelist.reload())));
     }
 
-    private static int reloadStore(
-            final CommandSourceStack source, final String fileName, final boolean reloaded) {
-        if (reloaded) {
-            return SimpleTPA.FEEDBACK.success(source, "Reloaded %s.", false, fileName);
-        }
-        return SimpleTPA.FEEDBACK.failure(
-                source,
-                "Could not reload %s. The current values were kept and %s is not saved until a reload succeeds.",
-                fileName,
-                fileName);
+    private static int reloaded(
+            final CommandSourceStack source, final String fileName, final ReloadResult result) {
+        return switch (result) {
+            case LOADED -> SimpleTPA.FEEDBACK.success(source, "Reloaded %s.", false, fileName);
+            case RECREATED ->
+                    SimpleTPA.FEEDBACK.success(
+                            source, "%s was missing and has been recreated.", false, fileName);
+            case FAILED ->
+                    SimpleTPA.FEEDBACK.failure(
+                            source,
+                            "Could not reload %s. The current values were kept and the file is not saved until a reload succeeds.",
+                            fileName);
+        };
     }
 
     private static String state(final boolean enabled) {

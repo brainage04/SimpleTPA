@@ -2052,7 +2052,8 @@ public final class SimpleTPAGameTests {
                         entry ->
                                 entry.modId().equals(SimpleTPA.MOD_ID)
                                         && entry.helpCommand().equals("/simpletpa help")
-                                        && "/simpletpa config".equals(entry.adminConfigCommand()))) {
+                                        && "/simpletpa config"
+                                                .equals(entry.adminConfigCommand()))) {
             succeed(helper);
         } else {
             fail(helper, "missing help");
@@ -2083,7 +2084,9 @@ public final class SimpleTPAGameTests {
                             dispatcher.execute("simpletpa config auto_accept disable", operator);
                             if (SimpleTPAConfigManager.autoAccept()
                                     || !Files.readString(file).contains("\"auto_accept\": false")) {
-                                fail(helper, "disable was not applied and saved: " + readOrEmpty(file));
+                                fail(
+                                        helper,
+                                        "disable was not applied and saved: " + readOrEmpty(file));
                                 return;
                             }
                             dispatcher.execute("simpletpa config auto_accept toggle", operator);
@@ -2103,7 +2106,8 @@ public final class SimpleTPAGameTests {
                             dispatcher.execute("simpletpa config reload", operator);
                             dispatcher.execute("simpletpa config auto_accept enable", operator);
                             if (!SimpleTPAConfigManager.autoAccept()
-                                    || !Files.readString(file).equals("{\"auto_accept\": \"maybe\"}")) {
+                                    || !Files.readString(file)
+                                            .equals("{\"auto_accept\": \"maybe\"}")) {
                                 fail(
                                         helper,
                                         "a file that failed to load changed the config or was overwritten: "
@@ -2116,7 +2120,8 @@ public final class SimpleTPAGameTests {
 
                         final List<String> offered =
                                 suggestions(operator, "simpletpa config auto_accept ");
-                        if (!offered.containsAll(List.of("status", "enable", "disable", "toggle"))) {
+                        if (!offered.containsAll(
+                                List.of("status", "enable", "disable", "toggle"))) {
                             fail(helper, "auto_accept suggested " + offered);
                             return;
                         }
@@ -2165,8 +2170,7 @@ public final class SimpleTPAGameTests {
                                             + "\": [{\"uuid\": \""
                                             + friend
                                             + "\", \"name\": \"handEdited\"}]}");
-                            Files.writeString(
-                                    safety, "{\"" + players[0].getUUID() + "\": false}");
+                            Files.writeString(safety, "{\"" + players[0].getUUID() + "\": false}");
                             dispatcher.execute("simpletpa config reload", operator);
                             if (!InstantTpaWhitelist.list(players[0]).equals(List.of("handEdited"))
                                     || SafetyPreference.refusesDangerousDrop(players[0])) {
@@ -2198,6 +2202,17 @@ public final class SimpleTPAGameTests {
                             if (!Arrays.equals(Files.readAllBytes(whitelist), broken)
                                     || !Arrays.equals(Files.readAllBytes(safety), broken)) {
                                 fail(helper, "a file that failed to reload was overwritten");
+                                return;
+                            }
+
+                            Files.delete(whitelist);
+                            Files.delete(safety);
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (!Files.exists(whitelist)
+                                    || !Files.exists(safety)
+                                    || !InstantTpaWhitelist.list(players[0]).isEmpty()
+                                    || !SafetyPreference.refusesDangerousDrop(players[0])) {
+                                fail(helper, "reload did not recreate the missing player files");
                                 return;
                             }
                         } finally {

@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import io.github.brainage04.brainagelib.storage.JsonFile;
 import io.github.brainage04.simpletpa.SimpleTPA;
+import io.github.brainage04.simpletpa.config.ReloadResult;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
@@ -24,39 +25,35 @@ public final class SafetyPreference {
     private static final TypeToken<Map<String, Boolean>> FILE_TYPE = new TypeToken<>() {};
     private static final Map<UUID, Boolean> REFUSES_DANGEROUS_DROP = new HashMap<>();
     private static JsonFile<Map<String, Boolean>> file;
-    private static boolean reloadFailed;
 
     private SafetyPreference() {}
 
-    public static synchronized boolean load(final Path path) {
+    public static synchronized ReloadResult load(final Path path) {
         file = safetyFile(path);
-        reloadFailed = false;
         return reload();
     }
 
     /**
-     * Re-reads the file, and returns whether it loaded. A file that fails to load keeps the
-     * choices and blocks {@link #save} until a later reload succeeds; a missing file keeps them.
+     * Re-reads the file. A file that fails to load keeps the choices and is not saved over until a
+     * later reload succeeds; a missing file is recreated empty.
      */
-    public static synchronized boolean reload() {
+    public static synchronized ReloadResult reload() {
         if (file == null) {
-            return false;
+            return ReloadResult.FAILED;
         }
 
         final JsonFile.LoadResult<Map<String, Boolean>> result = file.load();
         if (result instanceof JsonFile.LoadResult.Missing<Map<String, Boolean>>) {
-            reloadFailed = false;
-            return true;
+            REFUSES_DANGEROUS_DROP.clear();
+            return save() ? ReloadResult.RECREATED : ReloadResult.FAILED;
         }
         if (!(result
                         instanceof
                         JsonFile.LoadResult.Loaded<Map<String, Boolean>>(
                                 Map<String, Boolean> saved))
                 || saved == null) {
-            reloadFailed = true;
-            return false;
+            return ReloadResult.FAILED;
         }
-        reloadFailed = false;
         REFUSES_DANGEROUS_DROP.clear();
 
         for (Map.Entry<String, Boolean> entry : saved.entrySet()) {
@@ -65,11 +62,11 @@ public final class SafetyPreference {
                 REFUSES_DANGEROUS_DROP.put(player, entry.getValue());
             }
         }
-        return true;
+        return ReloadResult.LOADED;
     }
 
     public static synchronized boolean save() {
-        if (file == null || reloadFailed) {
+        if (file == null) {
             return false;
         }
 
@@ -81,7 +78,6 @@ public final class SafetyPreference {
     /** Forgets the loaded file and choices, so nothing is saved until the next {@link #load}. */
     public static synchronized void unload() {
         file = null;
-        reloadFailed = false;
         REFUSES_DANGEROUS_DROP.clear();
     }
 

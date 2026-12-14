@@ -36,8 +36,7 @@ public class TPRequestCommand {
 
         final TPRequest request = TPRequest.create(to, from, source.getLevel().getGameTime());
 
-        if (SimpleTPAConfigManager.autoAccept()
-                && InstantTpaWhitelist.allows(to, from)) {
+        if (SimpleTPAConfigManager.autoAccept() && InstantTpaWhitelist.allows(to, from)) {
             final Optional<String> blocked =
                     canBeMoved(from) ? blockedReason(from, to) : Optional.empty();
             if (blocked.isEmpty()) {

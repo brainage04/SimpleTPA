@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import io.github.brainage04.brainagelib.storage.JsonFile;
 import io.github.brainage04.simpletpa.SimpleTPA;
+import io.github.brainage04.simpletpa.config.ReloadResult;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -24,8 +25,7 @@ import net.minecraft.server.level.ServerPlayer;
 /**
  * Accept-all is an entry whose uuid is {@value #ACCEPT_ALL_MARKER}. Files written before accept-all
  * existed load unchanged, and older versions skip the marker entry because it is not a valid UUID.
- * A file that fails to load keeps the lists in memory and is never overwritten, so changes then
- * apply until the server stops or a later {@link #reload} succeeds.
+ * A file that fails to load is never overwritten; changes then apply until the server stops.
  *
  * <p>Nothing is saved unless {@link #load} ran in this server run. Fabric fires SERVER_STOPPING at
  * the head of {@code stopServer}, which vanilla also calls when the start failed
@@ -39,38 +39,35 @@ public final class InstantTpaWhitelist {
     private static final Map<UUID, Map<UUID, String>> WHITELISTS = new HashMap<>();
     private static final Set<UUID> ACCEPT_ALL = new HashSet<>();
     private static JsonFile<Map<String, List<Entry>>> file;
-    private static boolean reloadFailed;
 
     private InstantTpaWhitelist() {}
 
-    public static synchronized boolean load(final Path path) {
+    public static synchronized ReloadResult load(final Path path) {
         file = whitelistFile(path);
-        reloadFailed = false;
         return reload();
     }
 
     /**
-     * Re-reads the file, and returns whether it loaded. A file that fails to load keeps the lists
-     * and blocks {@link #save} until a later reload succeeds; a missing file keeps the lists.
+     * Re-reads the file. A file that fails to load keeps the lists and is not saved over until a
+     * later reload succeeds; a missing file is recreated empty.
      */
-    public static synchronized boolean reload() {
+    public static synchronized ReloadResult reload() {
         if (file == null) {
-            return false;
+            return ReloadResult.FAILED;
         }
 
         final JsonFile.LoadResult<Map<String, List<Entry>>> result = file.load();
         if (result instanceof JsonFile.LoadResult.Missing<Map<String, List<Entry>>>) {
-            reloadFailed = false;
-            return true;
+            WHITELISTS.clear();
+            ACCEPT_ALL.clear();
+            return save() ? ReloadResult.RECREATED : ReloadResult.FAILED;
         }
         if (!(result
                 instanceof
                 JsonFile.LoadResult.Loaded<Map<String, List<Entry>>>(
                         Map<String, List<Entry>> saved))) {
-            reloadFailed = true;
-            return false;
+            return ReloadResult.FAILED;
         }
-        reloadFailed = false;
         WHITELISTS.clear();
         ACCEPT_ALL.clear();
 
@@ -104,11 +101,11 @@ public final class InstantTpaWhitelist {
                 WHITELISTS.put(ownerId, allowedPlayers);
             }
         }
-        return true;
+        return ReloadResult.LOADED;
     }
 
     public static synchronized boolean save() {
-        if (file == null || reloadFailed) {
+        if (file == null) {
             return false;
         }
 
@@ -140,7 +137,6 @@ public final class InstantTpaWhitelist {
     /** Forgets the loaded file and lists, so nothing is saved until the next {@link #load}. */
     public static synchronized void unload() {
         file = null;
-        reloadFailed = false;
         WHITELISTS.clear();
         ACCEPT_ALL.clear();
     }

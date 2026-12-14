@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.brainage04.simpletpa.config.ReloadResult;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,7 +43,7 @@ class SimpleTPAConfigManagerTest {
         SimpleTPAConfigManager.initialize(this.directory);
         Files.writeString(file(), "{\"auto_accept\": false}");
 
-        assertTrue(SimpleTPAConfigManager.reload());
+        assertEquals(ReloadResult.LOADED, SimpleTPAConfigManager.reload());
         assertFalse(SimpleTPAConfigManager.autoAccept());
     }
 
@@ -71,7 +72,7 @@ class SimpleTPAConfigManagerTest {
                 }) {
             Files.writeString(file(), invalid);
 
-            assertFalse(SimpleTPAConfigManager.reload(), invalid);
+            assertEquals(ReloadResult.FAILED, SimpleTPAConfigManager.reload(), invalid);
             assertFalse(SimpleTPAConfigManager.autoAccept(), invalid);
         }
     }
@@ -80,14 +81,25 @@ class SimpleTPAConfigManagerTest {
     void fileThatFailedToLoadIsNotOverwrittenUntilAReloadSucceeds() throws IOException {
         SimpleTPAConfigManager.initialize(this.directory);
         Files.writeString(file(), "{broken");
-        assertFalse(SimpleTPAConfigManager.reload());
+        assertEquals(ReloadResult.FAILED, SimpleTPAConfigManager.reload());
 
         assertFalse(SimpleTPAConfigManager.setAutoAccept(false));
         assertFalse(SimpleTPAConfigManager.autoAccept(), "The change applies for the session");
         assertEquals("{broken", Files.readString(file()));
 
         Files.writeString(file(), "{\"auto_accept\": true}");
-        assertTrue(SimpleTPAConfigManager.reload());
+        assertEquals(ReloadResult.LOADED, SimpleTPAConfigManager.reload());
         assertTrue(SimpleTPAConfigManager.setAutoAccept(false));
+    }
+
+    @Test
+    void reloadRecreatesAMissingFileWithTheDefaults() throws IOException {
+        SimpleTPAConfigManager.initialize(this.directory);
+        SimpleTPAConfigManager.setAutoAccept(false);
+        Files.delete(file());
+
+        assertEquals(ReloadResult.RECREATED, SimpleTPAConfigManager.reload());
+        assertTrue(SimpleTPAConfigManager.autoAccept());
+        assertTrue(Files.readString(file()).contains("\"auto_accept\": true"));
     }
 }
