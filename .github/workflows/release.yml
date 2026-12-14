@@ -13,11 +13,11 @@ jobs:
   distribution:
     permissions:
       contents: write
-    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-multiloader-release.yml@v3.8.3
+    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-multiloader-release.yml@v3.8.5
     with:
       modrinth_project_id: ${{ vars.MODRINTH_PROJECT_ID }}
       curseforge_project_id: ${{ vars.CURSEFORGE_PROJECT_ID }}
     secrets:
       release_token: ${{ secrets.GITHUB_TOKEN }}
       modrinth_token: ${{ secrets.MODRINTH_TOKEN }}
-      curseforge_token: ${{ secrets.CURSEFORGE_TOKEN }}
+      curseforge_token: ${{ secrets.CURSEFORGE_API_KEY }}
