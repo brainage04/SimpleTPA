@@ -1,5 +1,8 @@
 import io.github.brainage04.minecraftmodconventions.gradle.production.ClientGameTestOptions
-import io.github.brainage04.minecraftmodconventions.gradle.production.ClientGameTestProductionRunTask
+import io.github.brainage04.minecraftmodconventions.gradle.production.ClientLaunchEnvironment
+import net.fabricmc.loom.task.prod.ClientProductionRunTask
+import org.gradle.process.ExecSpec
+import org.gradle.work.DisableCachingByDefault
 
 workspaceDependencies {
 	siblingMaven('BrainageLib') {
@@ -50,6 +53,7 @@ def prepareGalleryRun = tasks.register('prepareGalleryRun') {
 				ClientGameTestOptions.DEFAULT_CAPTURE_FPS
 		))
 		options.put("renderDistance", "32")
+		options.put("chatWidth", "1.0")
 		options.put("renderClouds", "\"true\"")
 		options.put("biomeBlendRadius", "2")
 		options.put("entityDistanceScaling", "1.0")
@@ -59,16 +63,30 @@ def prepareGalleryRun = tasks.register('prepareGalleryRun') {
 	}
 }
 
-tasks.register('captureGallery', ClientGameTestProductionRunTask) {
+// The aggregate GameTests discover every ClientGameTestProductionRunTask, including manual captures.
+@DisableCachingByDefault(because = 'Captures natural-world screenshots on a headless GPU.')
+abstract class NaturalGalleryProductionRunTask extends ClientProductionRunTask {
+	@Override
+	protected void configureCommand(ExecSpec exec) {
+		super.configureCommand(exec)
+		ClientLaunchEnvironment.useX11(exec)
+		exec.environment('ALSOFT_DRIVERS', 'null')
+	}
+}
+
+tasks.register('captureGallery', NaturalGalleryProductionRunTask) {
 	group = 'verification'
 	description = 'Captures natural-world third-person 1920x1080 gallery screenshots without recorder HUD overlays.'
 	dependsOn(galleryGameTestJar, prepareGalleryRun)
 	runDir.set(galleryRunDir)
 	mods.from(galleryGameTestJar.flatMap { it.archiveFile })
-	runtimeLibraries.from(configurations.named('productionGameTestRuntimeLibraries'))
-	includeRuntimeLibrariesInClasspath()
-	useXVFB.set(true)
-	silenceAudio.set(true)
+	classpath.from(configurations.named('productionGameTestRuntimeLibraries'))
+	outputs.upToDateWhen { false }
+	doFirst {
+		if (!project.ext.has('galleryTerrain')) {
+			throw new GradleException('Use -I ../MinecraftModConventions/scripts/gallery.init.gradle')
+		}
+	}
 	jvmArgs.addAll(
 			'-Dfabric.client.gametest',
 			'-Dfabric.client.gametest.disableNetworkSynchronizer=true',

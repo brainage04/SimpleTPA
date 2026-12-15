@@ -85,7 +85,7 @@ import net.minecraft.world.phys.Vec3;
 public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final String OUTPUT_DIR_PROPERTY = "simpletpa.gallery.outputDir";
     private static final String DEFAULT_OUTPUT_DIR = "build/gallery";
-    private static final String GALLERY_SEED = "8675309";
+    private static final String GALLERY_SEED = System.getProperty("gallery.seed");
 
     // ClientGameTestRecordingHud.HUD_ID (ClientGameTestRecordingHud.java:20) is private with no
     // public hide API; removing the HUD element keeps toast suppression active while hiding the
@@ -155,7 +155,8 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final int SCENIC_HILL_WEIGHT = 2;
     private static final int SCAN_STEP = 4;
     private static final int BIOME_SCAN_RADIUS = 48;
-    private static final int LAVA_CHUNK_SEARCH_RADIUS = 56;
+    private static final int LAVA_CHUNK_SEARCH_RADIUS =
+            SectionPos.blockToSectionCoord(BIOME_SEARCH_RADIUS);
     private static final int CHUNK_SIZE = 16;
     private static final int CHUNK_CENTER_QUART = 2;
     private static final int LAVA_POOL_MAX_EXTENT = 16;
@@ -404,6 +405,11 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                 ClientGameTestServers.connectToDedicatedServer(
                         context, server, "SimpleTPA Gallery");
                 ClientGameTestServers.assertClientWorldAndPlayerAvailable(context);
+                java.util.ServiceLoader.load(FabricClientGameTest.class)
+                        .findFirst()
+                        .orElseThrow(
+                                () -> new IllegalStateException("Run with MMC gallery.init.gradle"))
+                        .runTest(context);
                 configureClientView(context);
 
                 captureRequestAndAccept(context, server, playerName, spots.plains(), outputDir);
@@ -501,7 +507,9 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                                     findBiomeCenter(
                                             level, spawn, badlandsSpec.biomeMatcher(), "badlands"),
                                     badlandsSpec);
-                    final ScenicSpot desertLavaSpot = findDesertNaturalLavaLakeSpot(level, spawn);
+                    final ScenicSpot desertLavaSpot =
+                            findDesertNaturalLavaLakeSpot(
+                                    level, BlockPos.containing(badlandsSpot.viewerPos()));
 
                     SimpleTPA.LOGGER.info(
                             "Gallery spots: plains={} taiga={} badlands={} desertLava={}",
@@ -735,7 +743,8 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         final double moved = viewer.position().distanceTo(spot.viewerPos());
                         if (moved > POSITION_EPSILON) {
                             throw new AssertionError(
-                                    "Expected safety check to block teleport into desert lava lake, but viewer moved "
+                                    "Expected safety check to block teleport into desert lava lake,"
+                                        + " but viewer moved "
                                             + moved
                                             + " blocks.");
                         }
@@ -1233,10 +1242,8 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
 
         for (int ring = 0; ring <= LAVA_CHUNK_SEARCH_RADIUS; ring++) {
             for (int dx = -ring; dx <= ring; dx++) {
-                for (int dz = -ring; dz <= ring; dz++) {
-                    if (Math.abs(dx) != ring && Math.abs(dz) != ring) {
-                        continue;
-                    }
+                final int step = Math.abs(dx) == ring ? 1 : ring * 2;
+                for (int dz = -ring; dz <= ring; dz += step) {
                     final int chunkX = originChunkX + dx;
                     final int chunkZ = originChunkZ + dz;
                     final Holder<Biome> chunkBiome =
