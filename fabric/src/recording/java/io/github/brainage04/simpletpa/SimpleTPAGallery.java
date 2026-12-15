@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
 import java.util.Queue;
+import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -374,6 +375,10 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
 
     @Override
     public void runTest(final ClientGameTestContext context) {
+        if (GALLERY_SEED == null || GALLERY_SEED.isBlank()) {
+            throw new IllegalStateException(
+                    "Missing gallery.seed: run with MMC gallery.init.gradle");
+        }
         final Path outputDir = Path.of(System.getProperty(OUTPUT_DIR_PROPERTY, DEFAULT_OUTPUT_DIR));
         final String playerName = context.computeOnClient(client -> client.getUser().getName());
         if (!GalleryRoster.BRAINAGE.name().equalsIgnoreCase(playerName)) {
@@ -405,10 +410,23 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                 ClientGameTestServers.connectToDedicatedServer(
                         context, server, "SimpleTPA Gallery");
                 ClientGameTestServers.assertClientWorldAndPlayerAvailable(context);
-                java.util.ServiceLoader.load(FabricClientGameTest.class)
+                final long actualSeed = server.computeOnServer(s -> s.overworld().getSeed());
+                if (actualSeed != Long.parseLong(GALLERY_SEED)) {
+                    throw new IllegalStateException("Wrong gallery world seed: " + actualSeed);
+                }
+                ServiceLoader.load(FabricClientGameTest.class).stream()
+                        .filter(
+                                provider ->
+                                        provider.type()
+                                                .getName()
+                                                .equals(
+                                                        "io.github.brainage04.gallery.GalleryTerrain"))
                         .findFirst()
                         .orElseThrow(
-                                () -> new IllegalStateException("Run with MMC gallery.init.gradle"))
+                                () ->
+                                        new IllegalStateException(
+                                                "Missing GalleryTerrain: run with MMC gallery.init.gradle"))
+                        .get()
                         .runTest(context);
                 configureClientView(context);
 
@@ -744,7 +762,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         if (moved > POSITION_EPSILON) {
                             throw new AssertionError(
                                     "Expected safety check to block teleport into desert lava lake,"
-                                        + " but viewer moved "
+                                            + " but viewer moved "
                                             + moved
                                             + " blocks.");
                         }
