@@ -21,7 +21,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - Minecraft 26.3
 - Java 25+
 - [Fabric Loader](https://fabricmc.net/use/) 0.19.5+ with [Fabric API](https://modrinth.com/mod/fabric-api) ([download the latest release](https://modrinth.com/mod/fabric-api/versions)), or [NeoForge](https://neoforged.net/) 26.3.0.99+
-- [BrainageLib](https://github.com/brainage04/BrainageLib) 2.0.0+ and below 3.0.0 ([download the latest release](https://github.com/brainage04/BrainageLib/releases/latest))
+- [BrainageLib](https://github.com/brainage04/BrainageLib) 3.0.0+ and below 4.0.0 ([download the latest release](https://github.com/brainage04/BrainageLib/releases/latest))
 
 ## Commands
 
@@ -37,7 +37,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - `/tpasafety [on | off]` - `on` makes your requests wait while the player you teleport to is in the air above a long drop and tells you why, `off` lets them through so you fall when you arrive, and without an argument it prints which one is set
 - `/gamerule simpletpa:auto_accept true | false` - when `true`, a player can teleport to another player instantly if that player has them on their "auto-accept" whitelist
 
-SimpleTPA also uses the `/servermods` commands of [BrainageLib](https://github.com/brainage04/BrainageLib#commands).
+SimpleTPA also uses the `/brainagelib` commands of [BrainageLib](https://github.com/brainage04/BrainageLib#commands).
 
 ## Config
 

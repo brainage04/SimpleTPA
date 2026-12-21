@@ -48,7 +48,7 @@ public final class InstantTpaWhitelist {
 
         if (!(file.load()
                 instanceof
-                JsonFile.LoadResult.Loaded<Map<String, List<Entry>>>(
+                JsonFile.ILoadResult.Loaded<Map<String, List<Entry>>>(
                         Map<String, List<Entry>> saved))) {
             return;
         }

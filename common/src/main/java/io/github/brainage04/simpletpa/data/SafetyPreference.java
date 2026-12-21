@@ -33,7 +33,7 @@ public final class SafetyPreference {
 
         if (!(file.load()
                         instanceof
-                        JsonFile.LoadResult.Loaded<Map<String, Boolean>>(
+                        JsonFile.ILoadResult.Loaded<Map<String, Boolean>>(
                                 Map<String, Boolean> saved))
                 || saved == null) {
             return;

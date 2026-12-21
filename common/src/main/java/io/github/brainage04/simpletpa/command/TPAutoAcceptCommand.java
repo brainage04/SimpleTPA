@@ -14,7 +14,8 @@ import net.minecraft.server.level.ServerPlayer;
 public class TPAutoAcceptCommand {
     public static final int CONFIRM_WINDOW_TICKS = 30 * SharedConstants.TICKS_PER_SECOND;
     public static final ConfirmationWindow<UUID> ACCEPT_ALL_CONFIRMATION =
-            new ConfirmationWindow<>(CONFIRM_WINDOW_TICKS, ConfirmationWindow.Boundary.INCLUSIVE);
+            new ConfirmationWindow<>(
+                    CONFIRM_WINDOW_TICKS, ConfirmationWindow.EnumBoundary.INCLUSIVE);
 
     public static int acceptAll(final CommandSourceStack source, final String input) {
         final ServerPlayer owner = SimpleTPA.FEEDBACK.requirePlayer(source);
@@ -41,7 +42,7 @@ public class TPAutoAcceptCommand {
 
         if (ACCEPT_ALL_CONFIRMATION.requestOrConfirm(
                         owner.getUUID(), source.getServer().getTickCount())
-                == ConfirmationWindow.Outcome.REQUESTED) {
+                == ConfirmationWindow.EnumOutcome.REQUESTED) {
             SimpleTPA.FEEDBACK.error(
                     owner,
                     "Warning: accept-all lets anyone on the server teleport to you at any time without asking.");
