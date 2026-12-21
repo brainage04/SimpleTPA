@@ -157,6 +157,8 @@ public final class NeoForgeServerGameTests {
                         .getVersion();
         if (!range.containsVersion(built)) {
             helper.fail("the BrainageLib range " + range + " rejects the built " + built);
+        } else if (range.containsVersion(new DefaultArtifactVersion("2.0.0"))) {
+            helper.fail("the BrainageLib range " + range + " accepts 2.0.0");
         } else if (range.containsVersion(new DefaultArtifactVersion("4.0.0"))) {
             helper.fail("the BrainageLib range " + range + " accepts 4.0.0");
         } else {
