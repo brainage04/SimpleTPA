@@ -51,7 +51,7 @@ class SimpleTPAMetadataTest {
 
         assertAll(
                 () -> assertTrue(brainageLib.matches(built)),
-                () -> assertFalse(brainageLib.matches(Version.parse("3.0.0"))));
+                () -> assertFalse(brainageLib.matches(Version.parse("4.0.0"))));
     }
 
     private static ModContainer simpleTpa() {
