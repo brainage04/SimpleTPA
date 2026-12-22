@@ -39,6 +39,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -51,6 +52,7 @@ import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -66,6 +68,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
@@ -2648,7 +2651,8 @@ public final class SimpleTPAGameTests {
 
     /**
      * An operator's config commands change the setting, save it and reload it; a player without
-     * permission cannot reach them; a file that fails to load keeps the values in effect.
+     * permission and a command block cannot reach them; a file that fails to load keeps the values
+     * in effect.
      */
     public static void configCommands(final GameTestHelper helper) {
         pair(
@@ -2656,13 +2660,30 @@ public final class SimpleTPAGameTests {
                 players -> {
                     final var server = helper.getLevel().getServer();
                     final var dispatcher = server.getCommands().getDispatcher();
-                    final var operator = server.createCommandSourceStack();
+                    final var operator =
+                            server.createCommandSourceStack()
+                                    .withPermission(LevelBasedPermissionSet.ADMIN);
                     final Path file = testConfigDirectory.resolve(SimpleTPAConfigManager.FILE_NAME);
+                    final BlockPos commandBlock = new BlockPos(1, 1, 1);
+                    helper.setBlock(commandBlock, Blocks.COMMAND_BLOCK);
+                    final CommandSourceStack block =
+                            helper.getBlockEntity(commandBlock, CommandBlockEntity.class)
+                                    .getCommandBlock()
+                                    .createCommandSourceStack(
+                                            helper.getLevel(), CommandSource.NULL);
 
                     try {
                         command(players[0], "simpletpa config auto_accept disable");
                         if (!SimpleTPAConfigManager.autoAccept()) {
                             fail(helper, "a player without permission changed the config");
+                            return;
+                        }
+                        if (dispatcher
+                                .getRoot()
+                                .getChild("simpletpa")
+                                .getChild("config")
+                                .canUse(block)) {
+                            fail(helper, "a command block may use the config command");
                             return;
                         }
 

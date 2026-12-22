@@ -47,6 +47,8 @@ SimpleTPA also uses the `/brainagelib` commands of [BrainageLib](https://github.
 
 - **auto_accept**: whether whitelisted and accept-all requesters teleport instantly (default `true`)
 
+The `config` commands need operator permission level 3, so command blocks cannot change the settings.
+
 ## Documentation
 
 - [Building and GameTests](https://github.com/brainage04/MinecraftModConventions/blob/main/docs/GRADLE_RUN_TASKS.md)

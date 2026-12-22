@@ -19,7 +19,9 @@ public final class SimpleTPAConfigCommand {
 
     public static LiteralArgumentBuilder<CommandSourceStack> node() {
         return literal("config")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                // Admins, since one file applies to every world: a command block has the game
+                // master level (CommandBlockEntity.java:45-55).
+                .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
                 .executes(context -> showAll(context.getSource()))
                 .then(literal(STATUS).executes(context -> showAll(context.getSource())))
                 .then(
