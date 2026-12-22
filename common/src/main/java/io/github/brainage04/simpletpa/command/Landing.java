@@ -92,7 +92,7 @@ public final class Landing {
      * them, however short the fall. Lava has no collision, so a target in the air above it passes
      * the checks of the spot itself. Every block the fall passes through counts, and of the blocks
      * that hold the player up only the one nearest their feet, so lava or magma beside a safe block
-     * does not.
+     * does not. Powder snow counts when the fall ends held in it ({@link #heldInPowderSnow}).
      */
     public static boolean fallsOntoDanger(
             final ServerLevel level,
@@ -100,6 +100,9 @@ public final class Landing {
             final Vec3 destination,
             final AABB arrival) {
         final double support = Math.max(level.getMinY(), support(level, from, arrival));
+        if (heldInPowderSnow(level, from, arrival, support)) {
+            return true;
+        }
         final AABB path = arrival.setMinY(support + SUPPORT_SCAN_OFFSET).setMaxY(arrival.minY);
         if (BlockPos.betweenClosedStream(path)
                 .anyMatch(
@@ -152,8 +155,8 @@ public final class Landing {
     }
 
     /**
-     * Powder snow is left to {@link #dropHurts}: it holds a falling player and deals no fall damage
-     * (PowderSnowBlock.java:101-107, 116-131).
+     * Powder snow is left to {@link #heldInPowderSnow}: it holds a falling player and deals no fall
+     * damage (PowderSnowBlock.java:101-107, 116-131).
      */
     private static boolean hurtsInAFall(final ServerPlayer from, final BlockState state) {
         return from.getType().isBlockDangerous(state)
@@ -169,10 +172,9 @@ public final class Landing {
      * on below such a block counts again from that block's bottom, with the same rule. The landing
      * block's own {@code fallOn} applies ({@link #landingHurts}; Block.java:486-489), and powder
      * snow underfoot deals no damage: it holds a falling player on top and its {@code fallOn} hurts
-     * nobody (PowderSnowBlock.java:101-107, 116-131). A drop that leaves the requester held in
-     * powder snow they cannot climb out of counts as hurting ({@link #heldInPowderSnow}). Slow
-     * Falling counts as {@link #countedFall} says. A drop no fall damage applies to still hurts
-     * over the void ({@link #overVoid}) and when it ends held in powder snow.
+     * nobody (PowderSnowBlock.java:101-107, 116-131). Slow Falling counts as {@link
+     * #countedFall} says. A drop no fall damage applies to still hurts over the void ({@link
+     * #overVoid}).
      *
      * <p>A tagged block the player lands on top of does not reset the fall: the game's check casts
      * a ray along the tick's movement (Entity.java:768-775), which ends on that block's top face,
@@ -193,8 +195,7 @@ public final class Landing {
             return false;
         }
         final double support = support(level, from, arrival);
-        if (support == NO_SUPPORT
-                || heldInPowderSnow(level, from, arrival.move(0.0, support - arrival.minY, 0.0))) {
+        if (support == NO_SUPPORT) {
             return true;
         }
         // The rule Player.isInvulnerableTo applies to fall damage (Player.java:662-663). Calling it
@@ -233,17 +234,24 @@ public final class Landing {
     }
 
     /**
-     * Whether {@code from}, at rest in {@code landed}, is held in powder snow they cannot climb out
-     * of. Powder snow holds a living entity whose feet are in it (PowderSnowBlock.java:59-60, the
-     * block at its position, Entity.java:3837-3839) and freezes one that wears no leather
-     * (LivingEntity.java:3977-3988, 3140-3148). Only an entity that can walk on powder snow climbs
-     * out of it (LivingEntity.java:2665), which for a player means leather boots
-     * (PowderSnowBlock.java:139-145).
+     * Whether {@code from}, falling from {@code arrival} to {@code support}, ends held in powder
+     * snow they cannot climb out of. Powder snow holds a living entity whose feet are in it
+     * (PowderSnowBlock.java:59-60, the block at its position, Entity.java:3837-3839) and freezes one
+     * that wears no leather (LivingEntity.java:3977-3988, 3140-3148). Only an entity that can walk
+     * on powder snow climbs out of it (LivingEntity.java:2665), which for a player means leather
+     * boots (PowderSnowBlock.java:139-145).
      */
     private static boolean heldInPowderSnow(
-            final ServerLevel level, final ServerPlayer from, final AABB landed) {
+            final ServerLevel level,
+            final ServerPlayer from,
+            final AABB arrival,
+            final double support) {
+        final Vec3 feet = arrival.getBottomCenter();
         return !PowderSnowBlock.canEntityWalkOnPowderSnow(from)
-                && level.getBlockState(BlockPos.containing(landed.getBottomCenter())).getBlock()
+                && level.getBlockState(
+                                        BlockPos.containing(
+                                                feet.x, support + SUPPORT_SCAN_OFFSET, feet.z))
+                                .getBlock()
                         instanceof PowderSnowBlock;
     }
 
