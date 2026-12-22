@@ -8,14 +8,14 @@ modId="simpletpa"
 version="${version}"
 displayName="SimpleTPA"
 iconFile="assets/simpletpa/icon.png"
-description="Adds player-to-player teleport requests, approvals, and persistent auto-accept lists."
+description="Lets players request teleports to each other and auto-accept players they choose"
 authors="brainage04"
 displayURL="https://github.com/brainage04/SimpleTPA"
 
 [[dependencies.simpletpa]]
 modId="neoforge"
 type="required"
-versionRange="[${neoforge_version},)"
+versionRange="[26.3.0.99,)"
 ordering="NONE"
 side="BOTH"
 

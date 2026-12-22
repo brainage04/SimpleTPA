@@ -173,6 +173,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         final String name = friend.getScoreboardName();
         gallery.onServer(
                 viewer -> {
+                    InstantTpaWhitelist.clear(viewer);
                     run(viewer, "tpautoaccept add " + name);
                     run(friend, "tpa " + viewer.getScoreboardName());
                 });

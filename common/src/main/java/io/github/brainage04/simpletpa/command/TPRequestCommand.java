@@ -1,6 +1,7 @@
 package io.github.brainage04.simpletpa.command;
 
 import io.github.brainage04.simpletpa.SimpleTPA;
+import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
 import java.util.ArrayList;
@@ -35,8 +36,7 @@ public class TPRequestCommand {
 
         final TPRequest request = TPRequest.create(to, from, source.getLevel().getGameTime());
 
-        if (source.getServer().getGameRules().get(SimpleTPA.autoAccept)
-                && InstantTpaWhitelist.allows(to, from)) {
+        if (SimpleTPAConfigManager.autoAccept() && InstantTpaWhitelist.allows(to, from)) {
             final Optional<String> blocked =
                     canBeMoved(from) ? blockedReason(from, to) : Optional.empty();
             if (blocked.isEmpty()) {
@@ -143,11 +143,12 @@ public class TPRequestCommand {
      * drop still passes ({@link Landing#dropHurts}).
      */
     public static Optional<String> blockedReason(final ServerPlayer from, final ServerPlayer to) {
-        if (to.isRemoved()) {
-            return Optional.of("not in a world");
-        }
+        // Dead first: 20 ticks after death the game removes the player (LivingEntity.java:575-580).
         if (to.isDeadOrDying()) {
             return Optional.of("dead");
+        }
+        if (to.isRemoved()) {
+            return Optional.of("not in a world");
         }
         if (to.isSpectator()) {
             return Optional.of("in spectator mode");
@@ -176,7 +177,10 @@ public class TPRequestCommand {
         if (SafetyPreference.refusesDangerousDrop(from)
                 && !from.getAbilities().mayfly
                 && Landing.dropHurts(level, from, arrival)) {
-            return Optional.of("in the air above a long drop");
+            return Optional.of(
+                    Landing.overVoid(level, from, arrival)
+                            ? "in the air above the void"
+                            : "in the air above a long drop");
         }
         return Optional.empty();
     }

@@ -37,7 +37,7 @@ import net.minecraft.world.phys.Vec3;
  * dedicated server. The server GameTests in {@code SimpleTPAGameTests} check what it shows; the
  * client GameTest checks the [ACCEPT] click, the one step only a real client takes.
  */
-@SuppressWarnings("UnstableApiUsage")
+@SuppressWarnings("UnstableApiUsage") // Fabric's client GameTest API is experimental
 public final class SimpleTPAFilm {
     private static final String FRIEND_NAME = "tpaFriend";
 
@@ -146,6 +146,12 @@ public final class SimpleTPAFilm {
                                 client -> client.gui.hud.getChat().clearMessages(false));
                         // The first frame before the world draws has no terrain yet.
                         context.waitTicks(10);
+                        // The config folder keeps the lists of an earlier run.
+                        server.runOnServer(
+                                minecraftServer -> {
+                                    InstantTpaWhitelist.clear(player(minecraftServer, playerName));
+                                    InstantTpaWhitelist.clear(friend(minecraftServer));
+                                });
                         showAcceptedRequest(context, server, playerName);
                         showDeniedRequest(context, server, playerName);
                         showClickedAccept(context, server, playerName, afterClickedAccept);

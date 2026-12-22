@@ -105,6 +105,31 @@ public class SimpleTPAGameTest {
     }
 
     @GameTest(maxTicks = 40)
+    public void blocksWithTheirOwnFallDamageAreJudgedByIt(final GameTestHelper helper) {
+        SimpleTPAGameTests.blocksWithTheirOwnFallDamageAreJudgedByIt(helper);
+    }
+
+    @GameTest(maxTicks = 40)
+    public void fallDamageRuleOffAcceptsADrop(final GameTestHelper helper) {
+        SimpleTPAGameTests.fallDamageRuleOffAcceptsADrop(helper);
+    }
+
+    @GameTest(maxTicks = 40)
+    public void voidDropRefusedWithoutFallDamage(final GameTestHelper helper) {
+        SimpleTPAGameTests.voidDropRefusedWithoutFallDamage(helper);
+    }
+
+    @GameTest(maxTicks = 40)
+    public void powderSnowHoldsARequesterWithoutLeatherBoots(final GameTestHelper helper) {
+        SimpleTPAGameTests.powderSnowHoldsARequesterWithoutLeatherBoots(helper);
+    }
+
+    @GameTest(maxTicks = 40)
+    public void infiniteLevitationSkipsTheDropCheck(final GameTestHelper helper) {
+        SimpleTPAGameTests.infiniteLevitationSkipsTheDropCheck(helper);
+    }
+
+    @GameTest(maxTicks = 40)
     public void creativeSkipsLandingChecks(final GameTestHelper helper) {
         SimpleTPAGameTests.creativeSkipsLandingChecks(helper);
     }
@@ -117,6 +142,16 @@ public class SimpleTPAGameTest {
     @GameTest
     public void requestButtons(final GameTestHelper helper) {
         SimpleTPAGameTests.requestButtons(helper);
+    }
+
+    @GameTest
+    public void namedAcceptFlow(final GameTestHelper helper) {
+        SimpleTPAGameTests.namedAcceptFlow(helper);
+    }
+
+    @GameTest
+    public void deepLandingsAreFound(final GameTestHelper helper) {
+        SimpleTPAGameTests.deepLandingsAreFound(helper);
     }
 
     @GameTest
@@ -164,9 +199,9 @@ public class SimpleTPAGameTest {
         SimpleTPAGameTests.acceptAllToggleOff(helper);
     }
 
-    @GameTest(environment = SimpleTPAGameTests.AUTO_ACCEPT_OFF_ENVIRONMENT)
-    public void acceptAllGameruleOff(final GameTestHelper helper) {
-        SimpleTPAGameTests.acceptAllGameruleOff(helper);
+    @GameTest
+    public void acceptAllWhileAutoAcceptDisabled(final GameTestHelper helper) {
+        SimpleTPAGameTests.acceptAllWhileAutoAcceptDisabled(helper);
     }
 
     @GameTest
@@ -200,22 +235,12 @@ public class SimpleTPAGameTest {
     }
 
     @GameTest
-    public void gameruleRegistration(final GameTestHelper helper) {
-        SimpleTPAGameTests.gameruleRegistration(helper);
+    public void configCommands(final GameTestHelper helper) {
+        SimpleTPAGameTests.configCommands(helper);
     }
 
     @GameTest
-    public void legacyGameRuleMigrates(final GameTestHelper helper) {
-        SimpleTPAGameTests.legacyGameRuleMigrates(helper);
-    }
-
-    @GameTest
-    public void legacyGameRuleYieldsToCurrentRule(final GameTestHelper helper) {
-        SimpleTPAGameTests.legacyGameRuleYieldsToCurrentRule(helper);
-    }
-
-    @GameTest
-    public void legacyGameRuleSurvivesCorruptFile(final GameTestHelper helper) {
-        SimpleTPAGameTests.legacyGameRuleSurvivesCorruptFile(helper);
+    public void reloadReadsPlayerFiles(final GameTestHelper helper) {
+        SimpleTPAGameTests.reloadReadsPlayerFiles(helper);
     }
 }

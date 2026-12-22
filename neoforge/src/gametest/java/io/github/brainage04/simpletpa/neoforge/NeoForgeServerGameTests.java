@@ -74,6 +74,28 @@ public final class NeoForgeServerGameTests {
                 SimpleTPAGameTests::fallBelowResetsAndSlowFallingEdges);
         register(
                 event,
+                "blocks_with_their_own_fall_damage_are_judged_by_it",
+                SimpleTPAGameTests::blocksWithTheirOwnFallDamageAreJudgedByIt);
+        register(
+                event,
+                "fall_damage_rule_off_accepts_a_drop",
+                SimpleTPAGameTests::fallDamageRuleOffAcceptsADrop);
+        register(
+                event,
+                "void_drop_refused_without_fall_damage",
+                SimpleTPAGameTests::voidDropRefusedWithoutFallDamage);
+        register(
+                event,
+                "powder_snow_holds_a_requester_without_leather_boots",
+                SimpleTPAGameTests::powderSnowHoldsARequesterWithoutLeatherBoots);
+        register(event, "named_accept_flow", SimpleTPAGameTests::namedAcceptFlow);
+        register(event, "deep_landings_are_found", SimpleTPAGameTests::deepLandingsAreFound);
+        register(
+                event,
+                "infinite_levitation_skips_the_drop_check",
+                SimpleTPAGameTests::infiniteLevitationSkipsTheDropCheck);
+        register(
+                event,
                 "creative_skips_landing_checks",
                 SimpleTPAGameTests::creativeSkipsLandingChecks);
         register(
@@ -105,7 +127,10 @@ public final class NeoForgeServerGameTests {
                 SimpleTPAGameTests::acceptAllConfirmationExpires);
         register(event, "accept_all_teleports", SimpleTPAGameTests::acceptAllTeleports);
         register(event, "accept_all_toggle_off", SimpleTPAGameTests::acceptAllToggleOff);
-        register(event, "accept_all_gamerule_off", SimpleTPAGameTests::acceptAllGameruleOff);
+        register(
+                event,
+                "accept_all_while_auto_accept_disabled",
+                SimpleTPAGameTests::acceptAllWhileAutoAcceptDisabled);
         register(event, "accept_all_persistence", SimpleTPAGameTests::acceptAllPersistence);
         register(
                 event,
@@ -121,16 +146,8 @@ public final class NeoForgeServerGameTests {
                 SimpleTPAGameTests::whitelistNotSavedBeforeLoad);
         register(event, "add_wildcard_rejected", SimpleTPAGameTests::addWildcardRejected);
         register(event, "combined_server_help", SimpleTPAGameTests::combinedServerHelp);
-        register(event, "gamerule_registration", SimpleTPAGameTests::gameruleRegistration);
-        register(event, "legacy_game_rule_migrates", SimpleTPAGameTests::legacyGameRuleMigrates);
-        register(
-                event,
-                "legacy_game_rule_yields_to_current_rule",
-                SimpleTPAGameTests::legacyGameRuleYieldsToCurrentRule);
-        register(
-                event,
-                "legacy_game_rule_survives_corrupt_file",
-                SimpleTPAGameTests::legacyGameRuleSurvivesCorruptFile);
+        register(event, "config_commands", SimpleTPAGameTests::configCommands);
+        register(event, "reload_reads_player_files", SimpleTPAGameTests::reloadReadsPlayerFiles);
         register(
                 event,
                 "brainagelib_dependency_stops_below_next_major",

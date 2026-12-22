@@ -4,13 +4,17 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.brainagelib.help.ServerModHelpRegistry;
 import io.github.brainage04.simpletpa.command.Landing;
 import io.github.brainage04.simpletpa.command.TPAutoAcceptCommand;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
+import io.github.brainage04.simpletpa.command.TPSafetyCommand;
+import io.github.brainage04.simpletpa.config.SimpleTPAConfig;
+import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
-import io.github.brainage04.simpletpa.data.LegacyGameRule;
+import io.github.brainage04.simpletpa.data.SafetyPreference;
 import io.github.brainage04.simpletpa.event.ModTickEvents;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.util.ReferenceCountUtil;
@@ -25,6 +29,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -34,25 +39,25 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -65,19 +70,16 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
-import net.minecraft.world.level.gamerules.GameRule;
-import net.minecraft.world.level.gamerules.GameRuleMap;
+import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.level.gamerules.GameRules;
-import net.minecraft.world.level.storage.LevelResource;
-import net.minecraft.world.level.storage.SavedDataStorage;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class SimpleTPAGameTests {
     public static final int ACCEPT_ALL_EXPIRY_MAX_TICKS =
             TPAutoAcceptCommand.CONFIRM_WINDOW_TICKS + 20;
-    public static final String AUTO_ACCEPT_OFF_ENVIRONMENT = "simpletpa:auto_accept_off";
     private static int playerPairCounter;
+    private static Path testConfigDirectory;
     private static final Map<GameTestHelper, List<GameTestPlayer>> OPEN_PLAYERS =
             new IdentityHashMap<>();
     private static final Set<GameTestHelper> FINISHED =
@@ -239,6 +241,36 @@ public final class SimpleTPAGameTests {
                                     fail(helper, "denied request teleported");
                                 }
                             });
+                });
+    }
+
+    /** With two requests open, {@code /tpaccept <name>} moves only that sender. */
+    public static void namedAcceptFlow(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
+        for (int index = 0; index < 2; index++) {
+            pair(helper, pairs::add);
+        }
+        at(
+                helper,
+                1,
+                () -> {
+                    final ServerPlayer to = pairs.get(0)[1];
+                    final ServerPlayer named = pairs.get(0)[0];
+                    final ServerPlayer other = pairs.get(1)[0];
+                    standOnStone(helper, to, new Vec3(10.25, 10, 10.75));
+                    final Vec3 otherStart = other.position();
+                    command(other, "tpa " + to.getScoreboardName());
+                    command(named, "tpa " + to.getScoreboardName());
+                    command(to, "tpaccept " + named.getScoreboardName());
+                    if (!named.position().equals(to.position())) {
+                        fail(helper, "/tpaccept <name> did not teleport the sender it names");
+                    } else if (pending(to, named)) {
+                        fail(helper, "/tpaccept <name> left the accepted request open");
+                    } else if (!other.position().equals(otherStart) || !pending(to, other)) {
+                        fail(helper, "/tpaccept <name> resolved the other sender's request");
+                    } else {
+                        succeed(helper);
+                    }
                 });
     }
 
@@ -439,6 +471,13 @@ public final class SimpleTPAGameTests {
                         fixture(player).markLoaded();
                         player.kill(helper.getLevel());
                     });
+    private static final Blocked ON_THE_DEATH_SCREEN =
+            new Blocked(
+                    "dead",
+                    (helper, player) -> {
+                        DEAD.apply().accept(helper, player);
+                        player.remove(Entity.RemovalReason.KILLED);
+                    });
     private static final Blocked IN_END_CREDITS =
             new Blocked("not in a world", (helper, player) -> player.showEndCredits());
     private static final Blocked SPECTATOR =
@@ -522,6 +561,7 @@ public final class SimpleTPAGameTests {
                 helper,
                 List.of(
                         DEAD,
+                        ON_THE_DEATH_SCREEN,
                         IN_END_CREDITS,
                         SPECTATOR,
                         GLIDING,
@@ -965,9 +1005,9 @@ public final class SimpleTPAGameTests {
     /**
      * Drops the game does not hurt for go through, and Slow Falling counts only while it lasts.
      * Each target is four blocks above the stone floor, a drop that refuses on its own: over water,
-     * over a cobweb (tagged as resetting fall damage), over powder snow, and above the plain floor
-     * for a requester with a long Slow Falling. A requester whose Slow Falling ends at once is
-     * still refused.
+     * over a cobweb (tagged as resetting fall damage), over powder snow for a requester in leather
+     * boots, and above the plain floor for a requester with a long Slow Falling. A requester whose
+     * Slow Falling ends at once is still refused.
      */
     public static void resettingLandingsAndSlowFallingAcceptADrop(final GameTestHelper helper) {
         final List<ServerPlayer[]> pairs = new ArrayList<>();
@@ -990,6 +1030,8 @@ public final class SimpleTPAGameTests {
                         new BlockPos(2, 6, 2),
                         new BlockPos(1, 6, 1)
                     };
+                    pairs.get(2)[0].setItemSlot(
+                            EquipmentSlot.FEET, new ItemStack(Items.LEATHER_BOOTS));
                     pairs.get(3)[0].addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 600));
                     pairs.get(4)[0].addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 1));
                     for (int index = 0; index < pairs.size(); index++) {
@@ -1002,7 +1044,7 @@ public final class SimpleTPAGameTests {
                     final String[] cases = {
                         "a drop into water",
                         "a drop through a cobweb",
-                        "a drop into powder snow",
+                        "a drop into powder snow in leather boots",
                         "a drop with a long Slow Falling"
                     };
                     for (int index = 0; index < cases.length; index++) {
@@ -1039,8 +1081,8 @@ public final class SimpleTPAGameTests {
      * the fall below deals one damage); over water three blocks deep (accepted); a five block drop
      * for a requester with infinite Slow Falling (accepted); a four block drop onto powder snow for
      * a requester in leather boots who stands above its top, so it holds them (accepted). Last, a
-     * target at the top of the world with no floor within the check's 128 block scan, for a
-     * requester with a long Slow Falling (refused).
+     * target at the top of the world with 130 blocks of air below, for a requester whose Slow
+     * Falling ends on the way down (refused).
      *
      * <p>The game encases the test area in barriers (TestInstanceBlockEntity.java:362-368), and the
      * roof of this empty structure is at y 8, so a target above y 6 would be inside or on it. The
@@ -1110,7 +1152,7 @@ public final class SimpleTPAGameTests {
                         "a drop into deep water",
                         "a drop with an infinite Slow Falling",
                         "a drop onto powder snow in leather boots",
-                        "a drop with a long Slow Falling and no floor within 128 blocks"
+                        "a drop from the top of the world with a Slow Falling that ends mid-fall"
                     };
                     final boolean[] refused = {true, false, false, false, true};
                     final List<String> failures = new ArrayList<>();
@@ -1139,6 +1181,480 @@ public final class SimpleTPAGameTests {
                     }
                     if (!failures.isEmpty()) {
                         fail(helper, String.join("; ", failures));
+                        return;
+                    }
+                    succeed(helper);
+                });
+    }
+
+    /**
+     * Blocks that change the damage of a landing on them are judged by their own fall damage
+     * (PointedDripstoneBlock.java:54-58, HayBlock.java:17-19, HoneyBlock.java:45-54,
+     * SlimeBlock.java:15-19). Each target stands at y 6 over its own block: a stalagmite tip at y
+     * 4, 1.31 blocks down, which adds 2.5 blocks and doubles the damage (refused); hay at y 0 and a
+     * honey block at y 1, five and 4.06 blocks down, which deal a fifth of the damage (accepted); a
+     * slime block at y 0, which deals none (accepted), and the same for a sneaking requester.
+     */
+    public static void blocksWithTheirOwnFallDamageAreJudgedByIt(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
+        for (int index = 0; index < 5; index++) {
+            pair(helper, pairs::add);
+        }
+        at(
+                helper,
+                1,
+                () -> {
+                    helper.setBlock(new BlockPos(1, 3, 1), Blocks.STONE);
+                    // Pointed dripstone's default state is a stalagmite tip
+                    // (SpeleothemBlock.java:63-65).
+                    helper.setBlock(new BlockPos(1, 4, 1), Blocks.POINTED_DRIPSTONE);
+                    helper.setBlock(new BlockPos(3, 0, 1), Blocks.HAY_BLOCK);
+                    helper.setBlock(new BlockPos(5, 1, 1), Blocks.HONEY_BLOCK);
+                    helper.setBlock(new BlockPos(1, 0, 3), Blocks.SLIME_BLOCK);
+                    helper.setBlock(new BlockPos(3, 0, 3), Blocks.SLIME_BLOCK);
+                    final BlockPos[] targets = {
+                        new BlockPos(1, 6, 1),
+                        new BlockPos(3, 6, 1),
+                        new BlockPos(5, 6, 1),
+                        new BlockPos(1, 6, 3),
+                        new BlockPos(3, 6, 3)
+                    };
+                    pairs.get(4)[0].setShiftKeyDown(true);
+                    final List<Vec3> requesters =
+                            pairs.stream().map(players -> players[0].position()).toList();
+                    for (int index = 0; index < pairs.size(); index++) {
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
+                        to.setPos(Vec3.atBottomCenterOf(helper.absolutePos(targets[index])));
+                        InstantTpaWhitelist.add(to, from);
+                        command(from, "tpa " + to.getScoreboardName());
+                    }
+                    final String[] cases = {
+                        "a short drop onto a stalagmite tip",
+                        "a five block drop onto hay",
+                        "a four block drop onto a honey block",
+                        "a five block drop onto a slime block",
+                        "a five block drop onto a slime block for a sneaking requester"
+                    };
+                    final boolean[] refused = {true, false, false, false, false};
+                    final List<String> failures = new ArrayList<>();
+                    for (int index = 0; index < pairs.size(); index++) {
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
+                        if (!refused[index]) {
+                            if (!from.position().equals(to.position())) {
+                                failures.add(cases[index] + " was refused, got " + texts(from));
+                            }
+                            continue;
+                        }
+                        final String refusal =
+                                "[SimpleTPA] "
+                                        + to.getScoreboardName()
+                                        + " is in the air above a long drop, so your TP request was not accepted automatically.";
+                        if (!from.position().equals(requesters.get(index))
+                                || !received(from, refusal)) {
+                            failures.add(
+                                    cases[index]
+                                            + " was not refused, got "
+                                            + from.position()
+                                            + " "
+                                            + texts(from));
+                        }
+                    }
+                    if (!failures.isEmpty()) {
+                        fail(helper, String.join("; ", failures));
+                        return;
+                    }
+                    succeed(helper);
+                });
+    }
+
+    /**
+     * With the fall_damage game rule off the game deals no fall damage (Player.java:662-663), so a
+     * target four blocks above the floor, a drop that refuses with the rule on, is reachable.
+     */
+    public static void fallDamageRuleOffAcceptsADrop(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
+                    at(
+                            helper,
+                            1,
+                            () -> {
+                                floorBelow(helper, 1);
+                                to.setPos(
+                                        Vec3.atBottomCenterOf(
+                                                helper.absolutePos(new BlockPos(1, 6, 1))));
+                                InstantTpaWhitelist.add(to, from);
+                                final MinecraftServer server = helper.getLevel().getServer();
+                                final GameRules rules = server.getGameRules();
+                                final boolean fallDamage = rules.get(GameRules.FALL_DAMAGE);
+                                // Set and restored within this call, so no other test sees the
+                                // rule off.
+                                rules.set(GameRules.FALL_DAMAGE, false, server);
+                                try {
+                                    command(from, "tpa " + to.getScoreboardName());
+                                } finally {
+                                    rules.set(GameRules.FALL_DAMAGE, fallDamage, server);
+                                }
+                                if (!from.position().equals(to.position())) {
+                                    fail(
+                                            helper,
+                                            "a drop was refused while fall damage is off, got "
+                                                    + texts(from));
+                                    return;
+                                }
+                                succeed(helper);
+                            });
+                });
+    }
+
+    /**
+     * Below the minimum build height the game deals out_of_world damage (Entity.java:599-601,
+     * LivingEntity.java:2179-2180), which is no fall damage, so a drop no fall can hurt still kills
+     * when nothing stops it before that height. With the fall_damage game rule off, a target over a
+     * column empty down to the minimum build height is refused, while the same column with a block
+     * at that height is accepted. A requester whose fall damage multiplier is 0 or who has an
+     * infinite Slow Falling is refused over the empty column too. The column lies far from the
+     * structure, so clearing it touches no other test.
+     */
+    public static void voidDropRefusedWithoutFallDamage(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
+                    final Vec3 start = from.position();
+                    at(
+                            helper,
+                            1,
+                            () -> {
+                                final ServerLevel level = helper.getLevel();
+                                final BlockPos column =
+                                        helper.absolutePos(new BlockPos(1, 0, 1))
+                                                .offset(3_000, 0, 3_000);
+                                final BlockPos spot = column.atY(level.getMaxY() - 10);
+                                final BlockPos bottom = column.atY(level.getMinY());
+                                level.getChunkAt(spot);
+                                for (int y = bottom.getY(); y <= spot.getY() + 2; y++) {
+                                    level.setBlockAndUpdate(
+                                            column.atY(y), Blocks.AIR.defaultBlockState());
+                                }
+                                to.setPos(Vec3.atBottomCenterOf(spot));
+                                final AABB arrival =
+                                        from.getBoundingBox()
+                                                .move(to.position().subtract(from.position()));
+                                InstantTpaWhitelist.add(to, from);
+                                final MinecraftServer server = level.getServer();
+                                final GameRules rules = server.getGameRules();
+                                final boolean fallDamage = rules.get(GameRules.FALL_DAMAGE);
+                                final boolean floorHurts;
+                                // Set and restored within this call, so no other test sees the
+                                // rule off.
+                                rules.set(GameRules.FALL_DAMAGE, false, server);
+                                try {
+                                    command(from, "tpa " + to.getScoreboardName());
+                                    level.setBlockAndUpdate(
+                                            bottom, Blocks.STONE.defaultBlockState());
+                                    floorHurts = Landing.dropHurts(level, from, arrival);
+                                    level.setBlockAndUpdate(bottom, Blocks.AIR.defaultBlockState());
+                                } finally {
+                                    rules.set(GameRules.FALL_DAMAGE, fallDamage, server);
+                                }
+                                final String expected =
+                                        "[SimpleTPA] "
+                                                + to.getScoreboardName()
+                                                + " is in the air above the void, so your TP request was not accepted automatically.";
+                                if (!from.position().equals(start)) {
+                                    fail(
+                                            helper,
+                                            "teleported over the void while fall damage is off");
+                                    return;
+                                }
+                                if (!pending(to, from)) {
+                                    fail(helper, "the request over the void closed");
+                                    return;
+                                }
+                                if (!received(from, expected)) {
+                                    fail(
+                                            helper,
+                                            "not told \"" + expected + "\", got " + texts(from));
+                                    return;
+                                }
+                                if (floorHurts) {
+                                    fail(
+                                            helper,
+                                            "a drop onto the block at the minimum build height was"
+                                                    + " refused while fall damage is off");
+                                    return;
+                                }
+                                final AttributeInstance multiplier =
+                                        from.getAttribute(Attributes.FALL_DAMAGE_MULTIPLIER);
+                                if (multiplier == null) {
+                                    fail(helper, "the requester has no fall damage multiplier");
+                                    return;
+                                }
+                                final double baseMultiplier = multiplier.getBaseValue();
+                                multiplier.setBaseValue(0.0);
+                                if (!Landing.dropHurts(level, from, arrival)) {
+                                    fail(
+                                            helper,
+                                            "a drop into the void passed for a fall damage"
+                                                    + " multiplier of 0");
+                                    return;
+                                }
+                                multiplier.setBaseValue(baseMultiplier);
+                                from.addEffect(
+                                        new MobEffectInstance(
+                                                MobEffects.SLOW_FALLING,
+                                                MobEffectInstance.INFINITE_DURATION));
+                                if (!Landing.dropHurts(level, from, arrival)) {
+                                    fail(
+                                            helper,
+                                            "a drop into the void passed for an infinite"
+                                                    + " Slow Falling");
+                                    return;
+                                }
+                                succeed(helper);
+                            });
+                });
+    }
+
+    /**
+     * A drop that leaves the requester held in powder snow is refused unless they wear leather
+     * boots, which let them climb out (PowderSnowBlock.java:59-60, 139-145;
+     * LivingEntity.java:2665). Each target stands at y 6 over its own column on a stone floor at y
+     * 0: two blocks of powder snow (refused); one block of powder snow (refused); one block of
+     * powder snow for a requester in a leather helmet, which stops freezing but not the hold
+     * (refused); two blocks of powder snow for a requester in leather boots who stands above their
+     * top (accepted); and powder snow at y 2 over air, which the requester sinks through to stand
+     * with only their head in it, a one block fall below it (accepted). An infinite Slow Falling,
+     * which no fall can hurt, and /tpasafety off still end held in the first column (refused).
+     */
+    public static void powderSnowHoldsARequesterWithoutLeatherBoots(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
+        for (int index = 0; index < 5; index++) {
+            pair(helper, pairs::add);
+        }
+        at(
+                helper,
+                1,
+                () -> {
+                    final int[][] columns = {{0, 0}, {2, 0}, {4, 0}, {0, 2}, {2, 2}};
+                    final int[][] snow = {{1, 2}, {1, 1}, {1, 1}, {1, 2}, {2, 2}};
+                    for (int index = 0; index < columns.length; index++) {
+                        final int x = columns[index][0];
+                        final int z = columns[index][1];
+                        helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+                        for (int y = snow[index][0]; y <= snow[index][1]; y++) {
+                            helper.setBlock(new BlockPos(x, y, z), Blocks.POWDER_SNOW);
+                        }
+                    }
+                    pairs.get(2)[0].setItemSlot(
+                            EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+                    final ServerPlayer booted = pairs.get(3)[0];
+                    booted.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.LEATHER_BOOTS));
+                    standOnStone(
+                            helper,
+                            booted,
+                            Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(5, 4, 5))));
+                    final List<Vec3> requesters =
+                            pairs.stream().map(players -> players[0].position()).toList();
+                    for (int index = 0; index < pairs.size(); index++) {
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
+                        to.setPos(
+                                Vec3.atBottomCenterOf(
+                                        helper.absolutePos(
+                                                new BlockPos(
+                                                        columns[index][0], 6, columns[index][1]))));
+                        InstantTpaWhitelist.add(to, from);
+                        command(from, "tpa " + to.getScoreboardName());
+                    }
+                    final String[] cases = {
+                        "a drop into two blocks of powder snow",
+                        "a drop into one block of powder snow",
+                        "a drop into powder snow in a leather helmet",
+                        "a drop into powder snow in leather boots",
+                        "a drop through powder snow that ends below it"
+                    };
+                    final boolean[] refused = {true, true, true, false, false};
+                    final List<String> failures = new ArrayList<>();
+                    for (int index = 0; index < pairs.size(); index++) {
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
+                        if (!refused[index]) {
+                            if (!from.position().equals(to.position())) {
+                                failures.add(cases[index] + " was refused, got " + texts(from));
+                            }
+                            continue;
+                        }
+                        final String refusal =
+                                "[SimpleTPA] "
+                                        + to.getScoreboardName()
+                                        + " is somewhere unsafe, so your TP request was not accepted automatically.";
+                        if (!from.position().equals(requesters.get(index))
+                                || !received(from, refusal)) {
+                            failures.add(
+                                    cases[index]
+                                            + " was not refused, got "
+                                            + from.position()
+                                            + " "
+                                            + texts(from));
+                        }
+                    }
+                    final ServerPlayer slowFaller = pairs.get(0)[0];
+                    slowFaller.addEffect(
+                            new MobEffectInstance(
+                                    MobEffects.SLOW_FALLING, MobEffectInstance.INFINITE_DURATION));
+                    SafetyPreference.setRefusesDangerousDrop(slowFaller, false);
+                    expectReason(
+                            failures,
+                            "powder snow with an infinite Slow Falling",
+                            slowFaller,
+                            pairs.get(0)[1],
+                            Optional.of("somewhere unsafe"));
+                    SafetyPreference.setRefusesDangerousDrop(slowFaller, true);
+                    if (!failures.isEmpty()) {
+                        fail(helper, String.join("; ", failures));
+                        return;
+                    }
+                    succeed(helper);
+                });
+    }
+
+    /**
+     * The block a long fall ends on or in decides, however deep it lies. A target twelve blocks
+     * above the block below: stone refuses, water above it (Entity.java:1684-1689) or a slime block
+     * (SlimeBlock.java:15-19) accepts, also when only the edge of the player's box is over the
+     * slime. A target 150 blocks above magma is refused as unsafe for a requester with the drop
+     * check off. Powder snow below y 0 is found from a height where the landing height rounds down.
+     * The columns lie far from the structure, so clearing them touches no other test.
+     */
+    public static void deepLandingsAreFound(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
+                    final ServerLevel level = helper.getLevel();
+                    final BlockPos column =
+                            helper.absolutePos(new BlockPos(1, 0, 1)).offset(3_100, 0, 3_100);
+                    final BlockPos spot = column.atY(level.getMaxY() - 10);
+                    level.getChunkAt(spot);
+                    for (int y = level.getMinY(); y <= spot.getY() + 2; y++) {
+                        level.setBlockAndUpdate(column.atY(y), Blocks.AIR.defaultBlockState());
+                        level.setBlockAndUpdate(
+                                column.atY(y).east(), Blocks.AIR.defaultBlockState());
+                    }
+                    to.setPos(Vec3.atBottomCenterOf(spot));
+                    final BlockPos floor = spot.below(13);
+                    final List<String> failures = new ArrayList<>();
+                    level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+                    expectReason(
+                            failures,
+                            "stone",
+                            from,
+                            to,
+                            Optional.of("in the air above a long drop"));
+                    level.setBlockAndUpdate(floor.above(), Blocks.WATER.defaultBlockState());
+                    expectReason(failures, "water", from, to, Optional.empty());
+                    level.setBlockAndUpdate(floor.above(), Blocks.AIR.defaultBlockState());
+                    level.setBlockAndUpdate(floor, Blocks.SLIME_BLOCK.defaultBlockState());
+                    expectReason(failures, "slime", from, to, Optional.empty());
+                    level.setBlockAndUpdate(floor, Blocks.AIR.defaultBlockState());
+                    level.setBlockAndUpdate(floor.east(), Blocks.SLIME_BLOCK.defaultBlockState());
+                    to.setPos(Vec3.atBottomCenterOf(spot).add(0.45, 0.0, 0.0));
+                    expectReason(failures, "the edge of slime", from, to, Optional.empty());
+                    level.setBlockAndUpdate(floor.east(), Blocks.AIR.defaultBlockState());
+                    to.setPos(Vec3.atBottomCenterOf(spot));
+                    level.setBlockAndUpdate(
+                            spot.below(151), Blocks.MAGMA_BLOCK.defaultBlockState());
+                    SafetyPreference.setRefusesDangerousDrop(from, false);
+                    expectReason(failures, "deep magma", from, to, Optional.of("somewhere unsafe"));
+                    SafetyPreference.setRefusesDangerousDrop(from, true);
+                    // From y 3.15 to -1.0, the sum of start and fall comes out just below -1.0.
+                    level.setBlockAndUpdate(column.atY(-2), Blocks.STONE.defaultBlockState());
+                    level.setBlockAndUpdate(column.atY(-1), Blocks.POWDER_SNOW.defaultBlockState());
+                    to.setPos(Vec3.atBottomCenterOf(column).with(Direction.Axis.Y, 3.15));
+                    expectReason(
+                            failures,
+                            "powder snow below y 0",
+                            from,
+                            to,
+                            Optional.of("somewhere unsafe"));
+                    if (failures.isEmpty()) {
+                        succeed(helper);
+                    } else {
+                        fail(helper, String.join("; ", failures));
+                    }
+                });
+    }
+
+    private static void expectReason(
+            final List<String> failures,
+            final String landing,
+            final ServerPlayer from,
+            final ServerPlayer to,
+            final Optional<String> expected) {
+        final Optional<String> reason = TPRequestCommand.blockedReason(from, to);
+        if (!reason.equals(expected)) {
+            failures.add("over " + landing + ": expected " + expected + ", got " + reason);
+        }
+    }
+
+    /**
+     * A requester with an infinite Levitation never falls (LivingEntity.java:3119-3120), so a long
+     * drop below the target does not refuse them; a requester whose Levitation runs out falls once
+     * it does, and is refused. Both targets stand at y 6, four blocks above the stone floor.
+     */
+    public static void infiniteLevitationSkipsTheDropCheck(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
+        for (int index = 0; index < 2; index++) {
+            pair(helper, pairs::add);
+        }
+        at(
+                helper,
+                1,
+                () -> {
+                    floorBelow(helper, 1);
+                    pairs.get(0)[0].addEffect(
+                            new MobEffectInstance(
+                                    MobEffects.LEVITATION, MobEffectInstance.INFINITE_DURATION));
+                    pairs.get(1)[0].addEffect(new MobEffectInstance(MobEffects.LEVITATION, 200));
+                    final List<Vec3> requesters =
+                            pairs.stream().map(players -> players[0].position()).toList();
+                    final BlockPos[] targets = {new BlockPos(0, 6, 0), new BlockPos(2, 6, 2)};
+                    for (int index = 0; index < pairs.size(); index++) {
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
+                        to.setPos(Vec3.atBottomCenterOf(helper.absolutePos(targets[index])));
+                        InstantTpaWhitelist.add(to, from);
+                        command(from, "tpa " + to.getScoreboardName());
+                    }
+                    final ServerPlayer floating = pairs.get(0)[0];
+                    if (!floating.position().equals(pairs.get(0)[1].position())) {
+                        fail(
+                                helper,
+                                "a requester with an infinite Levitation was refused, got "
+                                        + texts(floating));
+                        return;
+                    }
+                    final ServerPlayer falling = pairs.get(1)[0];
+                    final String refusal =
+                            "[SimpleTPA] "
+                                    + pairs.get(1)[1].getScoreboardName()
+                                    + " is in the air above a long drop, so your TP request was not accepted automatically.";
+                    if (!falling.position().equals(requesters.get(1))
+                            || !received(falling, refusal)) {
+                        fail(
+                                helper,
+                                "a requester whose Levitation runs out was not refused, got "
+                                        + falling.position()
+                                        + " "
+                                        + texts(falling));
                         return;
                     }
                     succeed(helper);
@@ -1818,42 +2334,38 @@ public final class SimpleTPAGameTests {
                 });
     }
 
-    public static void acceptAllGameruleOff(final GameTestHelper helper) {
+    /** Runs in one step, because the config is shared with tests that run alongside. */
+    public static void acceptAllWhileAutoAcceptDisabled(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    at(helper, 1, () -> command(players[1], "tpauto"));
-                    at(helper, 2, () -> command(players[1], "tpauto"));
                     at(
                             helper,
-                            3,
+                            1,
                             () -> {
-                                players[0].setPos(new Vec3(0, 0, 0));
-                                standOnStone(helper, players[1], new Vec3(10, 10, 10));
-                                command(players[0], "tpa " + players[1].getScoreboardName());
-                            });
-                    at(
-                            helper,
-                            5,
-                            () -> {
-                                if (helper.getLevel()
-                                        .getServer()
-                                        .getGameRules()
-                                        .get(SimpleTPA.autoAccept)) {
-                                    fail(
-                                            helper,
-                                            "test environment did not set simpletpa:auto_accept to false");
-                                } else if (!InstantTpaWhitelist.acceptsAll(players[1])) {
-                                    fail(helper, "accept-all was not turned on");
-                                } else if (!received(
-                                        players[1],
-                                        "[SimpleTPA] It has no effect while the simpletpa:auto_accept gamerule is false.")) {
-                                    fail(helper, "no gamerule note, got " + texts(players[1]));
-                                } else if (!players[0].blockPosition().equals(new BlockPos(0, 0, 0))
-                                        || !pending(players[1], players[0])) {
-                                    fail(helper, "accept-all bypassed simpletpa:auto_accept false");
-                                } else {
-                                    succeed(helper);
+                                SimpleTPAConfigManager.config().setAutoAccept(false);
+                                try {
+                                    command(players[1], "tpauto");
+                                    command(players[1], "tpauto");
+                                    players[0].setPos(new Vec3(0, 0, 0));
+                                    standOnStone(helper, players[1], new Vec3(10, 10, 10));
+                                    command(players[0], "tpa " + players[1].getScoreboardName());
+                                    if (!InstantTpaWhitelist.acceptsAll(players[1])) {
+                                        fail(helper, "accept-all was not turned on");
+                                    } else if (!received(
+                                            players[1],
+                                            "[SimpleTPA] It has no effect while auto-accept is turned off on this server.")) {
+                                        fail(helper, "no config note, got " + texts(players[1]));
+                                    } else if (!players[0]
+                                                    .blockPosition()
+                                                    .equals(new BlockPos(0, 0, 0))
+                                            || !pending(players[1], players[0])) {
+                                        fail(helper, "accept-all bypassed auto_accept disabled");
+                                    } else {
+                                        succeed(helper);
+                                    }
+                                } finally {
+                                    SimpleTPAConfigManager.config().setAutoAccept(true);
                                 }
                             });
                 });
@@ -1878,10 +2390,7 @@ public final class SimpleTPAGameTests {
                             helper,
                             3,
                             () -> {
-                                final var server = helper.getLevel().getServer();
-                                final Path file =
-                                        server.getWorldPath(LevelResource.ROOT)
-                                                .resolve("simpletpa-instant-accept-whitelist.json");
+                                final Path file = whitelistFile();
                                 final UUID legacyOwner = UUID.randomUUID();
                                 final UUID legacyAllowed = UUID.randomUUID();
                                 final JsonObject saved;
@@ -1917,7 +2426,7 @@ public final class SimpleTPAGameTests {
 
                                 InstantTpaWhitelist.setAcceptAll(players[1], false);
                                 InstantTpaWhitelist.clear(players[0]);
-                                InstantTpaWhitelist.load(server);
+                                InstantTpaWhitelist.load(file);
                                 InstantTpaWhitelist.save();
 
                                 final ServerPlayer legacyPlayer =
@@ -1949,10 +2458,7 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    final var server = helper.getLevel().getServer();
-                    final Path file =
-                            server.getWorldPath(LevelResource.ROOT)
-                                    .resolve("simpletpa-instant-accept-whitelist.json");
+                    final Path file = whitelistFile();
                     final UUID friend = UUID.fromString("00000000-0000-4000-8000-000000000001");
                     final String owner = players[0].getUUID().toString();
                     final String acceptAllOwner = players[1].getUUID().toString();
@@ -1977,7 +2483,7 @@ public final class SimpleTPAGameTests {
                         final byte[] original = Files.readAllBytes(file);
                         try {
                             Files.writeString(file, previous);
-                            InstantTpaWhitelist.load(server);
+                            InstantTpaWhitelist.load(file);
                             if (!InstantTpaWhitelist.list(players[0])
                                     .equals(List.of("legacyFriend"))) {
                                 fail(
@@ -2000,7 +2506,7 @@ public final class SimpleTPAGameTests {
                             }
                         } finally {
                             Files.write(file, original);
-                            InstantTpaWhitelist.load(server);
+                            InstantTpaWhitelist.load(file);
                         }
                     } catch (IOException exception) {
                         throw new IllegalStateException(exception);
@@ -2017,10 +2523,7 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    final var server = helper.getLevel().getServer();
-                    final Path file =
-                            server.getWorldPath(LevelResource.ROOT)
-                                    .resolve("simpletpa-instant-accept-whitelist.json");
+                    final Path file = whitelistFile();
                     try {
                         InstantTpaWhitelist.save();
                         final byte[] original = Files.readAllBytes(file);
@@ -2032,7 +2535,7 @@ public final class SimpleTPAGameTests {
                                 final byte[] bytes =
                                         document.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                                 Files.write(file, bytes);
-                                InstantTpaWhitelist.load(server);
+                                InstantTpaWhitelist.load(file);
                                 if (TPAutoAcceptCommand.add(
                                                 players[0].createCommandSourceStack(), players[1])
                                         != -1) {
@@ -2070,7 +2573,7 @@ public final class SimpleTPAGameTests {
                             }
                         } finally {
                             Files.write(file, original);
-                            InstantTpaWhitelist.load(server);
+                            InstantTpaWhitelist.load(file);
                         }
                     } catch (IOException exception) {
                         throw new IllegalStateException(exception);
@@ -2087,10 +2590,7 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    final var server = helper.getLevel().getServer();
-                    final Path file =
-                            server.getWorldPath(LevelResource.ROOT)
-                                    .resolve("simpletpa-instant-accept-whitelist.json");
+                    final Path file = whitelistFile();
                     try {
                         InstantTpaWhitelist.add(players[0], players[1]);
                         InstantTpaWhitelist.save();
@@ -2109,7 +2609,7 @@ public final class SimpleTPAGameTests {
                                 return;
                             }
                         } finally {
-                            InstantTpaWhitelist.load(server);
+                            InstantTpaWhitelist.load(file);
                             InstantTpaWhitelist.clear(players[0]);
                             InstantTpaWhitelist.save();
                         }
@@ -2154,168 +2654,203 @@ public final class SimpleTPAGameTests {
                 .anyMatch(
                         entry ->
                                 entry.modId().equals(SimpleTPA.MOD_ID)
-                                        && entry.helpCommand().equals("/simpletpa help"))) {
+                                        && entry.helpCommand().equals("/simpletpa help")
+                                        && "/simpletpa config"
+                                                .equals(entry.adminConfigCommand()))) {
             succeed(helper);
         } else {
             fail(helper, "missing help");
         }
     }
 
-    public static void gameruleRegistration(final GameTestHelper helper) {
-        final GameRule<?> registered =
-                BuiltInRegistries.GAME_RULE.getValue(
-                        Identifier.fromNamespaceAndPath(SimpleTPA.MOD_ID, "auto_accept"));
-        if (SimpleTPA.autoAccept != null && registered == SimpleTPA.autoAccept) {
-            succeed(helper);
-        } else {
-            fail(helper, "simpletpa:auto_accept gamerule is not registered");
-        }
+    /**
+     * An operator's config commands change the setting, save it and reload it; a player without
+     * permission and a command block cannot reach them; a file that fails to load keeps the values
+     * in effect.
+     */
+    public static void configCommands(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final var server = helper.getLevel().getServer();
+                    final var dispatcher = server.getCommands().getDispatcher();
+                    final var operator =
+                            server.createCommandSourceStack()
+                                    .withPermission(LevelBasedPermissionSet.ADMIN);
+                    final Path file = testConfigDirectory.resolve(SimpleTPAConfigManager.FILE_NAME);
+                    final BlockPos commandBlock = new BlockPos(1, 1, 1);
+                    helper.setBlock(commandBlock, Blocks.COMMAND_BLOCK);
+                    final CommandSourceStack block =
+                            helper.getBlockEntity(commandBlock, CommandBlockEntity.class)
+                                    .getCommandBlock()
+                                    .createCommandSourceStack(
+                                            helper.getLevel(), CommandSource.NULL);
+
+                    try {
+                        command(players[0], "simpletpa config auto_accept disable");
+                        if (!SimpleTPAConfigManager.autoAccept()) {
+                            fail(helper, "a player without permission changed the config");
+                            return;
+                        }
+                        if (dispatcher
+                                .getRoot()
+                                .getChild("simpletpa")
+                                .getChild("config")
+                                .canUse(block)) {
+                            fail(helper, "a command block may use the config command");
+                            return;
+                        }
+
+                        try {
+                            dispatcher.execute("simpletpa config auto_accept disable", operator);
+                            if (SimpleTPAConfigManager.autoAccept()
+                                    || !Files.readString(file).contains("\"auto_accept\": false")) {
+                                fail(
+                                        helper,
+                                        "disable was not applied and saved: " + readOrEmpty(file));
+                                return;
+                            }
+                            dispatcher.execute("simpletpa config auto_accept toggle", operator);
+                            if (!SimpleTPAConfigManager.autoAccept()) {
+                                fail(helper, "toggle did not turn auto_accept on");
+                                return;
+                            }
+
+                            Files.writeString(file, "{\"auto_accept\": false}");
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (SimpleTPAConfigManager.autoAccept()) {
+                                fail(helper, "reload did not read the edited file");
+                                return;
+                            }
+
+                            Files.writeString(file, "{\"auto_accept\": \"maybe\"}");
+                            dispatcher.execute("simpletpa config reload", operator);
+                            dispatcher.execute("simpletpa config auto_accept enable", operator);
+                            if (!SimpleTPAConfigManager.autoAccept()
+                                    || !Files.readString(file)
+                                            .equals("{\"auto_accept\": \"maybe\"}")) {
+                                fail(
+                                        helper,
+                                        "a file that failed to load changed the config or was overwritten: "
+                                                + readOrEmpty(file));
+                                return;
+                            }
+                        } catch (CommandSyntaxException | IOException exception) {
+                            throw new IllegalStateException(exception);
+                        }
+
+                        final List<String> offered =
+                                suggestions(operator, "simpletpa config auto_accept ");
+                        if (!offered.containsAll(
+                                List.of("status", "enable", "disable", "toggle"))) {
+                            fail(helper, "auto_accept suggested " + offered);
+                            return;
+                        }
+                        final List<String> settings = suggestions(operator, "simpletpa config ");
+                        if (!settings.containsAll(
+                                List.of("status", SimpleTPAConfig.AUTO_ACCEPT_KEY, "reload"))) {
+                            fail(helper, "config suggested " + settings);
+                            return;
+                        }
+                    } finally {
+                        try {
+                            Files.writeString(file, "{}");
+                        } catch (IOException exception) {
+                            throw new IllegalStateException(exception);
+                        }
+                        SimpleTPAConfigManager.reload();
+                    }
+                    succeed(helper);
+                });
     }
 
     /**
-     * A world saved by v1.1.0 with {@code simpletpa:allow_instant_tpa_accepting} false keeps
-     * auto-accept off, once: after the start's save, the current rule decides.
+     * Hand edits to the player files apply on reload, and a broken edit keeps the lists in memory
+     * and is never saved over. Runs in one step and restores both files afterwards.
      */
-    public static void legacyGameRuleMigrates(final GameTestHelper helper) {
-        final MinecraftServer server = helper.getLevel().getServer();
-        Path dataFolder = null;
-        try {
-            dataFolder = Files.createTempDirectory("simpletpa-game-rules");
-            final CompoundTag rules = new CompoundTag();
-            rules.putBoolean(LegacyGameRule.LEGACY_ID.toString(), false);
-            writeGameRules(dataFolder, rules);
+    public static void reloadReadsPlayerFiles(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final var server = helper.getLevel().getServer();
+                    final var dispatcher = server.getCommands().getDispatcher();
+                    final var operator = server.createCommandSourceStack();
+                    final Path whitelist = whitelistFile();
+                    final Path safety = testConfigDirectory.resolve(SafetyPreference.FILE_NAME);
+                    final UUID friend = UUID.fromString("00000000-0000-4000-8000-000000000002");
+                    try {
+                        InstantTpaWhitelist.save();
+                        SafetyPreference.save();
+                        final byte[] originalWhitelist = Files.readAllBytes(whitelist);
+                        final byte[] originalSafety = Files.readAllBytes(safety);
+                        try {
+                            Files.writeString(
+                                    whitelist,
+                                    "{\""
+                                            + players[0].getUUID()
+                                            + "\": [{\"uuid\": \""
+                                            + friend
+                                            + "\", \"name\": \"handEdited\"}]}");
+                            Files.writeString(safety, "{\"" + players[0].getUUID() + "\": false}");
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (!InstantTpaWhitelist.list(players[0]).equals(List.of("handEdited"))
+                                    || SafetyPreference.refusesDangerousDrop(players[0])) {
+                                fail(helper, "reload did not apply the hand edited player files");
+                                return;
+                            }
 
-            try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                final GameRules loaded = gameRules(server, storage);
-                if (!loaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "the game kept the legacy value without the migration");
-                    return;
-                }
-                LegacyGameRule.migrate(storage, dataFolder, loaded);
-                if (loaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "a world with the legacy rule false loaded with auto-accept on");
-                    return;
-                }
-                storage.saveAndJoin();
-            }
-            try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                final GameRules reloaded = gameRules(server, storage);
-                LegacyGameRule.migrate(storage, dataFolder, reloaded);
-                if (reloaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "the migrated value was not saved");
-                    return;
-                }
-                reloaded.set(SimpleTPA.autoAccept, true, null);
-                storage.saveAndJoin();
-            }
-            try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                final GameRules reloaded = gameRules(server, storage);
-                LegacyGameRule.migrate(storage, dataFolder, reloaded);
-                if (!reloaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "the legacy value overrode auto-accept after the migration");
-                    return;
-                }
-            }
-        } catch (IOException exception) {
-            throw new IllegalStateException(exception);
-        } finally {
-            deleteTree(dataFolder);
-        }
-        succeed(helper);
+                            final byte[] broken =
+                                    "{broken".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                            Files.write(whitelist, broken);
+                            Files.write(safety, broken);
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (!InstantTpaWhitelist.list(players[0]).equals(List.of("handEdited"))
+                                    || SafetyPreference.refusesDangerousDrop(players[0])) {
+                                fail(helper, "a failed reload changed the values in memory");
+                                return;
+                            }
+                            if (TPAutoAcceptCommand.add(
+                                            players[0].createCommandSourceStack(), players[1])
+                                    != -1) {
+                                fail(helper, "adding after a failed reload reported success");
+                                return;
+                            }
+                            if (TPSafetyCommand.set(players[0].createCommandSourceStack(), true)
+                                    != -1) {
+                                fail(helper, "/tpasafety after a failed reload reported success");
+                                return;
+                            }
+                            if (!Arrays.equals(Files.readAllBytes(whitelist), broken)
+                                    || !Arrays.equals(Files.readAllBytes(safety), broken)) {
+                                fail(helper, "a file that failed to reload was overwritten");
+                                return;
+                            }
+
+                            Files.delete(whitelist);
+                            Files.delete(safety);
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (!Files.exists(whitelist)
+                                    || !Files.exists(safety)
+                                    || !InstantTpaWhitelist.list(players[0]).isEmpty()
+                                    || !SafetyPreference.refusesDangerousDrop(players[0])) {
+                                fail(helper, "reload did not recreate the missing player files");
+                                return;
+                            }
+                        } finally {
+                            Files.write(whitelist, originalWhitelist);
+                            Files.write(safety, originalSafety);
+                            InstantTpaWhitelist.reload();
+                            SafetyPreference.reload();
+                        }
+                    } catch (CommandSyntaxException | IOException exception) {
+                        throw new IllegalStateException(exception);
+                    }
+                    succeed(helper);
+                });
     }
 
-    /** A world that saved both names keeps the current rule's value. */
-    public static void legacyGameRuleYieldsToCurrentRule(final GameTestHelper helper) {
-        final MinecraftServer server = helper.getLevel().getServer();
-        Path dataFolder = null;
-        try {
-            dataFolder = Files.createTempDirectory("simpletpa-game-rules");
-            final CompoundTag rules = new CompoundTag();
-            rules.putBoolean(LegacyGameRule.LEGACY_ID.toString(), false);
-            rules.putBoolean(
-                    BuiltInRegistries.GAME_RULE.getKey(SimpleTPA.autoAccept).toString(), true);
-            writeGameRules(dataFolder, rules);
-
-            try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                final GameRules loaded = gameRules(server, storage);
-                LegacyGameRule.migrate(storage, dataFolder, loaded);
-                if (!loaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "the legacy value overrode the saved current rule");
-                    return;
-                }
-            }
-        } catch (IOException exception) {
-            throw new IllegalStateException(exception);
-        } finally {
-            deleteTree(dataFolder);
-        }
-        succeed(helper);
-    }
-
-    /**
-     * A game_rules.dat cut short in the middle of its gzip stream, as a crash during a save can
-     * leave it, starts the world with default rules in vanilla, and the migration must not stop
-     * that start.
-     */
-    public static void legacyGameRuleSurvivesCorruptFile(final GameTestHelper helper) {
-        final MinecraftServer server = helper.getLevel().getServer();
-        Path dataFolder = null;
-        try {
-            dataFolder = Files.createTempDirectory("simpletpa-game-rules");
-            final CompoundTag rules = new CompoundTag();
-            rules.putBoolean(LegacyGameRule.LEGACY_ID.toString(), false);
-            for (int i = 0; i < 200; i++) {
-                rules.putString("simpletpa:filler_" + i, UUID.randomUUID().toString());
-            }
-            final Path file = writeGameRules(dataFolder, rules);
-            final byte[] whole = Files.readAllBytes(file);
-            Files.write(file, Arrays.copyOf(whole, whole.length / 2));
-
-            try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                final GameRules loaded = gameRules(server, storage);
-                try {
-                    LegacyGameRule.migrate(storage, dataFolder, loaded);
-                } catch (RuntimeException exception) {
-                    fail(helper, "the migration threw " + exception);
-                    return;
-                }
-                if (!loaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "a corrupt file changed auto-accept");
-                    return;
-                }
-            }
-        } catch (IOException exception) {
-            throw new IllegalStateException(exception);
-        } finally {
-            deleteTree(dataFolder);
-        }
-        succeed(helper);
-    }
-
-    /** Writes {@code rules} as the game rules saved in {@code dataFolder}, as vanilla does. */
-    private static Path writeGameRules(final Path dataFolder, final CompoundTag rules)
-            throws IOException {
-        final Path file = GameRuleMap.TYPE.id().withSuffix(".dat").resolveAgainst(dataFolder);
-        Files.createDirectories(file.getParent());
-        final CompoundTag saved = new CompoundTag();
-        saved.put("data", rules);
-        NbtIo.writeCompressed(NbtUtils.addCurrentDataVersion(saved), file);
-        return file;
-    }
-
-    // The server makes its own storage with this level-less constructor (MinecraftServer.java:325).
-    // It is the only one Fabric and vanilla have, and the common source set compiles against both.
-    // deprecated-api: only NeoForge deprecates it, for one taking a level (SavedDataStorage patch)
-    @SuppressWarnings("deprecation")
-    private static SavedDataStorage savedData(final MinecraftServer server, final Path dataFolder) {
-        return new SavedDataStorage(dataFolder, server.getFixerUpper(), server.registryAccess());
-    }
-
-    /** Opens the game rules as the server's constructor does (MinecraftServer.java:340). */
-    private static GameRules gameRules(
-            final MinecraftServer server, final SavedDataStorage storage) {
-        return new GameRules(
-                server.getWorldData().enabledFeatures(), storage.computeIfAbsent(GameRuleMap.TYPE));
+    private static String readOrEmpty(final Path file) throws IOException {
+        return Files.exists(file) ? Files.readString(file) : "";
     }
 
     private static void deleteTree(final Path root) {
@@ -2388,10 +2923,13 @@ public final class SimpleTPAGameTests {
 
     /** What the server suggests to {@code player} at the end of {@code input}. */
     private static List<String> suggestions(final ServerPlayer player, final String input) {
-        final var dispatcher = player.level().getServer().getCommands().getDispatcher();
+        return suggestions(player.createCommandSourceStack(), input);
+    }
+
+    private static List<String> suggestions(final CommandSourceStack source, final String input) {
+        final var dispatcher = source.getServer().getCommands().getDispatcher();
         return dispatcher
-                .getCompletionSuggestions(
-                        dispatcher.parse(input, player.createCommandSourceStack()))
+                .getCompletionSuggestions(dispatcher.parse(input, source))
                 .join()
                 .getList()
                 .stream()
@@ -2405,6 +2943,7 @@ public final class SimpleTPAGameTests {
 
     private static ServerPlayer player(
             final GameTestHelper helper, final String name, final UUID id) {
+        isolateStores();
         final GameTestPlayer fixture =
                 GameTestPlayer.join(helper, new GameProfile(id, name)).gameMode(GameType.SURVIVAL);
         synchronized (OPEN_PLAYERS) {
@@ -2429,6 +2968,30 @@ public final class SimpleTPAGameTests {
 
     private static void command(final ServerPlayer player, final String command) {
         fixture(player).command(command);
+    }
+
+    /**
+     * Points the config and both player stores at a temporary directory, once, so no test writes
+     * the config directory of the run.
+     */
+    private static synchronized void isolateStores() {
+        if (testConfigDirectory == null) {
+            try {
+                testConfigDirectory = Files.createTempDirectory("simpletpa-config");
+            } catch (IOException exception) {
+                throw new IllegalStateException(exception);
+            }
+            final Path directory = testConfigDirectory;
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteTree(directory)));
+            SimpleTPAConfigManager.initialize(directory);
+            InstantTpaWhitelist.load(directory.resolve(InstantTpaWhitelist.FILE_NAME));
+            SafetyPreference.load(directory.resolve(SafetyPreference.FILE_NAME));
+        }
+    }
+
+    private static Path whitelistFile() {
+        isolateStores();
+        return testConfigDirectory.resolve(InstantTpaWhitelist.FILE_NAME);
     }
 
     private static void pair(final GameTestHelper helper, final Consumer<ServerPlayer[]> body) {

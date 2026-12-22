@@ -18,7 +18,7 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "captures-ui" / "tools"))
-from mcfont import Font  # noqa: E402
+from mcfont import Font  # noqa: E402  needs the sys.path line above
 
 HERE = Path(__file__).resolve().parent
 ROUND3 = HERE.parent
