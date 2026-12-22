@@ -469,6 +469,25 @@ public final class SimpleTPAGameTests {
                         player.setPos(
                                 Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(5, 2, 5))));
                     });
+    // Two blocks of air between the arrival spot and the block below: too short to hurt as a drop,
+    // and nothing in or directly under the spot is dangerous.
+    private static final Blocked ABOVE_LAVA =
+            new Blocked(
+                    "somewhere unsafe",
+                    (helper, player) -> {
+                        helper.setBlock(new BlockPos(1, 0, 5), Blocks.STONE);
+                        helper.setBlock(new BlockPos(1, 1, 5), Blocks.LAVA);
+                        player.setPos(
+                                Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 3, 5))));
+                    });
+    private static final Blocked ABOVE_MAGMA =
+            new Blocked(
+                    "somewhere unsafe",
+                    (helper, player) -> {
+                        helper.setBlock(new BlockPos(5, 1, 1), Blocks.MAGMA_BLOCK);
+                        player.setPos(
+                                Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(5, 3, 1))));
+                    });
 
     /**
      * A whitelisted requester is not put on a receiver who cannot be teleported to; the request
@@ -477,7 +496,16 @@ public final class SimpleTPAGameTests {
     public static void autoAcceptWaitsForBlockedTarget(final GameTestHelper helper) {
         checkBlocked(
                 helper,
-                List.of(DEAD, IN_END_CREDITS, SPECTATOR, GLIDING, FLYING, INSIDE_A_BLOCK, ON_MAGMA),
+                List.of(
+                        DEAD,
+                        IN_END_CREDITS,
+                        SPECTATOR,
+                        GLIDING,
+                        FLYING,
+                        INSIDE_A_BLOCK,
+                        ON_MAGMA,
+                        ABOVE_LAVA,
+                        ABOVE_MAGMA),
                 (blocked, players) -> {
                     InstantTpaWhitelist.add(players[1], players[0]);
                     blocked.apply().accept(helper, players[1]);
@@ -495,7 +523,14 @@ public final class SimpleTPAGameTests {
     public static void acceptWaitsForBlockedTarget(final GameTestHelper helper) {
         checkBlocked(
                 helper,
-                List.of(SPECTATOR, GLIDING, FLYING, INSIDE_A_BLOCK, ON_MAGMA),
+                List.of(
+                        SPECTATOR,
+                        GLIDING,
+                        FLYING,
+                        INSIDE_A_BLOCK,
+                        ON_MAGMA,
+                        ABOVE_LAVA,
+                        ABOVE_MAGMA),
                 (blocked, players) -> {
                     command(players[0], "tpa " + players[1].getScoreboardName());
                     blocked.apply().accept(helper, players[1]);
