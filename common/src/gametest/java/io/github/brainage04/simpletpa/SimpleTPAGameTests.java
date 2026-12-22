@@ -11,6 +11,7 @@ import io.github.brainage04.simpletpa.command.TPAutoAcceptCommand;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.LegacyGameRule;
+import io.github.brainage04.simpletpa.data.SafetyPreference;
 import io.github.brainage04.simpletpa.event.ModTickEvents;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.util.ReferenceCountUtil;
@@ -25,6 +26,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -239,6 +241,36 @@ public final class SimpleTPAGameTests {
                                     fail(helper, "denied request teleported");
                                 }
                             });
+                });
+    }
+
+    /** With two requests open, {@code /tpaccept <name>} moves only that sender. */
+    public static void namedAcceptFlow(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
+        for (int index = 0; index < 2; index++) {
+            pair(helper, pairs::add);
+        }
+        at(
+                helper,
+                1,
+                () -> {
+                    final ServerPlayer to = pairs.get(0)[1];
+                    final ServerPlayer named = pairs.get(0)[0];
+                    final ServerPlayer other = pairs.get(1)[0];
+                    standOnStone(helper, to, new Vec3(10.25, 10, 10.75));
+                    final Vec3 otherStart = other.position();
+                    command(other, "tpa " + to.getScoreboardName());
+                    command(named, "tpa " + to.getScoreboardName());
+                    command(to, "tpaccept " + named.getScoreboardName());
+                    if (!named.position().equals(to.position())) {
+                        fail(helper, "/tpaccept <name> did not teleport the sender it names");
+                    } else if (pending(to, named)) {
+                        fail(helper, "/tpaccept <name> left the accepted request open");
+                    } else if (!other.position().equals(otherStart) || !pending(to, other)) {
+                        fail(helper, "/tpaccept <name> resolved the other sender's request");
+                    } else {
+                        succeed(helper);
+                    }
                 });
     }
 
@@ -1041,8 +1073,8 @@ public final class SimpleTPAGameTests {
      * the fall below deals one damage); over water three blocks deep (accepted); a five block drop
      * for a requester with infinite Slow Falling (accepted); a four block drop onto powder snow for
      * a requester in leather boots who stands above its top, so it holds them (accepted). Last, a
-     * target at the top of the world with no floor within the check's 128 block scan, for a
-     * requester with a long Slow Falling (refused).
+     * target at the top of the world with 130 blocks of air below, for a requester whose Slow
+     * Falling ends on the way down (refused).
      *
      * <p>The game encases the test area in barriers (TestInstanceBlockEntity.java:362-368), and the
      * roof of this empty structure is at y 8, so a target above y 6 would be inside or on it. The
@@ -1112,7 +1144,7 @@ public final class SimpleTPAGameTests {
                         "a drop into deep water",
                         "a drop with an infinite Slow Falling",
                         "a drop onto powder snow in leather boots",
-                        "a drop with a long Slow Falling and no floor within 128 blocks"
+                        "a drop from the top of the world with a Slow Falling that ends mid-fall"
                     };
                     final boolean[] refused = {true, false, false, false, true};
                     final List<String> failures = new ArrayList<>();
@@ -1488,6 +1520,65 @@ public final class SimpleTPAGameTests {
                     }
                     succeed(helper);
                 });
+    }
+
+    /**
+     * The block a long fall ends on or in decides, however deep it lies. A target twelve blocks
+     * above the block below: stone refuses, water above it (Entity.java:1684-1689) or a slime block
+     * (SlimeBlock.java:15-19) accepts. A target 150 blocks above magma is refused as unsafe for a
+     * requester with the drop check off. The column lies far from the structure, so clearing it
+     * touches no other test.
+     */
+    public static void deepLandingsAreFound(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
+                    final ServerLevel level = helper.getLevel();
+                    final BlockPos column =
+                            helper.absolutePos(new BlockPos(1, 0, 1)).offset(3_100, 0, 3_100);
+                    final BlockPos spot = column.atY(level.getMaxY() - 10);
+                    level.getChunkAt(spot);
+                    for (int y = level.getMinY(); y <= spot.getY() + 2; y++) {
+                        level.setBlockAndUpdate(column.atY(y), Blocks.AIR.defaultBlockState());
+                    }
+                    to.setPos(Vec3.atBottomCenterOf(spot));
+                    final BlockPos floor = spot.below(13);
+                    final List<String> failures = new ArrayList<>();
+                    level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+                    expectReason(
+                            failures, "stone", from, to, Optional.of("in the air above a long drop"));
+                    level.setBlockAndUpdate(floor.above(), Blocks.WATER.defaultBlockState());
+                    expectReason(failures, "water", from, to, Optional.empty());
+                    level.setBlockAndUpdate(floor.above(), Blocks.AIR.defaultBlockState());
+                    level.setBlockAndUpdate(floor, Blocks.SLIME_BLOCK.defaultBlockState());
+                    expectReason(failures, "slime", from, to, Optional.empty());
+                    level.setBlockAndUpdate(floor, Blocks.AIR.defaultBlockState());
+                    level.setBlockAndUpdate(
+                            spot.below(151), Blocks.MAGMA_BLOCK.defaultBlockState());
+                    SafetyPreference.setRefusesDangerousDrop(from, false);
+                    expectReason(
+                            failures, "deep magma", from, to, Optional.of("somewhere unsafe"));
+                    SafetyPreference.setRefusesDangerousDrop(from, true);
+                    if (failures.isEmpty()) {
+                        succeed(helper);
+                    } else {
+                        fail(helper, String.join("; ", failures));
+                    }
+                });
+    }
+
+    private static void expectReason(
+            final List<String> failures,
+            final String landing,
+            final ServerPlayer from,
+            final ServerPlayer to,
+            final Optional<String> expected) {
+        final Optional<String> reason = TPRequestCommand.blockedReason(from, to);
+        if (!reason.equals(expected)) {
+            failures.add("over " + landing + ": expected " + expected + ", got " + reason);
+        }
     }
 
     /**

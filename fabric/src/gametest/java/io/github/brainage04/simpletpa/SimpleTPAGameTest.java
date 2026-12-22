@@ -145,6 +145,16 @@ public class SimpleTPAGameTest {
     }
 
     @GameTest
+    public void namedAcceptFlow(final GameTestHelper helper) {
+        SimpleTPAGameTests.namedAcceptFlow(helper);
+    }
+
+    @GameTest
+    public void deepLandingsAreFound(final GameTestHelper helper) {
+        SimpleTPAGameTests.deepLandingsAreFound(helper);
+    }
+
+    @GameTest
     public void tpautoAlias(final GameTestHelper helper) {
         SimpleTPAGameTests.tpautoAlias(helper);
     }

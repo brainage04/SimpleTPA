@@ -88,6 +88,8 @@ public final class NeoForgeServerGameTests {
                 event,
                 "powder_snow_holds_a_requester_without_leather_boots",
                 SimpleTPAGameTests::powderSnowHoldsARequesterWithoutLeatherBoots);
+        register(event, "named_accept_flow", SimpleTPAGameTests::namedAcceptFlow);
+        register(event, "deep_landings_are_found", SimpleTPAGameTests::deepLandingsAreFound);
         register(
                 event,
                 "infinite_levitation_skips_the_drop_check",
