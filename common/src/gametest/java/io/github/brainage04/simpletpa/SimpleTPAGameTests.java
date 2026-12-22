@@ -42,6 +42,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -1430,7 +1431,7 @@ public final class SimpleTPAGameTests {
      * (refused); two blocks of powder snow for a requester in leather boots who stands above their
      * top (accepted); and powder snow at y 2 over air, which the requester sinks through to stand
      * with only their head in it, a one block fall below it (accepted). An infinite Slow Falling,
-     * which no fall can hurt, still ends held in the first column (refused).
+     * which no fall can hurt, and /tpasafety off still end held in the first column (refused).
      */
     public static void powderSnowHoldsARequesterWithoutLeatherBoots(final GameTestHelper helper) {
         final List<ServerPlayer[]> pairs = new ArrayList<>();
@@ -1493,7 +1494,7 @@ public final class SimpleTPAGameTests {
                         final String refusal =
                                 "[SimpleTPA] "
                                         + to.getScoreboardName()
-                                        + " is in the air above a long drop, so your TP request was not accepted automatically.";
+                                        + " is somewhere unsafe, so your TP request was not accepted automatically.";
                         if (!from.position().equals(requesters.get(index))
                                 || !received(from, refusal)) {
                             failures.add(
@@ -1508,19 +1509,14 @@ public final class SimpleTPAGameTests {
                     slowFaller.addEffect(
                             new MobEffectInstance(
                                     MobEffects.SLOW_FALLING, MobEffectInstance.INFINITE_DURATION));
-                    if (!Landing.dropHurts(
-                            helper.getLevel(),
+                    SafetyPreference.setRefusesDangerousDrop(slowFaller, false);
+                    expectReason(
+                            failures,
+                            "powder snow with an infinite Slow Falling",
                             slowFaller,
-                            slowFaller
-                                    .getBoundingBox()
-                                    .move(
-                                            pairs.get(0)[1]
-                                                    .position()
-                                                    .subtract(slowFaller.position())))) {
-                        failures.add(
-                                "a drop into powder snow with an infinite Slow Falling was not"
-                                        + " refused");
-                    }
+                            pairs.get(0)[1],
+                            Optional.of("somewhere unsafe"));
+                    SafetyPreference.setRefusesDangerousDrop(slowFaller, true);
                     if (!failures.isEmpty()) {
                         fail(helper, String.join("; ", failures));
                         return;
@@ -1534,7 +1530,8 @@ public final class SimpleTPAGameTests {
      * above the block below: stone refuses, water above it (Entity.java:1684-1689) or a slime block
      * (SlimeBlock.java:15-19) accepts, also when only the edge of the player's box is over the
      * slime. A target 150 blocks above magma is refused as unsafe for a requester with the drop
-     * check off. The columns lie far from the structure, so clearing them touches no other test.
+     * check off. Powder snow below y 0 is found from a height where the landing height rounds down.
+     * The columns lie far from the structure, so clearing them touches no other test.
      */
     public static void deepLandingsAreFound(final GameTestHelper helper) {
         pair(
@@ -1578,6 +1575,16 @@ public final class SimpleTPAGameTests {
                     SafetyPreference.setRefusesDangerousDrop(from, false);
                     expectReason(failures, "deep magma", from, to, Optional.of("somewhere unsafe"));
                     SafetyPreference.setRefusesDangerousDrop(from, true);
+                    // From y 3.15 to -1.0, the sum of start and fall comes out just below -1.0.
+                    level.setBlockAndUpdate(column.atY(-2), Blocks.STONE.defaultBlockState());
+                    level.setBlockAndUpdate(column.atY(-1), Blocks.POWDER_SNOW.defaultBlockState());
+                    to.setPos(Vec3.atBottomCenterOf(column).with(Direction.Axis.Y, 3.15));
+                    expectReason(
+                            failures,
+                            "powder snow below y 0",
+                            from,
+                            to,
+                            Optional.of("somewhere unsafe"));
                     if (failures.isEmpty()) {
                         succeed(helper);
                     } else {
