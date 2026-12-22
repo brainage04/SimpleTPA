@@ -8,6 +8,9 @@
   "server_side": "required",
   "wiki_url": "https://github.com/brainage04/SimpleTPA#readme",
   "dependency_overrides": {
+    "fabric-api": {
+      "curseforge_slug": "fabric-api"
+    },
     "brainagelib": {
       "project_id": "6sfQNYt2"
     }
