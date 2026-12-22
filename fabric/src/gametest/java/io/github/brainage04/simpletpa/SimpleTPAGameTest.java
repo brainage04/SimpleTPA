@@ -199,9 +199,9 @@ public class SimpleTPAGameTest {
         SimpleTPAGameTests.acceptAllToggleOff(helper);
     }
 
-    @GameTest(environment = SimpleTPAGameTests.AUTO_ACCEPT_OFF_ENVIRONMENT)
-    public void acceptAllGameruleOff(final GameTestHelper helper) {
-        SimpleTPAGameTests.acceptAllGameruleOff(helper);
+    @GameTest
+    public void acceptAllWhileAutoAcceptDisabled(final GameTestHelper helper) {
+        SimpleTPAGameTests.acceptAllWhileAutoAcceptDisabled(helper);
     }
 
     @GameTest
@@ -235,22 +235,12 @@ public class SimpleTPAGameTest {
     }
 
     @GameTest
-    public void gameruleRegistration(final GameTestHelper helper) {
-        SimpleTPAGameTests.gameruleRegistration(helper);
+    public void configCommands(final GameTestHelper helper) {
+        SimpleTPAGameTests.configCommands(helper);
     }
 
     @GameTest
-    public void legacyGameRuleMigrates(final GameTestHelper helper) {
-        SimpleTPAGameTests.legacyGameRuleMigrates(helper);
-    }
-
-    @GameTest
-    public void legacyGameRuleYieldsToCurrentRule(final GameTestHelper helper) {
-        SimpleTPAGameTests.legacyGameRuleYieldsToCurrentRule(helper);
-    }
-
-    @GameTest
-    public void legacyGameRuleSurvivesCorruptFile(final GameTestHelper helper) {
-        SimpleTPAGameTests.legacyGameRuleSurvivesCorruptFile(helper);
+    public void reloadReadsPlayerFiles(final GameTestHelper helper) {
+        SimpleTPAGameTests.reloadReadsPlayerFiles(helper);
     }
 }

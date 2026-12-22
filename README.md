@@ -14,7 +14,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - Landing and flight checks are skipped for a creative or spectator requester
 - `/tpasafety` turns the drop check on or off for yourself (on by default), and off lets the request through so the requester falls
 - The player sending or accepting a request is told why it waits
-- Each player has an "auto-accept" whitelist (`/tpautoaccept`) of players who may teleport to them without acceptance, controlled by the `simpletpa:auto_accept` gamerule (on by default)
+- Each player has an "auto-accept" whitelist (`/tpautoaccept`) of players who may teleport to them without acceptance, switched on or off server-wide by `auto_accept` in the config (enabled by default)
 
 ## Requirements
 
@@ -29,21 +29,23 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - `/tpa <player>`, `/tprequest <player>` - request to teleport to a player
 - `/tpaccept [<player>]` or `/tpdeny [<player>]` - accept or deny a pending request from a player, by name or UUID (`[<player>]` can be left out if only one request is pending)
 - `/tpautoaccept list` - prints your "auto-accept" whitelist of players who can automatically teleport to you without their requests having to be accepted. A name that two entries share is followed by each player's UUID
-- `/tpautoaccept add <player>` - allow a specific player to teleport to you immediately (if `simpletpa:auto_accept` is `true`)
+- `/tpautoaccept add <player>` - allow a specific player to teleport to you immediately (if `auto_accept` is enabled in the config)
 - `/tpautoaccept remove <player>` - remove a player from your "auto-accept" whitelist, whether they are online or not. `<player>` is an online player's name, a name from `/tpautoaccept list` or the player's UUID. A name that two offline entries share removes neither of them, so remove them by UUID
 - `/tpautoaccept clear` - clear your "auto-accept" whitelist
-- `/tpautoaccept [*]` - auto-accept requests from everyone (if `simpletpa:auto_accept` is `true`). Run it twice within 30 seconds to turn it on, and again to turn it off
+- `/tpautoaccept [*]` - auto-accept requests from everyone (if `auto_accept` is enabled in the config). Run it twice within 30 seconds to turn it on, and again to turn it off
 - `/tpauto` - short for `/tpautoaccept`, with all the same subcommands
 - `/tpasafety [on | off]` - `on` makes your requests wait while the player you teleport to is in the air above a long drop and tells you why, `off` lets them through so you fall when you arrive, and without an argument it prints which one is set
-- `/gamerule simpletpa:auto_accept true | false` - when `true`, a player can teleport to another player instantly if that player has them on their "auto-accept" whitelist
+- `/simpletpa config [status]` - shows every setting (operators only)
+- `/simpletpa config auto_accept [status|enable|disable|toggle]` - shows or changes `auto_accept` and saves the change (operators only)
+- `/simpletpa config reload` - re-reads all three config files and reports each result (operators only)
 
 SimpleTPA also uses the `/brainagelib` commands of [BrainageLib](https://github.com/brainage04/BrainageLib#commands).
 
 ## Config
 
-The `simpletpa:auto_accept` gamerule (default `true`) is described under Commands. SimpleTPA 1.1.0 and earlier called it `simpletpa:allow_instant_tpa_accepting`. A world that set the old name keeps its value the first time it starts with a later version.
+`config/simpletpa.json` holds the server-wide setting, `config/simpletpa-safety.json` each player's drop check choice and `config/simpletpa-instant-accept-whitelist.json` each player's auto-accept whitelist.
 
-Each player's choice of the drop check is kept in `simpletpa-safety.json` in the world folder, and each player's auto-accept whitelist in `simpletpa-instant-accept-whitelist.json`. A file the mod cannot read is left as it is, and the choices apply until the server stops.
+- **auto_accept**: whether whitelisted and accept-all requesters teleport instantly (default `true`)
 
 ## Documentation
 

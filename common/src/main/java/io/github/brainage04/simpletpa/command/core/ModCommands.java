@@ -10,6 +10,7 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.github.brainage04.brainagelib.help.HelpPage;
 import io.github.brainage04.simpletpa.SimpleTPA;
+import io.github.brainage04.simpletpa.command.SimpleTPAConfigCommand;
 import io.github.brainage04.simpletpa.command.TPAutoAcceptCommand;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
 import io.github.brainage04.simpletpa.command.TPResponseCommand;
@@ -99,6 +100,8 @@ public final class ModCommands {
                                                         TPSafetyCommand.set(
                                                                 context.getSource(), false))));
 
+        dispatcher.register(literal("simpletpa").then(SimpleTPAConfigCommand.node()));
+
         HelpPage.create(SimpleTPA.FEEDBACK, "simpletpa")
                 .line(
                         "/tpa <player> - request to teleport to another player (/tprequest also works)")
@@ -110,6 +113,11 @@ public final class ModCommands {
                         "/tpautoaccept [*] - accept requests from everyone (run twice to confirm, again to turn off)")
                 .line(
                         "/tpasafety [on|off] - show or change whether your TP requests wait while the player you teleport to is in the air above a long drop")
+                .line("/simpletpa config [status] - operators: show the settings")
+                .line(
+                        "/simpletpa config auto_accept [status|enable|disable|toggle] - operators: show or change whether whitelisted and accept-all requests teleport instantly")
+                .line(
+                        "/simpletpa config reload - operators: re-read simpletpa.json and the two player files")
                 .register(dispatcher);
     }
 

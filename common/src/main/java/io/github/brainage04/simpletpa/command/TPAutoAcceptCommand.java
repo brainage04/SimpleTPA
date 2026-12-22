@@ -2,6 +2,7 @@ package io.github.brainage04.simpletpa.command;
 
 import io.github.brainage04.brainagelib.confirmation.ConfirmationWindow;
 import io.github.brainage04.simpletpa.SimpleTPA;
+import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import java.util.List;
 import java.util.Optional;
@@ -68,9 +69,9 @@ public class TPAutoAcceptCommand {
                     command);
         }
 
-        if (!source.getServer().getGameRules().get(SimpleTPA.autoAccept)) {
+        if (!SimpleTPAConfigManager.autoAccept()) {
             SimpleTPA.FEEDBACK.neutral(
-                    owner, "It has no effect while the simpletpa:auto_accept gamerule is false.");
+                    owner, "It has no effect while auto_accept is disabled in the config.");
         }
 
         return saved ? 1 : -1;
@@ -130,7 +131,7 @@ public class TPAutoAcceptCommand {
         } else if (added) {
             SimpleTPA.FEEDBACK.success(
                     owner,
-                    "%s can now instantly teleport to you when the gamerule allows it.",
+                    "%s can now instantly teleport to you when auto_accept is enabled in the config.",
                     requester.getScoreboardName());
         } else {
             SimpleTPA.FEEDBACK.neutral(

@@ -4,13 +4,16 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.brainagelib.help.ServerModHelpRegistry;
 import io.github.brainage04.simpletpa.command.Landing;
 import io.github.brainage04.simpletpa.command.TPAutoAcceptCommand;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
+import io.github.brainage04.simpletpa.command.TPSafetyCommand;
+import io.github.brainage04.simpletpa.config.SimpleTPAConfig;
+import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
-import io.github.brainage04.simpletpa.data.LegacyGameRule;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
 import io.github.brainage04.simpletpa.event.ModTickEvents;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -36,20 +39,15 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
-import net.minecraft.resources.Identifier;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -68,19 +66,15 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
-import net.minecraft.world.level.gamerules.GameRule;
-import net.minecraft.world.level.gamerules.GameRuleMap;
 import net.minecraft.world.level.gamerules.GameRules;
-import net.minecraft.world.level.storage.LevelResource;
-import net.minecraft.world.level.storage.SavedDataStorage;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public final class SimpleTPAGameTests {
     public static final int ACCEPT_ALL_EXPIRY_MAX_TICKS =
             TPAutoAcceptCommand.CONFIRM_WINDOW_TICKS + 20;
-    public static final String AUTO_ACCEPT_OFF_ENVIRONMENT = "simpletpa:auto_accept_off";
     private static int playerPairCounter;
+    private static Path testConfigDirectory;
     private static final Map<GameTestHelper, List<GameTestPlayer>> OPEN_PLAYERS =
             new IdentityHashMap<>();
     private static final Set<GameTestHelper> FINISHED =
@@ -2322,42 +2316,38 @@ public final class SimpleTPAGameTests {
                 });
     }
 
-    public static void acceptAllGameruleOff(final GameTestHelper helper) {
+    /** Runs in one step, because the config is shared with tests that run alongside. */
+    public static void acceptAllWhileAutoAcceptDisabled(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    at(helper, 1, () -> command(players[1], "tpauto"));
-                    at(helper, 2, () -> command(players[1], "tpauto"));
                     at(
                             helper,
-                            3,
+                            1,
                             () -> {
-                                players[0].setPos(new Vec3(0, 0, 0));
-                                standOnStone(helper, players[1], new Vec3(10, 10, 10));
-                                command(players[0], "tpa " + players[1].getScoreboardName());
-                            });
-                    at(
-                            helper,
-                            5,
-                            () -> {
-                                if (helper.getLevel()
-                                        .getServer()
-                                        .getGameRules()
-                                        .get(SimpleTPA.autoAccept)) {
-                                    fail(
-                                            helper,
-                                            "test environment did not set simpletpa:auto_accept to false");
-                                } else if (!InstantTpaWhitelist.acceptsAll(players[1])) {
-                                    fail(helper, "accept-all was not turned on");
-                                } else if (!received(
-                                        players[1],
-                                        "[SimpleTPA] It has no effect while the simpletpa:auto_accept gamerule is false.")) {
-                                    fail(helper, "no gamerule note, got " + texts(players[1]));
-                                } else if (!players[0].blockPosition().equals(new BlockPos(0, 0, 0))
-                                        || !pending(players[1], players[0])) {
-                                    fail(helper, "accept-all bypassed simpletpa:auto_accept false");
-                                } else {
-                                    succeed(helper);
+                                SimpleTPAConfigManager.config().setAutoAccept(false);
+                                try {
+                                    command(players[1], "tpauto");
+                                    command(players[1], "tpauto");
+                                    players[0].setPos(new Vec3(0, 0, 0));
+                                    standOnStone(helper, players[1], new Vec3(10, 10, 10));
+                                    command(players[0], "tpa " + players[1].getScoreboardName());
+                                    if (!InstantTpaWhitelist.acceptsAll(players[1])) {
+                                        fail(helper, "accept-all was not turned on");
+                                    } else if (!received(
+                                            players[1],
+                                            "[SimpleTPA] It has no effect while auto_accept is disabled in the config.")) {
+                                        fail(helper, "no config note, got " + texts(players[1]));
+                                    } else if (!players[0]
+                                                    .blockPosition()
+                                                    .equals(new BlockPos(0, 0, 0))
+                                            || !pending(players[1], players[0])) {
+                                        fail(helper, "accept-all bypassed auto_accept disabled");
+                                    } else {
+                                        succeed(helper);
+                                    }
+                                } finally {
+                                    SimpleTPAConfigManager.config().setAutoAccept(true);
                                 }
                             });
                 });
@@ -2382,10 +2372,7 @@ public final class SimpleTPAGameTests {
                             helper,
                             3,
                             () -> {
-                                final var server = helper.getLevel().getServer();
-                                final Path file =
-                                        server.getWorldPath(LevelResource.ROOT)
-                                                .resolve("simpletpa-instant-accept-whitelist.json");
+                                final Path file = whitelistFile();
                                 final UUID legacyOwner = UUID.randomUUID();
                                 final UUID legacyAllowed = UUID.randomUUID();
                                 final JsonObject saved;
@@ -2421,7 +2408,7 @@ public final class SimpleTPAGameTests {
 
                                 InstantTpaWhitelist.setAcceptAll(players[1], false);
                                 InstantTpaWhitelist.clear(players[0]);
-                                InstantTpaWhitelist.load(server);
+                                InstantTpaWhitelist.load(file);
                                 InstantTpaWhitelist.save();
 
                                 final ServerPlayer legacyPlayer =
@@ -2453,10 +2440,7 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    final var server = helper.getLevel().getServer();
-                    final Path file =
-                            server.getWorldPath(LevelResource.ROOT)
-                                    .resolve("simpletpa-instant-accept-whitelist.json");
+                    final Path file = whitelistFile();
                     final UUID friend = UUID.fromString("00000000-0000-4000-8000-000000000001");
                     final String owner = players[0].getUUID().toString();
                     final String acceptAllOwner = players[1].getUUID().toString();
@@ -2481,7 +2465,7 @@ public final class SimpleTPAGameTests {
                         final byte[] original = Files.readAllBytes(file);
                         try {
                             Files.writeString(file, previous);
-                            InstantTpaWhitelist.load(server);
+                            InstantTpaWhitelist.load(file);
                             if (!InstantTpaWhitelist.list(players[0])
                                     .equals(List.of("legacyFriend"))) {
                                 fail(
@@ -2504,7 +2488,7 @@ public final class SimpleTPAGameTests {
                             }
                         } finally {
                             Files.write(file, original);
-                            InstantTpaWhitelist.load(server);
+                            InstantTpaWhitelist.load(file);
                         }
                     } catch (IOException exception) {
                         throw new IllegalStateException(exception);
@@ -2521,10 +2505,7 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    final var server = helper.getLevel().getServer();
-                    final Path file =
-                            server.getWorldPath(LevelResource.ROOT)
-                                    .resolve("simpletpa-instant-accept-whitelist.json");
+                    final Path file = whitelistFile();
                     try {
                         InstantTpaWhitelist.save();
                         final byte[] original = Files.readAllBytes(file);
@@ -2536,7 +2517,7 @@ public final class SimpleTPAGameTests {
                                 final byte[] bytes =
                                         document.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                                 Files.write(file, bytes);
-                                InstantTpaWhitelist.load(server);
+                                InstantTpaWhitelist.load(file);
                                 if (TPAutoAcceptCommand.add(
                                                 players[0].createCommandSourceStack(), players[1])
                                         != -1) {
@@ -2574,7 +2555,7 @@ public final class SimpleTPAGameTests {
                             }
                         } finally {
                             Files.write(file, original);
-                            InstantTpaWhitelist.load(server);
+                            InstantTpaWhitelist.load(file);
                         }
                     } catch (IOException exception) {
                         throw new IllegalStateException(exception);
@@ -2591,10 +2572,7 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    final var server = helper.getLevel().getServer();
-                    final Path file =
-                            server.getWorldPath(LevelResource.ROOT)
-                                    .resolve("simpletpa-instant-accept-whitelist.json");
+                    final Path file = whitelistFile();
                     try {
                         InstantTpaWhitelist.add(players[0], players[1]);
                         InstantTpaWhitelist.save();
@@ -2613,7 +2591,7 @@ public final class SimpleTPAGameTests {
                                 return;
                             }
                         } finally {
-                            InstantTpaWhitelist.load(server);
+                            InstantTpaWhitelist.load(file);
                             InstantTpaWhitelist.clear(players[0]);
                             InstantTpaWhitelist.save();
                         }
@@ -2658,168 +2636,185 @@ public final class SimpleTPAGameTests {
                 .anyMatch(
                         entry ->
                                 entry.modId().equals(SimpleTPA.MOD_ID)
-                                        && entry.helpCommand().equals("/simpletpa help"))) {
+                                        && entry.helpCommand().equals("/simpletpa help")
+                                        && "/simpletpa config"
+                                                .equals(entry.adminConfigCommand()))) {
             succeed(helper);
         } else {
             fail(helper, "missing help");
         }
     }
 
-    public static void gameruleRegistration(final GameTestHelper helper) {
-        final GameRule<?> registered =
-                BuiltInRegistries.GAME_RULE.getValue(
-                        Identifier.fromNamespaceAndPath(SimpleTPA.MOD_ID, "auto_accept"));
-        if (SimpleTPA.autoAccept != null && registered == SimpleTPA.autoAccept) {
-            succeed(helper);
-        } else {
-            fail(helper, "simpletpa:auto_accept gamerule is not registered");
-        }
+    /**
+     * An operator's config commands change the setting, save it and reload it; a player without
+     * permission cannot reach them; a file that fails to load keeps the values in effect.
+     */
+    public static void configCommands(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final var server = helper.getLevel().getServer();
+                    final var dispatcher = server.getCommands().getDispatcher();
+                    final var operator = server.createCommandSourceStack();
+                    final Path file = testConfigDirectory.resolve(SimpleTPAConfigManager.FILE_NAME);
+
+                    try {
+                        command(players[0], "simpletpa config auto_accept disable");
+                        if (!SimpleTPAConfigManager.autoAccept()) {
+                            fail(helper, "a player without permission changed the config");
+                            return;
+                        }
+
+                        try {
+                            dispatcher.execute("simpletpa config auto_accept disable", operator);
+                            if (SimpleTPAConfigManager.autoAccept()
+                                    || !Files.readString(file).contains("\"auto_accept\": false")) {
+                                fail(
+                                        helper,
+                                        "disable was not applied and saved: " + readOrEmpty(file));
+                                return;
+                            }
+                            dispatcher.execute("simpletpa config auto_accept toggle", operator);
+                            if (!SimpleTPAConfigManager.autoAccept()) {
+                                fail(helper, "toggle did not turn auto_accept on");
+                                return;
+                            }
+
+                            Files.writeString(file, "{\"auto_accept\": false}");
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (SimpleTPAConfigManager.autoAccept()) {
+                                fail(helper, "reload did not read the edited file");
+                                return;
+                            }
+
+                            Files.writeString(file, "{\"auto_accept\": \"maybe\"}");
+                            dispatcher.execute("simpletpa config reload", operator);
+                            dispatcher.execute("simpletpa config auto_accept enable", operator);
+                            if (!SimpleTPAConfigManager.autoAccept()
+                                    || !Files.readString(file)
+                                            .equals("{\"auto_accept\": \"maybe\"}")) {
+                                fail(
+                                        helper,
+                                        "a file that failed to load changed the config or was overwritten: "
+                                                + readOrEmpty(file));
+                                return;
+                            }
+                        } catch (CommandSyntaxException | IOException exception) {
+                            throw new IllegalStateException(exception);
+                        }
+
+                        final List<String> offered =
+                                suggestions(operator, "simpletpa config auto_accept ");
+                        if (!offered.containsAll(
+                                List.of("status", "enable", "disable", "toggle"))) {
+                            fail(helper, "auto_accept suggested " + offered);
+                            return;
+                        }
+                        final List<String> settings = suggestions(operator, "simpletpa config ");
+                        if (!settings.containsAll(
+                                List.of("status", SimpleTPAConfig.AUTO_ACCEPT_KEY, "reload"))) {
+                            fail(helper, "config suggested " + settings);
+                            return;
+                        }
+                    } finally {
+                        try {
+                            Files.writeString(file, "{}");
+                        } catch (IOException exception) {
+                            throw new IllegalStateException(exception);
+                        }
+                        SimpleTPAConfigManager.reload();
+                    }
+                    succeed(helper);
+                });
     }
 
     /**
-     * A world saved by v1.1.0 with {@code simpletpa:allow_instant_tpa_accepting} false keeps
-     * auto-accept off, once: after the start's save, the current rule decides.
+     * Hand edits to the player files apply on reload, and a broken edit keeps the lists in memory
+     * and is never saved over. Runs in one step and restores both files afterwards.
      */
-    public static void legacyGameRuleMigrates(final GameTestHelper helper) {
-        final MinecraftServer server = helper.getLevel().getServer();
-        Path dataFolder = null;
-        try {
-            dataFolder = Files.createTempDirectory("simpletpa-game-rules");
-            final CompoundTag rules = new CompoundTag();
-            rules.putBoolean(LegacyGameRule.LEGACY_ID.toString(), false);
-            writeGameRules(dataFolder, rules);
+    public static void reloadReadsPlayerFiles(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final var server = helper.getLevel().getServer();
+                    final var dispatcher = server.getCommands().getDispatcher();
+                    final var operator = server.createCommandSourceStack();
+                    final Path whitelist = whitelistFile();
+                    final Path safety = testConfigDirectory.resolve(SafetyPreference.FILE_NAME);
+                    final UUID friend = UUID.fromString("00000000-0000-4000-8000-000000000002");
+                    try {
+                        InstantTpaWhitelist.save();
+                        SafetyPreference.save();
+                        final byte[] originalWhitelist = Files.readAllBytes(whitelist);
+                        final byte[] originalSafety = Files.readAllBytes(safety);
+                        try {
+                            Files.writeString(
+                                    whitelist,
+                                    "{\""
+                                            + players[0].getUUID()
+                                            + "\": [{\"uuid\": \""
+                                            + friend
+                                            + "\", \"name\": \"handEdited\"}]}");
+                            Files.writeString(safety, "{\"" + players[0].getUUID() + "\": false}");
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (!InstantTpaWhitelist.list(players[0]).equals(List.of("handEdited"))
+                                    || SafetyPreference.refusesDangerousDrop(players[0])) {
+                                fail(helper, "reload did not apply the hand edited player files");
+                                return;
+                            }
 
-            try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                final GameRules loaded = gameRules(server, storage);
-                if (!loaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "the game kept the legacy value without the migration");
-                    return;
-                }
-                LegacyGameRule.migrate(storage, dataFolder, loaded);
-                if (loaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "a world with the legacy rule false loaded with auto-accept on");
-                    return;
-                }
-                storage.saveAndJoin();
-            }
-            try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                final GameRules reloaded = gameRules(server, storage);
-                LegacyGameRule.migrate(storage, dataFolder, reloaded);
-                if (reloaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "the migrated value was not saved");
-                    return;
-                }
-                reloaded.set(SimpleTPA.autoAccept, true, null);
-                storage.saveAndJoin();
-            }
-            try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                final GameRules reloaded = gameRules(server, storage);
-                LegacyGameRule.migrate(storage, dataFolder, reloaded);
-                if (!reloaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "the legacy value overrode auto-accept after the migration");
-                    return;
-                }
-            }
-        } catch (IOException exception) {
-            throw new IllegalStateException(exception);
-        } finally {
-            deleteTree(dataFolder);
-        }
-        succeed(helper);
+                            final byte[] broken =
+                                    "{broken".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                            Files.write(whitelist, broken);
+                            Files.write(safety, broken);
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (!InstantTpaWhitelist.list(players[0]).equals(List.of("handEdited"))
+                                    || SafetyPreference.refusesDangerousDrop(players[0])) {
+                                fail(helper, "a failed reload changed the values in memory");
+                                return;
+                            }
+                            if (TPAutoAcceptCommand.add(
+                                            players[0].createCommandSourceStack(), players[1])
+                                    != -1) {
+                                fail(helper, "adding after a failed reload reported success");
+                                return;
+                            }
+                            if (TPSafetyCommand.set(players[0].createCommandSourceStack(), true)
+                                    != -1) {
+                                fail(helper, "/tpasafety after a failed reload reported success");
+                                return;
+                            }
+                            if (!Arrays.equals(Files.readAllBytes(whitelist), broken)
+                                    || !Arrays.equals(Files.readAllBytes(safety), broken)) {
+                                fail(helper, "a file that failed to reload was overwritten");
+                                return;
+                            }
+
+                            Files.delete(whitelist);
+                            Files.delete(safety);
+                            dispatcher.execute("simpletpa config reload", operator);
+                            if (!Files.exists(whitelist)
+                                    || !Files.exists(safety)
+                                    || !InstantTpaWhitelist.list(players[0]).isEmpty()
+                                    || !SafetyPreference.refusesDangerousDrop(players[0])) {
+                                fail(helper, "reload did not recreate the missing player files");
+                                return;
+                            }
+                        } finally {
+                            Files.write(whitelist, originalWhitelist);
+                            Files.write(safety, originalSafety);
+                            InstantTpaWhitelist.reload();
+                            SafetyPreference.reload();
+                        }
+                    } catch (CommandSyntaxException | IOException exception) {
+                        throw new IllegalStateException(exception);
+                    }
+                    succeed(helper);
+                });
     }
 
-    /** A world that saved both names keeps the current rule's value. */
-    public static void legacyGameRuleYieldsToCurrentRule(final GameTestHelper helper) {
-        final MinecraftServer server = helper.getLevel().getServer();
-        Path dataFolder = null;
-        try {
-            dataFolder = Files.createTempDirectory("simpletpa-game-rules");
-            final CompoundTag rules = new CompoundTag();
-            rules.putBoolean(LegacyGameRule.LEGACY_ID.toString(), false);
-            rules.putBoolean(
-                    BuiltInRegistries.GAME_RULE.getKey(SimpleTPA.autoAccept).toString(), true);
-            writeGameRules(dataFolder, rules);
-
-            try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                final GameRules loaded = gameRules(server, storage);
-                LegacyGameRule.migrate(storage, dataFolder, loaded);
-                if (!loaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "the legacy value overrode the saved current rule");
-                    return;
-                }
-            }
-        } catch (IOException exception) {
-            throw new IllegalStateException(exception);
-        } finally {
-            deleteTree(dataFolder);
-        }
-        succeed(helper);
-    }
-
-    /**
-     * A game_rules.dat cut short in the middle of its gzip stream, as a crash during a save can
-     * leave it, starts the world with default rules in vanilla, and the migration must not stop
-     * that start.
-     */
-    public static void legacyGameRuleSurvivesCorruptFile(final GameTestHelper helper) {
-        final MinecraftServer server = helper.getLevel().getServer();
-        Path dataFolder = null;
-        try {
-            dataFolder = Files.createTempDirectory("simpletpa-game-rules");
-            final CompoundTag rules = new CompoundTag();
-            rules.putBoolean(LegacyGameRule.LEGACY_ID.toString(), false);
-            for (int i = 0; i < 200; i++) {
-                rules.putString("simpletpa:filler_" + i, UUID.randomUUID().toString());
-            }
-            final Path file = writeGameRules(dataFolder, rules);
-            final byte[] whole = Files.readAllBytes(file);
-            Files.write(file, Arrays.copyOf(whole, whole.length / 2));
-
-            try (SavedDataStorage storage = savedData(server, dataFolder)) {
-                final GameRules loaded = gameRules(server, storage);
-                try {
-                    LegacyGameRule.migrate(storage, dataFolder, loaded);
-                } catch (RuntimeException exception) {
-                    fail(helper, "the migration threw " + exception);
-                    return;
-                }
-                if (!loaded.get(SimpleTPA.autoAccept)) {
-                    fail(helper, "a corrupt file changed auto-accept");
-                    return;
-                }
-            }
-        } catch (IOException exception) {
-            throw new IllegalStateException(exception);
-        } finally {
-            deleteTree(dataFolder);
-        }
-        succeed(helper);
-    }
-
-    /** Writes {@code rules} as the game rules saved in {@code dataFolder}, as vanilla does. */
-    private static Path writeGameRules(final Path dataFolder, final CompoundTag rules)
-            throws IOException {
-        final Path file = GameRuleMap.TYPE.id().withSuffix(".dat").resolveAgainst(dataFolder);
-        Files.createDirectories(file.getParent());
-        final CompoundTag saved = new CompoundTag();
-        saved.put("data", rules);
-        NbtIo.writeCompressed(NbtUtils.addCurrentDataVersion(saved), file);
-        return file;
-    }
-
-    // The server makes its own storage with this level-less constructor (MinecraftServer.java:325).
-    // It is the only one Fabric and vanilla have, and the common source set compiles against both.
-    // deprecated-api: only NeoForge deprecates it, for one taking a level (SavedDataStorage patch)
-    @SuppressWarnings("deprecation") // see above
-    private static SavedDataStorage savedData(final MinecraftServer server, final Path dataFolder) {
-        return new SavedDataStorage(dataFolder, server.getFixerUpper(), server.registryAccess());
-    }
-
-    /** Opens the game rules as the server's constructor does (MinecraftServer.java:340). */
-    private static GameRules gameRules(
-            final MinecraftServer server, final SavedDataStorage storage) {
-        return new GameRules(
-                server.getWorldData().enabledFeatures(), storage.computeIfAbsent(GameRuleMap.TYPE));
+    private static String readOrEmpty(final Path file) throws IOException {
+        return Files.exists(file) ? Files.readString(file) : "";
     }
 
     private static void deleteTree(final Path root) {
@@ -2892,10 +2887,13 @@ public final class SimpleTPAGameTests {
 
     /** What the server suggests to {@code player} at the end of {@code input}. */
     private static List<String> suggestions(final ServerPlayer player, final String input) {
-        final var dispatcher = player.level().getServer().getCommands().getDispatcher();
+        return suggestions(player.createCommandSourceStack(), input);
+    }
+
+    private static List<String> suggestions(final CommandSourceStack source, final String input) {
+        final var dispatcher = source.getServer().getCommands().getDispatcher();
         return dispatcher
-                .getCompletionSuggestions(
-                        dispatcher.parse(input, player.createCommandSourceStack()))
+                .getCompletionSuggestions(dispatcher.parse(input, source))
                 .join()
                 .getList()
                 .stream()
@@ -2935,7 +2933,32 @@ public final class SimpleTPAGameTests {
         fixture(player).command(command);
     }
 
+    /**
+     * Points the config and both player stores at a temporary directory, once, so no test writes
+     * the config directory of the run.
+     */
+    private static synchronized void isolateStores() {
+        if (testConfigDirectory == null) {
+            try {
+                testConfigDirectory = Files.createTempDirectory("simpletpa-config");
+            } catch (IOException exception) {
+                throw new IllegalStateException(exception);
+            }
+            final Path directory = testConfigDirectory;
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteTree(directory)));
+            SimpleTPAConfigManager.initialize(directory);
+            InstantTpaWhitelist.load(directory.resolve(InstantTpaWhitelist.FILE_NAME));
+            SafetyPreference.load(directory.resolve(SafetyPreference.FILE_NAME));
+        }
+    }
+
+    private static Path whitelistFile() {
+        isolateStores();
+        return testConfigDirectory.resolve(InstantTpaWhitelist.FILE_NAME);
+    }
+
     private static void pair(final GameTestHelper helper, final Consumer<ServerPlayer[]> body) {
+        isolateStores();
         final int id = ++playerPairCounter;
         body.accept(
                 new ServerPlayer[] {

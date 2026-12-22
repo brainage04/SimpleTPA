@@ -3,18 +3,16 @@ package io.github.brainage04.simpletpa.fabric;
 import com.mojang.brigadier.CommandDispatcher;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import io.github.brainage04.simpletpa.platform.IServerPlatform;
+import java.nio.file.Path;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.gamerule.v1.GameRuleBuilder;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.gamerules.GameRule;
-import net.minecraft.world.level.gamerules.GameRuleCategory;
 
 public final class SimpleTPAFabric implements ModInitializer, IServerPlatform {
     @Override
@@ -28,10 +26,8 @@ public final class SimpleTPAFabric implements ModInitializer, IServerPlatform {
     }
 
     @Override
-    public GameRule<Boolean> registerAutoAcceptGameRule() {
-        return GameRuleBuilder.forBoolean(true)
-                .category(GameRuleCategory.PLAYER)
-                .buildAndRegister(Identifier.fromNamespaceAndPath(SimpleTPA.MOD_ID, "auto_accept"));
+    public Path configDirectory() {
+        return FabricLoader.getInstance().getConfigDir();
     }
 
     @Override
@@ -44,12 +40,6 @@ public final class SimpleTPAFabric implements ModInitializer, IServerPlatform {
     @Override
     public void registerEndServerTick(final java.util.function.Consumer<MinecraftServer> callback) {
         ServerTickEvents.END_SERVER_TICK.register(callback::accept);
-    }
-
-    @Override
-    public void registerServerStarting(
-            final java.util.function.Consumer<MinecraftServer> callback) {
-        ServerLifecycleEvents.SERVER_STARTING.register(callback::accept);
     }
 
     @Override

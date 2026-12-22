@@ -702,6 +702,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         final ServerPlayer viewer = player(minecraftServer, playerName);
                         final ServerPlayer companion =
                                 player(minecraftServer, friendProfile.name());
+                        InstantTpaWhitelist.clear(viewer);
                         runPlayerCommand(viewer, "tpautoaccept add " + friendProfile.name());
                         runPlayerCommand(companion, "tpa " + playerName);
                     });
