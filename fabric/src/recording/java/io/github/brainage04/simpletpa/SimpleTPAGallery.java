@@ -44,36 +44,6 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             new GalleryView(0.0D, 0.0D, 0.0D, 0.0F, 7.0F);
     private static final GalleryView LAVA_LAKE_FRIEND =
             new GalleryView(0.0D, 0.0D, 0.0D, 0.0F, 7.0F);
-    private static final GalleryKit PLAINS_FRIEND_KIT =
-            GalleryKit.wearing(
-                            Items.IRON_HELMET,
-                            Items.DIAMOND_CHESTPLATE,
-                            Items.IRON_LEGGINGS,
-                            Items.DIAMOND_BOOTS)
-                    .holding(Items.DIAMOND_PICKAXE);
-    private static final GalleryKit TAIGA_FRIEND_KIT =
-            GalleryKit.wearing(
-                            Items.IRON_HELMET,
-                            Items.IRON_CHESTPLATE,
-                            Items.IRON_LEGGINGS,
-                            Items.IRON_BOOTS)
-                    .holding(Items.IRON_SWORD)
-                    .offhand(Items.SHIELD);
-    private static final GalleryKit BADLANDS_FRIEND_KIT =
-            GalleryKit.wearing(
-                            Items.DIAMOND_HELMET,
-                            Items.DIAMOND_CHESTPLATE,
-                            Items.IRON_LEGGINGS,
-                            Items.IRON_BOOTS)
-                    .holding(Items.DIAMOND_AXE);
-    private static final GalleryKit LAVA_LAKE_FRIEND_KIT =
-            GalleryKit.wearing(
-                            Items.DIAMOND_HELMET,
-                            Items.DIAMOND_CHESTPLATE,
-                            Items.DIAMOND_LEGGINGS,
-                            Items.DIAMOND_BOOTS)
-                    .holding(Items.DIAMOND_SWORD)
-                    .offhand(Items.SHIELD);
 
     private static final int ITEM_NAME_TICKS = 45;
     private static final int CHAT_OPEN_TICKS = 4;
@@ -85,6 +55,40 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
 
     private NaturalGallery gallery;
 
+    // Item stacks need the world loaded, and the entrypoint class loads before it.
+    private static final class Kits {
+        static final GalleryKit PLAINS_FRIEND_KIT =
+                GalleryKit.wearing(
+                                Items.IRON_HELMET,
+                                Items.DIAMOND_CHESTPLATE,
+                                Items.IRON_LEGGINGS,
+                                Items.DIAMOND_BOOTS)
+                        .holding(Items.DIAMOND_PICKAXE);
+        static final GalleryKit TAIGA_FRIEND_KIT =
+                GalleryKit.wearing(
+                                Items.IRON_HELMET,
+                                Items.IRON_CHESTPLATE,
+                                Items.IRON_LEGGINGS,
+                                Items.IRON_BOOTS)
+                        .holding(Items.IRON_SWORD)
+                        .offhand(Items.SHIELD);
+        static final GalleryKit BADLANDS_FRIEND_KIT =
+                GalleryKit.wearing(
+                                Items.DIAMOND_HELMET,
+                                Items.DIAMOND_CHESTPLATE,
+                                Items.IRON_LEGGINGS,
+                                Items.IRON_BOOTS)
+                        .holding(Items.DIAMOND_AXE);
+        static final GalleryKit LAVA_LAKE_FRIEND_KIT =
+                GalleryKit.wearing(
+                                Items.DIAMOND_HELMET,
+                                Items.DIAMOND_CHESTPLATE,
+                                Items.DIAMOND_LEGGINGS,
+                                Items.DIAMOND_BOOTS)
+                        .holding(Items.DIAMOND_SWORD)
+                        .offhand(Items.SHIELD);
+    }
+
     @Override
     public void runTest(final ClientGameTestContext context) {
         NaturalGallery.run(context, Difficulty.NORMAL, _ -> PLAINS, this::takePictures);
@@ -93,10 +97,10 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private void takePictures(final NaturalGallery session) {
         gallery = session;
         if (gallery.wants("01-tpa-request")) {
-            visit("Deluxe_Dave", PLAINS, PLAINS_FRIEND, plainsKit(), PLAINS_FRIEND_KIT, this::accept);
+            visit("Deluxe_Dave", PLAINS, PLAINS_FRIEND, plainsKit(), Kits.PLAINS_FRIEND_KIT, this::accept);
         }
         if (gallery.wants("03-tpdeny-declined")) {
-            visit("Hyeoni777", TAIGA, TAIGA_FRIEND, taigaKit(), TAIGA_FRIEND_KIT, this::deny);
+            visit("Hyeoni777", TAIGA, TAIGA_FRIEND, taigaKit(), Kits.TAIGA_FRIEND_KIT, this::deny);
         }
         if (gallery.wants("04-auto-accept-whitelist")) {
             visit(
@@ -104,7 +108,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     BADLANDS,
                     BADLANDS_FRIEND,
                     badlandsKit(),
-                    BADLANDS_FRIEND_KIT,
+                    Kits.BADLANDS_FRIEND_KIT,
                     this::autoAccept);
         }
         if (gallery.wants("05-landing-safety-blocked")) {
@@ -113,7 +117,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     LAVA_LAKE,
                     LAVA_LAKE_FRIEND,
                     lavaLakeKit(),
-                    LAVA_LAKE_FRIEND_KIT,
+                    Kits.LAVA_LAKE_FRIEND_KIT,
                     this::block);
         }
     }
