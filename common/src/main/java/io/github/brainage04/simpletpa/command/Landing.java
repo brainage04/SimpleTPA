@@ -2,6 +2,7 @@ package io.github.brainage04.simpletpa.command;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -17,6 +18,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HayBlock;
 import net.minecraft.world.level.block.HoneyBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
@@ -29,6 +31,7 @@ import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -41,6 +44,9 @@ public final class Landing {
     private static final double RESET_SCAN_OFFSET = 1.0E-4;
     private static final double SUPPORT_SCAN_OFFSET = 1.0E-4;
     private static final double SLOW_FALLING_GRAVITY_CAP = 0.01;
+
+    /** How far below the feet the game reads the block a fall lands on (Entity.java:1081-1083). */
+    private static final double LANDING_EFFECT_DEPTH = 0.2;
 
     // PointedDripstoneBlock.java:39-40,54-58; HayBlock.java:17-19; HoneyBlock.java:45-54.
     private static final double STALAGMITE_FALL_DISTANCE_OFFSET = 2.5;
@@ -109,27 +115,40 @@ public final class Landing {
                         })) {
             return true;
         }
-        final AABB face = arrival.setMinY(support - SUPPORT_SCAN_OFFSET).setMaxY(support);
+        return supportingBlock(level, from, arrival, support, destination)
+                .map(level::getBlockState)
+                .filter(state -> hurtsInAFall(from, state))
+                .isPresent();
+    }
+
+    /**
+     * The block that holds {@code from} up at the height {@code support} in {@code box}'s column:
+     * the one nearest {@code position}, with ties to the greater position, as
+     * CollisionGetter.findSupportingBlock picks it (CollisionGetter.java:138-153). It need not be
+     * the block under their middle. Empty when an entity holds them up.
+     */
+    private static Optional<BlockPos> supportingBlock(
+            final ServerLevel level,
+            final ServerPlayer from,
+            final AABB box,
+            final double support,
+            final Vec3 position) {
+        final AABB face = box.setMinY(support - SUPPORT_SCAN_OFFSET).setMaxY(support);
         final VoxelShape faceShape = Shapes.create(face);
+        final CollisionContext context = CollisionContext.of(from);
         return BlockPos.betweenClosedStream(face)
                 .filter(
                         pos ->
                                 Shapes.joinIsNotEmpty(
                                         level.getBlockState(pos)
-                                                .getCollisionShape(level, pos)
+                                                .getCollisionShape(level, pos, context)
                                                 .move(pos.getX(), pos.getY(), pos.getZ()),
                                         faceShape,
                                         BooleanOp.AND))
                 .map(BlockPos::immutable)
-                // Ties go to the greater position, as CollisionGetter.findSupportingBlock does
-                // (CollisionGetter.java:146).
                 .min(
-                        Comparator.<BlockPos>comparingDouble(
-                                        pos -> pos.distToCenterSqr(destination))
-                                .thenComparing((first, second) -> second.compareTo(first)))
-                .map(level::getBlockState)
-                .filter(state -> hurtsInAFall(from, state))
-                .isPresent();
+                        Comparator.<BlockPos>comparingDouble(pos -> pos.distToCenterSqr(position))
+                                .thenComparing((first, second) -> second.compareTo(first)));
     }
 
     /**
@@ -192,10 +211,11 @@ public final class Landing {
         if (fallStart <= support) {
             return false;
         }
-        final Vec3 centre = arrival.getCenter();
-        final BlockPos landingPos =
-                BlockPos.containing(centre.x, support - SUPPORT_SCAN_OFFSET, centre.z);
-        final BlockState landing = level.getBlockState(landingPos);
+        final BlockState landing =
+                supportingBlock(level, from, arrival, support, arrival.getBottomCenter())
+                        .map(pos -> pos.atY(Mth.floor(support - LANDING_EFFECT_DEPTH)))
+                        .map(level::getBlockState)
+                        .orElseGet(Blocks.AIR::defaultBlockState);
         if (landing.getBlock() instanceof PowderSnowBlock) {
             return false;
         }
