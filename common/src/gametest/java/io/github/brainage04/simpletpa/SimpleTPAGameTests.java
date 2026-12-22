@@ -2354,7 +2354,7 @@ public final class SimpleTPAGameTests {
                                         fail(helper, "accept-all was not turned on");
                                     } else if (!received(
                                             players[1],
-                                            "[SimpleTPA] It has no effect while auto_accept is disabled in the config.")) {
+                                            "[SimpleTPA] It has no effect while auto-accept is turned off on this server.")) {
                                         fail(helper, "no config note, got " + texts(players[1]));
                                     } else if (!players[0]
                                                     .blockPosition()

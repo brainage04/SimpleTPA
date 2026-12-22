@@ -71,7 +71,7 @@ public class TPAutoAcceptCommand {
 
         if (!SimpleTPAConfigManager.autoAccept()) {
             SimpleTPA.FEEDBACK.neutral(
-                    owner, "It has no effect while auto_accept is disabled in the config.");
+                    owner, "It has no effect while auto-accept is turned off on this server.");
         }
 
         return saved ? 1 : -1;
@@ -131,7 +131,7 @@ public class TPAutoAcceptCommand {
         } else if (added) {
             SimpleTPA.FEEDBACK.success(
                     owner,
-                    "%s can now instantly teleport to you when auto_accept is enabled in the config.",
+                    "%s can now instantly teleport to you when the server allows it.",
                     requester.getScoreboardName());
         } else {
             SimpleTPA.FEEDBACK.neutral(
