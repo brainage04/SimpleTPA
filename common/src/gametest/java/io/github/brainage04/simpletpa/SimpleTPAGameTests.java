@@ -64,6 +64,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRuleMap;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -488,6 +489,29 @@ public final class SimpleTPAGameTests {
                         player.setPos(
                                 Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(5, 3, 1))));
                     });
+    // Exactly over the edge between stone and magma, the game stands a player on the block with the
+    // greater position, so the magma goes there.
+    private static final Blocked ABOVE_MAGMA_EDGE =
+            new Blocked(
+                    "somewhere unsafe",
+                    (helper, player) -> {
+                        final BlockPos one = helper.absolutePos(new BlockPos(3, 1, 3));
+                        final BlockPos other = helper.absolutePos(new BlockPos(4, 1, 3));
+                        final boolean oneIsGreater = one.compareTo(other) > 0;
+                        helper.getLevel()
+                                .setBlockAndUpdate(
+                                        oneIsGreater ? one : other,
+                                        Blocks.MAGMA_BLOCK.defaultBlockState());
+                        helper.getLevel()
+                                .setBlockAndUpdate(
+                                        oneIsGreater ? other : one,
+                                        Blocks.STONE.defaultBlockState());
+                        player.setPos(
+                                Vec3.atCenterOf(one)
+                                        .add(Vec3.atCenterOf(other))
+                                        .scale(0.5)
+                                        .add(0.0, 1.5, 0.0));
+                    });
 
     /**
      * A whitelisted requester is not put on a receiver who cannot be teleported to; the request
@@ -505,7 +529,8 @@ public final class SimpleTPAGameTests {
                         INSIDE_A_BLOCK,
                         ON_MAGMA,
                         ABOVE_LAVA,
-                        ABOVE_MAGMA),
+                        ABOVE_MAGMA,
+                        ABOVE_MAGMA_EDGE),
                 (blocked, players) -> {
                     InstantTpaWhitelist.add(players[1], players[0]);
                     blocked.apply().accept(helper, players[1]);
@@ -793,6 +818,7 @@ public final class SimpleTPAGameTests {
         pair(helper, pairs::add);
         pair(helper, pairs::add);
         pair(helper, pairs::add);
+        pair(helper, pairs::add);
         at(
                 helper,
                 1,
@@ -817,6 +843,15 @@ public final class SimpleTPAGameTests {
                             Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(5, 4, 5)));
                     pairs.get(2)[1].setPos(top.x + 0.3, top.y, top.z);
                     pairs.get(3)[1].setPos(top.x - 0.3, top.y, top.z);
+                    // Above a slab, with shallow lava beside it that lies below the slab's top.
+                    helper.setBlock(new BlockPos(1, 3, 5), Blocks.STONE_SLAB);
+                    helper.setBlock(new BlockPos(2, 2, 5), Blocks.STONE);
+                    helper.setBlock(
+                            new BlockPos(2, 3, 5),
+                            Blocks.LAVA.defaultBlockState().setValue(LiquidBlock.LEVEL, 6));
+                    final Vec3 overSlab =
+                            Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 5, 5)));
+                    pairs.get(4)[1].setPos(overSlab.x + 0.3, overSlab.y, overSlab.z);
                     for (ServerPlayer[] pair : pairs) {
                         InstantTpaWhitelist.add(pair[1], pair[0]);
                         command(pair[0], "tpa " + pair[1].getScoreboardName());

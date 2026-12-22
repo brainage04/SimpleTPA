@@ -79,7 +79,18 @@ public final class Landing {
             final ServerLevel level, final ServerPlayer from, final AABB arrival) {
         final double support = support(level, from, arrival, MAX_SCAN);
         final AABB path = arrival.setMinY(support + SUPPORT_SCAN_OFFSET).setMaxY(arrival.minY);
-        if (level.getBlockStates(path).anyMatch(state -> hurtsInAFall(from, state))) {
+        if (BlockPos.betweenClosedStream(path)
+                .anyMatch(
+                        pos -> {
+                            final BlockState state = level.getBlockState(pos);
+                            // Shallow lava beside a slab can lie wholly below the player.
+                            return hurtsInAFall(from, state)
+                                    && (!state.getFluidState().is(FluidTags.LAVA)
+                                            || pos.getY()
+                                                            + state.getFluidState()
+                                                                    .getHeight(level, pos)
+                                                    > path.minY);
+                        })) {
             return true;
         }
         final AABB face = arrival.setMinY(support - SUPPORT_SCAN_OFFSET).setMaxY(support);
@@ -95,7 +106,11 @@ public final class Landing {
                                         faceShape,
                                         BooleanOp.AND))
                 .map(BlockPos::immutable)
-                .min(Comparator.comparingDouble(pos -> pos.distToCenterSqr(feet)))
+                // Ties go to the greater position, as CollisionGetter.findSupportingBlock does
+                // (CollisionGetter.java:146).
+                .min(
+                        Comparator.<BlockPos>comparingDouble(pos -> pos.distToCenterSqr(feet))
+                                .thenComparing((first, second) -> second.compareTo(first)))
                 .map(level::getBlockState)
                 .filter(state -> hurtsInAFall(from, state))
                 .isPresent();
