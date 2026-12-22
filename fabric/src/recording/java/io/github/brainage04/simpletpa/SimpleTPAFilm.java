@@ -54,7 +54,6 @@ public final class SimpleTPAFilm {
     private static final int STAGE_Y = 64;
     private static final int DROP = 6;
 
-
     private static final float EAST = -90.0F;
     private static final float WEST = 90.0F;
     private static final float PLAYER_PITCH = 6.0F;
