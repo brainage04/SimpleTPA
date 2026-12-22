@@ -34,8 +34,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** Where a requester arrives, and whether the drop below that spot would hurt them. */
 public final class Landing {
-    /** Far past any safe fall distance, so the search for a floor stops well inside it. */
-    private static final double MAX_SCAN = 128.0;
+    /** What {@link #support} answers when nothing stops a fall before the world's lowest block. */
+    private static final double NO_SUPPORT = Double.NEGATIVE_INFINITY;
 
     private static final double FALL_ROUNDING_EPSILON = 1.0E-6;
     private static final double RESET_SCAN_OFFSET = 1.0E-4;
@@ -93,7 +93,7 @@ public final class Landing {
             final ServerPlayer from,
             final Vec3 destination,
             final AABB arrival) {
-        final double support = support(level, from, arrival, MAX_SCAN);
+        final double support = Math.max(level.getMinY(), support(level, from, arrival));
         final AABB path = arrival.setMinY(support + SUPPORT_SCAN_OFFSET).setMaxY(arrival.minY);
         if (BlockPos.betweenClosedStream(path)
                 .anyMatch(
@@ -152,8 +152,8 @@ public final class Landing {
      * snow underfoot deals no damage: it holds a falling player on top and its {@code fallOn} hurts
      * nobody (PowderSnowBlock.java:101-107, 116-131). A drop that leaves the requester held in
      * powder snow they cannot climb out of counts as hurting ({@link #heldInPowderSnow}). Slow
-     * Falling counts as {@link #countedFall} says. A drop no fall can hurt still hurts over the
-     * void ({@link #overVoid}) and when it ends held in powder snow.
+     * Falling counts as {@link #countedFall} says. A drop no fall damage applies to still hurts over
+     * the void ({@link #overVoid}) and when it ends held in powder snow.
      *
      * <p>A tagged block the player lands on top of does not reset the fall: the game's check casts
      * a ray along the tick's movement (Entity.java:768-775), which ends on that block's top face,
@@ -173,6 +173,12 @@ public final class Landing {
         if (levitation != null && levitation.isInfiniteDuration()) {
             return false;
         }
+        final double support = support(level, from, arrival);
+        if (support == NO_SUPPORT
+                || heldInPowderSnow(
+                        level, from, arrival.move(0.0, support - arrival.minY, 0.0))) {
+            return true;
+        }
         // The rule Player.isInvulnerableTo applies to fall damage (Player.java:662-663). Calling it
         // would also count ServerPlayer's grace while the client loads (ServerPlayer.java:1334),
         // which can end before the requester lands.
@@ -180,41 +186,11 @@ public final class Landing {
                 || !level.getGameRules().get(GameRules.FALL_DAMAGE)
                 || multiplier <= 0.0
                 || (slowFalling != null && slowFalling.isInfiniteDuration())) {
-            if (overVoid(level, from, arrival)) {
-                return true;
-            }
-            final double floor = support(level, from, arrival, arrival.minY - level.getMinY());
-            return heldInPowderSnow(level, from, arrival.move(0.0, floor - arrival.minY, 0.0));
+            return false;
         }
 
-        final double safeDistance = from.getAttributeValue(Attributes.SAFE_FALL_DISTANCE);
-        // Slow Falling leaves the first part of a fall uncounted, so the floor that decides may be
-        // deeper than the safe distance.
-        final double reach =
-                slowFalling != null
-                        ? MAX_SCAN
-                        : Math.min(MAX_SCAN, Math.ceil(safeDistance + 1.0 / multiplier) + 1.0);
-        AABB fallStart = arrival;
-        double support;
-        boolean landsInReset = false;
-        while (true) {
-            support = support(level, from, fallStart, reach);
-            final double resetBottom = lowestReset(level, fallStart, support);
-            if (Double.isNaN(resetBottom)) {
-                break;
-            }
-            if (resetBottom <= support) {
-                landsInReset = true;
-                break;
-            }
-            fallStart = fallStart.move(0.0, resetBottom - fallStart.minY, 0.0);
-        }
-
-        final AABB landed = arrival.move(0.0, support - arrival.minY, 0.0);
-        if (heldInPowderSnow(level, from, landed)) {
-            return true;
-        }
-        if (landsInReset) {
+        final double fallStart = Math.min(arrival.minY, lowestReset(level, arrival, support));
+        if (fallStart <= support) {
             return false;
         }
         final Vec3 centre = arrival.getCenter();
@@ -224,17 +200,14 @@ public final class Landing {
         if (landing.getBlock() instanceof PowderSnowBlock) {
             return false;
         }
-        if (slowFalling != null && fallStart.minY - support >= reach) {
-            // No floor within the scan: how much of the fall counts depends on where it ends.
-            return true;
-        }
         // Slow Falling and a resetting block each take away the fall above them, so the lower of
         // the two starts what counts.
         final double counted =
                 Math.min(
                         countedFall(from, slowFalling, arrival.minY - support),
-                        fallStart.minY - support);
-        return landingHurts(landing, counted, safeDistance, multiplier);
+                        fallStart - support);
+        return landingHurts(
+                landing, counted, from.getAttributeValue(Attributes.SAFE_FALL_DISTANCE), multiplier);
     }
 
     /**
@@ -294,16 +267,24 @@ public final class Landing {
      * fall can hurt.
      */
     static boolean overVoid(final ServerLevel level, final ServerPlayer from, final AABB arrival) {
-        final double reach = arrival.minY - level.getMinY();
-        return reach <= 0.0 || support(level, from, arrival, reach) <= arrival.minY - reach;
+        return support(level, from, arrival) == NO_SUPPORT;
     }
 
-    /** The top of the first block or standable entity within {@code reach} below {@code box}. */
+    /**
+     * The top of the first block or standable entity below {@code box}, or {@link #NO_SUPPORT}. The
+     * search goes down to the level's minimum build height, since the block a fall ends on or in
+     * decides whether it hurts however deep it lies.
+     */
     private static double support(
-            final ServerLevel level, final ServerPlayer from, final AABB box, final double reach) {
-        final AABB column = box.setMinY(box.minY - reach).setMaxY(box.minY);
+            final ServerLevel level, final ServerPlayer from, final AABB box) {
+        final double reach = box.minY - level.getMinY();
+        if (reach <= 0.0) {
+            return NO_SUPPORT;
+        }
+        final AABB column = box.setMinY(level.getMinY()).setMaxY(box.minY);
         final List<VoxelShape> colliders = Entity.collectAllColliders(from, level, column);
-        double support = box.minY + Shapes.collide(Direction.Axis.Y, box, colliders, -reach);
+        final double fall = Shapes.collide(Direction.Axis.Y, box, colliders, -reach);
+        double support = fall > -reach ? box.minY + fall : NO_SUPPORT;
         for (Entity entity : level.getEntities(from, column, entity -> standable(from, entity))) {
             final double top = entity.getBoundingBox().maxY;
             if (top <= box.minY) {
@@ -315,13 +296,13 @@ public final class Landing {
 
     /**
      * The bottom of the lowest block between {@code box} and {@code support} that resets a fall
-     * through it, or NaN when there is none.
+     * through it, or positive infinity when there is none.
      */
     private static double lowestReset(
             final ServerLevel level, final AABB box, final double support) {
         final Vec3 centre = box.getCenter();
         final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        double bottom = Double.NaN;
+        double bottom = Double.POSITIVE_INFINITY;
         for (double y = box.minY - RESET_SCAN_OFFSET; y > support; y -= 1.0) {
             pos.set(centre.x, y, centre.z);
             final BlockState state = level.getBlockState(pos);
