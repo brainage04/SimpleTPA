@@ -55,6 +55,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -471,6 +472,13 @@ public final class SimpleTPAGameTests {
                         fixture(player).markLoaded();
                         player.kill(helper.getLevel());
                     });
+    private static final Blocked ON_THE_DEATH_SCREEN =
+            new Blocked(
+                    "dead",
+                    (helper, player) -> {
+                        DEAD.apply().accept(helper, player);
+                        player.remove(Entity.RemovalReason.KILLED);
+                    });
     private static final Blocked IN_END_CREDITS =
             new Blocked("not in a world", (helper, player) -> player.showEndCredits());
     private static final Blocked SPECTATOR =
@@ -554,6 +562,7 @@ public final class SimpleTPAGameTests {
                 helper,
                 List.of(
                         DEAD,
+                        ON_THE_DEATH_SCREEN,
                         IN_END_CREDITS,
                         SPECTATOR,
                         GLIDING,

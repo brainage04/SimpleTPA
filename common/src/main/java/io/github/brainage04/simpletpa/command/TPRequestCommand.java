@@ -143,11 +143,12 @@ public class TPRequestCommand {
      * drop still passes ({@link Landing#dropHurts}).
      */
     public static Optional<String> blockedReason(final ServerPlayer from, final ServerPlayer to) {
-        if (to.isRemoved()) {
-            return Optional.of("not in a world");
-        }
+        // Dead first: 20 ticks after death the game removes the player (LivingEntity.java:575-580).
         if (to.isDeadOrDying()) {
             return Optional.of("dead");
+        }
+        if (to.isRemoved()) {
+            return Optional.of("not in a world");
         }
         if (to.isSpectator()) {
             return Optional.of("in spectator mode");
