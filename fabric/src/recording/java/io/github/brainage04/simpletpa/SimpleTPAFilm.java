@@ -1,8 +1,8 @@
 package io.github.brainage04.simpletpa;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.Window;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
@@ -13,12 +13,8 @@ import java.util.function.BiConsumer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.ActiveTextCollector;
-import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.ClickEvent;
-import net.minecraft.network.chat.Style;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -228,11 +224,7 @@ public final class SimpleTPAFilm {
                 "/tpaccept "
                         + server.computeOnServer(
                                 minecraftServer -> friend(minecraftServer).getUUID());
-        final double[] button =
-                context.computeOnClient(client -> findRunCommand(client, acceptCommand));
-        context.getInput().setCursorPos(button[0], button[1]);
-        context.waitTicks(25);
-        context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+        ClientGameTestCommands.clickChatCommand(context, acceptCommand, 25);
         context.waitTicks(5);
         server.runOnServer(
                 minecraftServer -> {
@@ -245,43 +237,6 @@ public final class SimpleTPAFilm {
             context.getInput().pressKey(InputConstants.KEY_ESCAPE);
         }
         context.waitTicks(30);
-    }
-
-    private static double[] findRunCommand(final Minecraft client, final String command) {
-        final Window window = client.getWindow();
-        final ChatComponent chat = client.gui.hud.getChat();
-        final int guiWidth = window.getGuiScaledWidth();
-        final int guiHeight = window.getGuiScaledHeight();
-        long sumX = 0;
-        long sumY = 0;
-        int hits = 0;
-        for (int y = guiHeight / 2; y < guiHeight; y++) {
-            for (int x = 0; x < guiWidth; x++) {
-                final ActiveTextCollector.ClickableStyleFinder finder =
-                        new ActiveTextCollector.ClickableStyleFinder(client.font, x, y);
-                chat.captureClickableText(
-                        finder,
-                        guiHeight,
-                        client.gui.hud.getGuiTicks(),
-                        ChatComponent.DisplayMode.FOREGROUND);
-                final Style style = finder.result();
-                if (style != null
-                        && style.getClickEvent() instanceof ClickEvent.RunCommand(String run)
-                        && run.equals(command)) {
-                    sumX += x;
-                    sumY += y;
-                    hits++;
-                }
-            }
-        }
-        if (hits == 0) {
-            throw new AssertionError("No chat text runs " + command);
-        }
-        final double scaleX = (double) window.getScreenWidth() / guiWidth;
-        final double scaleY = (double) window.getScreenHeight() / guiHeight;
-        return new double[] {
-            (sumX / (double) hits + 0.5D) * scaleX, (sumY / (double) hits + 0.5D) * scaleY
-        };
     }
 
     private static void showAutoAcceptedRequest(

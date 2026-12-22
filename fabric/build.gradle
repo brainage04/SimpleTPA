@@ -1,9 +1,3 @@
-import io.github.brainage04.minecraftmodconventions.gradle.production.ClientGameTestOptions
-import io.github.brainage04.minecraftmodconventions.gradle.production.ClientLaunchEnvironment
-import net.fabricmc.loom.task.prod.ClientProductionRunTask
-import org.gradle.process.ExecSpec
-import org.gradle.work.DisableCachingByDefault
-
 workspaceDependencies {
 	siblingMaven('BrainageLib') {
 		coordinate.set("io.github.brainage04:brainagelib:${rootProject.brainagelib_version}")
@@ -21,78 +15,4 @@ dependencies {
 	// Test-only GameTest fixtures; productionRuntimeMods feeds the production GameTest runs, not the release JAR.
 	gametestImplementation "io.github.brainage04:brainagelib-gametest:${project.brainagelib_version}"
 	productionRuntimeMods "io.github.brainage04:brainagelib-gametest:${project.brainagelib_version}"
-}
-
-def galleryRunDir = layout.buildDirectory.dir('run/gallery')
-def galleryOutputDir = layout.buildDirectory.dir('gallery')
-
-def galleryGameTestJar = tasks.register('galleryGameTestJar', Jar) {
-	group = 'build'
-	description = 'Packages the standalone natural-world gallery capture suite.'
-	archiveClassifier.set('gallery')
-	from(sourceSets.named('recording').map { it.output })
-	from(file('src/gallery/resources'))
-	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-}
-
-def prepareGalleryRun = tasks.register('prepareGalleryRun') {
-	group = 'verification'
-	description = 'Writes showcase options and EULA for the natural-world gallery capture run.'
-	outputs.file(galleryRunDir.map { it.file('eula.txt') })
-	outputs.file(galleryRunDir.map { it.file('options.txt') })
-	doLast {
-		def runPath = galleryRunDir.get().asFile.toPath()
-		java.nio.file.Files.createDirectories(runPath)
-		java.nio.file.Files.writeString(runPath.resolve('eula.txt'), "eula=true\n")
-		def options = new LinkedHashMap(ClientGameTestOptions.options(
-				ClientGameTestOptions.Profile.SHOWCASE,
-				"",
-				true,
-				ClientGameTestOptions.DEFAULT_RECORDER_SCREEN,
-				false,
-				ClientGameTestOptions.DEFAULT_CAPTURE_FPS
-		))
-		options.put("renderDistance", "32")
-		options.put("chatWidth", "1.0")
-		options.put("renderClouds", "\"true\"")
-		options.put("biomeBlendRadius", "2")
-		options.put("entityDistanceScaling", "1.0")
-		options.put("mipmapLevels", "4")
-		def contents = options.collect { k, v -> "${k}:${v}" }.join("\n") + "\n"
-		java.nio.file.Files.writeString(runPath.resolve('options.txt'), contents)
-	}
-}
-
-// The aggregate GameTests discover every ClientGameTestProductionRunTask, including manual captures.
-@DisableCachingByDefault(because = 'Captures natural-world screenshots on a headless GPU.')
-abstract class NaturalGalleryProductionRunTask extends ClientProductionRunTask {
-	@Override
-	protected void configureCommand(ExecSpec exec) {
-		super.configureCommand(exec)
-		ClientLaunchEnvironment.useX11(exec)
-		exec.environment('ALSOFT_DRIVERS', 'null')
-	}
-}
-
-tasks.register('captureGallery', NaturalGalleryProductionRunTask) {
-	group = 'verification'
-	description = 'Captures natural-world third-person 1920x1080 gallery screenshots without recorder HUD overlays.'
-	dependsOn(galleryGameTestJar, prepareGalleryRun)
-	runDir.set(galleryRunDir)
-	mods.from(galleryGameTestJar.flatMap { it.archiveFile })
-	classpath.from(configurations.named('productionGameTestRuntimeLibraries'))
-	outputs.upToDateWhen { false }
-	doFirst {
-		if (!project.ext.has('galleryTerrain')) {
-			throw new GradleException('Use -I ../MinecraftModConventions/scripts/gallery.init.gradle')
-		}
-	}
-	jvmArgs.addAll(
-			'-Dfabric.client.gametest',
-			'-Dfabric.client.gametest.disableNetworkSynchronizer=true',
-			'-Dminecraftmodconventions.clientGameTest=true',
-			'-Dminecraftmodconventions.clientGameTestRecorder.inputOverlay=false',
-			"-Dsimpletpa.gallery.outputDir=${galleryOutputDir.get().asFile.absolutePath}"
-	)
-	programArgs.addAll('--username', 'Brainage')
 }
