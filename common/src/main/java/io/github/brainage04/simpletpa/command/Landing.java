@@ -111,7 +111,8 @@ public final class Landing {
                 // Ties go to the greater position, as CollisionGetter.findSupportingBlock does
                 // (CollisionGetter.java:146).
                 .min(
-                        Comparator.<BlockPos>comparingDouble(pos -> pos.distToCenterSqr(destination))
+                        Comparator.<BlockPos>comparingDouble(
+                                        pos -> pos.distToCenterSqr(destination))
                                 .thenComparing((first, second) -> second.compareTo(first)))
                 .map(level::getBlockState)
                 .filter(state -> hurtsInAFall(from, state))
