@@ -150,6 +150,12 @@ public final class SimpleTPAFilm {
                                 client -> client.gui.hud.getChat().clearMessages(false));
                         // The first frame before the world draws has no terrain yet.
                         context.waitTicks(10);
+                        // The config folder keeps the lists of an earlier run.
+                        server.runOnServer(
+                                minecraftServer -> {
+                                    InstantTpaWhitelist.clear(player(minecraftServer, playerName));
+                                    InstantTpaWhitelist.clear(friend(minecraftServer));
+                                });
                         showAcceptedRequest(context, server, playerName);
                         showDeniedRequest(context, server, playerName);
                         showClickedAccept(context, server, playerName, afterClickedAccept);
@@ -290,11 +296,8 @@ public final class SimpleTPAFilm {
             final String playerName) {
         show(context, AUTO_ACCEPT);
         server.runOnServer(
-                minecraftServer -> {
-                    InstantTpaWhitelist.clear(player(minecraftServer, playerName));
-                    InstantTpaWhitelist.clear(friend(minecraftServer));
-                    placeActors(player(minecraftServer, playerName), friend(minecraftServer));
-                });
+                minecraftServer ->
+                        placeActors(player(minecraftServer, playerName), friend(minecraftServer)));
         context.waitTicks(10);
         typeCommand(context, "tpautoaccept add " + FRIEND_NAME);
         context.waitTicks(25);
