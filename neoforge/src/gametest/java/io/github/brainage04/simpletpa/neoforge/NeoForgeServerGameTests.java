@@ -74,6 +74,26 @@ public final class NeoForgeServerGameTests {
                 SimpleTPAGameTests::fallBelowResetsAndSlowFallingEdges);
         register(
                 event,
+                "blocks_with_their_own_fall_damage_are_judged_by_it",
+                SimpleTPAGameTests::blocksWithTheirOwnFallDamageAreJudgedByIt);
+        register(
+                event,
+                "fall_damage_rule_off_accepts_a_drop",
+                SimpleTPAGameTests::fallDamageRuleOffAcceptsADrop);
+        register(
+                event,
+                "void_drop_refused_without_fall_damage",
+                SimpleTPAGameTests::voidDropRefusedWithoutFallDamage);
+        register(
+                event,
+                "powder_snow_holds_a_requester_without_leather_boots",
+                SimpleTPAGameTests::powderSnowHoldsARequesterWithoutLeatherBoots);
+        register(
+                event,
+                "infinite_levitation_skips_the_drop_check",
+                SimpleTPAGameTests::infiniteLevitationSkipsTheDropCheck);
+        register(
+                event,
                 "creative_skips_landing_checks",
                 SimpleTPAGameTests::creativeSkipsLandingChecks);
         register(

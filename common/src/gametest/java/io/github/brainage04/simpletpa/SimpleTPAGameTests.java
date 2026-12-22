@@ -965,9 +965,9 @@ public final class SimpleTPAGameTests {
     /**
      * Drops the game does not hurt for go through, and Slow Falling counts only while it lasts.
      * Each target is four blocks above the stone floor, a drop that refuses on its own: over water,
-     * over a cobweb (tagged as resetting fall damage), over powder snow, and above the plain floor
-     * for a requester with a long Slow Falling. A requester whose Slow Falling ends at once is
-     * still refused.
+     * over a cobweb (tagged as resetting fall damage), over powder snow for a requester in leather
+     * boots, and above the plain floor for a requester with a long Slow Falling. A requester whose
+     * Slow Falling ends at once is still refused.
      */
     public static void resettingLandingsAndSlowFallingAcceptADrop(final GameTestHelper helper) {
         final List<ServerPlayer[]> pairs = new ArrayList<>();
@@ -990,6 +990,8 @@ public final class SimpleTPAGameTests {
                         new BlockPos(2, 6, 2),
                         new BlockPos(1, 6, 1)
                     };
+                    pairs.get(2)[0].setItemSlot(
+                            EquipmentSlot.FEET, new ItemStack(Items.LEATHER_BOOTS));
                     pairs.get(3)[0].addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 600));
                     pairs.get(4)[0].addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 1));
                     for (int index = 0; index < pairs.size(); index++) {
@@ -1002,7 +1004,7 @@ public final class SimpleTPAGameTests {
                     final String[] cases = {
                         "a drop into water",
                         "a drop through a cobweb",
-                        "a drop into powder snow",
+                        "a drop into powder snow in leather boots",
                         "a drop with a long Slow Falling"
                     };
                     for (int index = 0; index < cases.length; index++) {
@@ -1139,6 +1141,389 @@ public final class SimpleTPAGameTests {
                     }
                     if (!failures.isEmpty()) {
                         fail(helper, String.join("; ", failures));
+                        return;
+                    }
+                    succeed(helper);
+                });
+    }
+
+    /**
+     * Blocks that change the damage of a landing on them are judged by their own fall damage
+     * (PointedDripstoneBlock.java:54-58, HayBlock.java:17-19, HoneyBlock.java:45-54,
+     * SlimeBlock.java:15-19). Each target stands at y 6 over its own block: a stalagmite tip at y
+     * 4, 1.31 blocks down, which adds 2.5 blocks and doubles the damage (refused); hay at y 0 and a
+     * honey block at y 1, five and 4.06 blocks down, which deal a fifth of the damage (accepted);
+     * a slime block at y 0, which deals none (accepted), and the same for a sneaking requester.
+     */
+    public static void blocksWithTheirOwnFallDamageAreJudgedByIt(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
+        for (int index = 0; index < 5; index++) {
+            pair(helper, pairs::add);
+        }
+        at(
+                helper,
+                1,
+                () -> {
+                    helper.setBlock(new BlockPos(1, 3, 1), Blocks.STONE);
+                    // Pointed dripstone's default state is a stalagmite tip
+                    // (SpeleothemBlock.java:63-65).
+                    helper.setBlock(new BlockPos(1, 4, 1), Blocks.POINTED_DRIPSTONE);
+                    helper.setBlock(new BlockPos(3, 0, 1), Blocks.HAY_BLOCK);
+                    helper.setBlock(new BlockPos(5, 1, 1), Blocks.HONEY_BLOCK);
+                    helper.setBlock(new BlockPos(1, 0, 3), Blocks.SLIME_BLOCK);
+                    helper.setBlock(new BlockPos(3, 0, 3), Blocks.SLIME_BLOCK);
+                    final BlockPos[] targets = {
+                        new BlockPos(1, 6, 1),
+                        new BlockPos(3, 6, 1),
+                        new BlockPos(5, 6, 1),
+                        new BlockPos(1, 6, 3),
+                        new BlockPos(3, 6, 3)
+                    };
+                    pairs.get(4)[0].setShiftKeyDown(true);
+                    final List<Vec3> requesters =
+                            pairs.stream().map(players -> players[0].position()).toList();
+                    for (int index = 0; index < pairs.size(); index++) {
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
+                        to.setPos(Vec3.atBottomCenterOf(helper.absolutePos(targets[index])));
+                        InstantTpaWhitelist.add(to, from);
+                        command(from, "tpa " + to.getScoreboardName());
+                    }
+                    final String[] cases = {
+                        "a short drop onto a stalagmite tip",
+                        "a five block drop onto hay",
+                        "a four block drop onto a honey block",
+                        "a five block drop onto a slime block",
+                        "a five block drop onto a slime block for a sneaking requester"
+                    };
+                    final boolean[] refused = {true, false, false, false, false};
+                    final List<String> failures = new ArrayList<>();
+                    for (int index = 0; index < pairs.size(); index++) {
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
+                        if (!refused[index]) {
+                            if (!from.position().equals(to.position())) {
+                                failures.add(cases[index] + " was refused, got " + texts(from));
+                            }
+                            continue;
+                        }
+                        final String refusal =
+                                "[SimpleTPA] "
+                                        + to.getScoreboardName()
+                                        + " is in the air above a long drop, so your TP request was not accepted automatically.";
+                        if (!from.position().equals(requesters.get(index))
+                                || !received(from, refusal)) {
+                            failures.add(
+                                    cases[index]
+                                            + " was not refused, got "
+                                            + from.position()
+                                            + " "
+                                            + texts(from));
+                        }
+                    }
+                    if (!failures.isEmpty()) {
+                        fail(helper, String.join("; ", failures));
+                        return;
+                    }
+                    succeed(helper);
+                });
+    }
+
+    /**
+     * With the fall_damage game rule off the game deals no fall damage (Player.java:662-663), so a
+     * target four blocks above the floor, a drop that refuses with the rule on, is reachable.
+     */
+    public static void fallDamageRuleOffAcceptsADrop(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
+                    at(
+                            helper,
+                            1,
+                            () -> {
+                                floorBelow(helper, 1);
+                                to.setPos(
+                                        Vec3.atBottomCenterOf(
+                                                helper.absolutePos(new BlockPos(1, 6, 1))));
+                                InstantTpaWhitelist.add(to, from);
+                                final MinecraftServer server = helper.getLevel().getServer();
+                                final GameRules rules = server.getGameRules();
+                                final boolean fallDamage = rules.get(GameRules.FALL_DAMAGE);
+                                // Set and restored within this call, so no other test sees the
+                                // rule off.
+                                rules.set(GameRules.FALL_DAMAGE, false, server);
+                                try {
+                                    command(from, "tpa " + to.getScoreboardName());
+                                } finally {
+                                    rules.set(GameRules.FALL_DAMAGE, fallDamage, server);
+                                }
+                                if (!from.position().equals(to.position())) {
+                                    fail(
+                                            helper,
+                                            "a drop was refused while fall damage is off, got "
+                                                    + texts(from));
+                                    return;
+                                }
+                                succeed(helper);
+                            });
+                });
+    }
+
+    /**
+     * Below the minimum build height the game deals out_of_world damage (Entity.java:599-601,
+     * LivingEntity.java:2179-2180), which is no fall damage, so a drop no fall can hurt still kills
+     * when nothing stops it before that height. With the fall_damage game rule off, a target over a
+     * column empty down to the minimum build height is refused, while the same column with a block
+     * at that height is accepted. A requester whose fall damage multiplier is 0 or who has an
+     * infinite Slow Falling is refused over the empty column too. The column lies far from the
+     * structure, so clearing it touches no other test.
+     */
+    public static void voidDropRefusedWithoutFallDamage(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
+                    final Vec3 start = from.position();
+                    at(
+                            helper,
+                            1,
+                            () -> {
+                                final ServerLevel level = helper.getLevel();
+                                final BlockPos column =
+                                        helper.absolutePos(new BlockPos(1, 0, 1))
+                                                .offset(3_000, 0, 3_000);
+                                final BlockPos spot = column.atY(level.getMaxY() - 10);
+                                final BlockPos bottom = column.atY(level.getMinY());
+                                level.getChunkAt(spot);
+                                for (int y = bottom.getY(); y <= spot.getY() + 2; y++) {
+                                    level.setBlockAndUpdate(
+                                            column.atY(y), Blocks.AIR.defaultBlockState());
+                                }
+                                to.setPos(Vec3.atBottomCenterOf(spot));
+                                final AABB arrival =
+                                        from.getBoundingBox()
+                                                .move(to.position().subtract(from.position()));
+                                InstantTpaWhitelist.add(to, from);
+                                final MinecraftServer server = level.getServer();
+                                final GameRules rules = server.getGameRules();
+                                final boolean fallDamage = rules.get(GameRules.FALL_DAMAGE);
+                                boolean floorHurts;
+                                // Set and restored within this call, so no other test sees the
+                                // rule off.
+                                rules.set(GameRules.FALL_DAMAGE, false, server);
+                                try {
+                                    command(from, "tpa " + to.getScoreboardName());
+                                    level.setBlockAndUpdate(
+                                            bottom, Blocks.STONE.defaultBlockState());
+                                    floorHurts = Landing.dropHurts(level, from, arrival);
+                                    level.setBlockAndUpdate(
+                                            bottom, Blocks.AIR.defaultBlockState());
+                                } finally {
+                                    rules.set(GameRules.FALL_DAMAGE, fallDamage, server);
+                                }
+                                final String expected =
+                                        "[SimpleTPA] "
+                                                + to.getScoreboardName()
+                                                + " is in the air above the void, so your TP request was not accepted automatically.";
+                                if (!from.position().equals(start)) {
+                                    fail(
+                                            helper,
+                                            "teleported over the void while fall damage is off");
+                                    return;
+                                }
+                                if (!pending(to, from)) {
+                                    fail(helper, "the request over the void closed");
+                                    return;
+                                }
+                                if (!received(from, expected)) {
+                                    fail(
+                                            helper,
+                                            "not told \"" + expected + "\", got " + texts(from));
+                                    return;
+                                }
+                                if (floorHurts) {
+                                    fail(
+                                            helper,
+                                            "a drop onto the block at the minimum build height was"
+                                                    + " refused while fall damage is off");
+                                    return;
+                                }
+                                final AttributeInstance multiplier =
+                                        from.getAttribute(Attributes.FALL_DAMAGE_MULTIPLIER);
+                                if (multiplier == null) {
+                                    fail(helper, "the requester has no fall damage multiplier");
+                                    return;
+                                }
+                                final double baseMultiplier = multiplier.getBaseValue();
+                                multiplier.setBaseValue(0.0);
+                                if (!Landing.dropHurts(level, from, arrival)) {
+                                    fail(
+                                            helper,
+                                            "a drop into the void passed for a fall damage"
+                                                    + " multiplier of 0");
+                                    return;
+                                }
+                                multiplier.setBaseValue(baseMultiplier);
+                                from.addEffect(
+                                        new MobEffectInstance(
+                                                MobEffects.SLOW_FALLING,
+                                                MobEffectInstance.INFINITE_DURATION));
+                                if (!Landing.dropHurts(level, from, arrival)) {
+                                    fail(
+                                            helper,
+                                            "a drop into the void passed for an infinite"
+                                                    + " Slow Falling");
+                                    return;
+                                }
+                                succeed(helper);
+                            });
+                });
+    }
+
+    /**
+     * A drop that leaves the requester held in powder snow is refused unless they wear leather
+     * boots, which let them climb out (PowderSnowBlock.java:59-60, 139-145;
+     * LivingEntity.java:2665). Each target stands at y 6 over its own column on a stone floor at y
+     * 0: two blocks of powder snow (refused); one block of powder snow (refused); one block of
+     * powder snow for a requester in a leather helmet, which stops freezing but not the hold
+     * (refused); two blocks of powder snow for a requester in leather boots who stands above their
+     * top (accepted); and powder snow at y 2 over air, which the requester sinks through to stand
+     * with only their head in it, a one block fall below it (accepted).
+     */
+    public static void powderSnowHoldsARequesterWithoutLeatherBoots(
+            final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
+        for (int index = 0; index < 5; index++) {
+            pair(helper, pairs::add);
+        }
+        at(
+                helper,
+                1,
+                () -> {
+                    final int[][] columns = {{0, 0}, {2, 0}, {4, 0}, {0, 2}, {2, 2}};
+                    final int[][] snow = {{1, 2}, {1, 1}, {1, 1}, {1, 2}, {2, 2}};
+                    for (int index = 0; index < columns.length; index++) {
+                        final int x = columns[index][0];
+                        final int z = columns[index][1];
+                        helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+                        for (int y = snow[index][0]; y <= snow[index][1]; y++) {
+                            helper.setBlock(new BlockPos(x, y, z), Blocks.POWDER_SNOW);
+                        }
+                    }
+                    pairs.get(2)[0].setItemSlot(
+                            EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+                    final ServerPlayer booted = pairs.get(3)[0];
+                    booted.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.LEATHER_BOOTS));
+                    standOnStone(
+                            helper,
+                            booted,
+                            Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(5, 4, 5))));
+                    final List<Vec3> requesters =
+                            pairs.stream().map(players -> players[0].position()).toList();
+                    for (int index = 0; index < pairs.size(); index++) {
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
+                        to.setPos(
+                                Vec3.atBottomCenterOf(
+                                        helper.absolutePos(
+                                                new BlockPos(
+                                                        columns[index][0], 6, columns[index][1]))));
+                        InstantTpaWhitelist.add(to, from);
+                        command(from, "tpa " + to.getScoreboardName());
+                    }
+                    final String[] cases = {
+                        "a drop into two blocks of powder snow",
+                        "a drop into one block of powder snow",
+                        "a drop into powder snow in a leather helmet",
+                        "a drop into powder snow in leather boots",
+                        "a drop through powder snow that ends below it"
+                    };
+                    final boolean[] refused = {true, true, true, false, false};
+                    final List<String> failures = new ArrayList<>();
+                    for (int index = 0; index < pairs.size(); index++) {
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
+                        if (!refused[index]) {
+                            if (!from.position().equals(to.position())) {
+                                failures.add(cases[index] + " was refused, got " + texts(from));
+                            }
+                            continue;
+                        }
+                        final String refusal =
+                                "[SimpleTPA] "
+                                        + to.getScoreboardName()
+                                        + " is in the air above a long drop, so your TP request was not accepted automatically.";
+                        if (!from.position().equals(requesters.get(index))
+                                || !received(from, refusal)) {
+                            failures.add(
+                                    cases[index]
+                                            + " was not refused, got "
+                                            + from.position()
+                                            + " "
+                                            + texts(from));
+                        }
+                    }
+                    if (!failures.isEmpty()) {
+                        fail(helper, String.join("; ", failures));
+                        return;
+                    }
+                    succeed(helper);
+                });
+    }
+
+    /**
+     * A requester with an infinite Levitation never falls (LivingEntity.java:3119-3120), so a long
+     * drop below the target does not refuse them; a requester whose Levitation runs out falls once
+     * it does, and is refused. Both targets stand at y 6, four blocks above the stone floor.
+     */
+    public static void infiniteLevitationSkipsTheDropCheck(final GameTestHelper helper) {
+        final List<ServerPlayer[]> pairs = new ArrayList<>();
+        for (int index = 0; index < 2; index++) {
+            pair(helper, pairs::add);
+        }
+        at(
+                helper,
+                1,
+                () -> {
+                    floorBelow(helper, 1);
+                    pairs.get(0)[0].addEffect(
+                            new MobEffectInstance(
+                                    MobEffects.LEVITATION, MobEffectInstance.INFINITE_DURATION));
+                    pairs.get(1)[0].addEffect(new MobEffectInstance(MobEffects.LEVITATION, 200));
+                    final List<Vec3> requesters =
+                            pairs.stream().map(players -> players[0].position()).toList();
+                    final BlockPos[] targets = {new BlockPos(0, 6, 0), new BlockPos(2, 6, 2)};
+                    for (int index = 0; index < pairs.size(); index++) {
+                        final ServerPlayer from = pairs.get(index)[0];
+                        final ServerPlayer to = pairs.get(index)[1];
+                        to.setPos(Vec3.atBottomCenterOf(helper.absolutePos(targets[index])));
+                        InstantTpaWhitelist.add(to, from);
+                        command(from, "tpa " + to.getScoreboardName());
+                    }
+                    final ServerPlayer floating = pairs.get(0)[0];
+                    if (!floating.position().equals(pairs.get(0)[1].position())) {
+                        fail(
+                                helper,
+                                "a requester with an infinite Levitation was refused, got "
+                                        + texts(floating));
+                        return;
+                    }
+                    final ServerPlayer falling = pairs.get(1)[0];
+                    final String refusal =
+                            "[SimpleTPA] "
+                                    + pairs.get(1)[1].getScoreboardName()
+                                    + " is in the air above a long drop, so your TP request was not accepted automatically.";
+                    if (!falling.position().equals(requesters.get(1))
+                            || !received(falling, refusal)) {
+                        fail(
+                                helper,
+                                "a requester whose Levitation runs out was not refused, got "
+                                        + falling.position()
+                                        + " "
+                                        + texts(falling));
                         return;
                     }
                     succeed(helper);

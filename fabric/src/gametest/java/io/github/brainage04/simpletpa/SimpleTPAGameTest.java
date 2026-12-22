@@ -103,6 +103,30 @@ public class SimpleTPAGameTest {
     public void fallBelowResetsAndSlowFallingEdges(final GameTestHelper helper) {
         SimpleTPAGameTests.fallBelowResetsAndSlowFallingEdges(helper);
     }
+    @GameTest(maxTicks = 40)
+    public void blocksWithTheirOwnFallDamageAreJudgedByIt(final GameTestHelper helper) {
+        SimpleTPAGameTests.blocksWithTheirOwnFallDamageAreJudgedByIt(helper);
+    }
+
+    @GameTest(maxTicks = 40)
+    public void fallDamageRuleOffAcceptsADrop(final GameTestHelper helper) {
+        SimpleTPAGameTests.fallDamageRuleOffAcceptsADrop(helper);
+    }
+
+    @GameTest(maxTicks = 40)
+    public void voidDropRefusedWithoutFallDamage(final GameTestHelper helper) {
+        SimpleTPAGameTests.voidDropRefusedWithoutFallDamage(helper);
+    }
+
+    @GameTest(maxTicks = 40)
+    public void powderSnowHoldsARequesterWithoutLeatherBoots(final GameTestHelper helper) {
+        SimpleTPAGameTests.powderSnowHoldsARequesterWithoutLeatherBoots(helper);
+    }
+
+    @GameTest(maxTicks = 40)
+    public void infiniteLevitationSkipsTheDropCheck(final GameTestHelper helper) {
+        SimpleTPAGameTests.infiniteLevitationSkipsTheDropCheck(helper);
+    }
 
     @GameTest(maxTicks = 40)
     public void creativeSkipsLandingChecks(final GameTestHelper helper) {
