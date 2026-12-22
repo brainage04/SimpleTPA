@@ -89,12 +89,13 @@ public final class SimpleTPAFilm {
 
     private static final int COMMAND_VISIBLE_TICKS = 14;
     private static final int STEP_GAP_TICKS = 8;
+    private static final int POINTER_REST_TICKS = 4;
 
     /** The server's answer or a teleport reaches the client within these ticks. */
     private static final int RESULT_TICKS = 3;
 
     private static final int FALL_TICKS = 28;
-    private static final int SLOW_FALL_TICKS = 50;
+    private static final int SLOW_FALL_TICKS = 44;
     private static final int SLOW_FALLING_DURATION_TICKS = 400;
     private static final double TOGETHER_TOLERANCE = 0.01D;
 
@@ -440,7 +441,7 @@ public final class SimpleTPAFilm {
                                 minecraftServer -> player(minecraftServer, FRIEND_NAME).getUUID());
         this.rest(STEP_GAP_TICKS);
         this.context.setScreen(() -> new ChatScreen("", false));
-        ClientGameTestCommands.clickChatCommand(this.context, button, STEP_GAP_TICKS);
+        ClientGameTestCommands.clickChatCommand(this.context, button, POINTER_REST_TICKS);
         this.rest(RESULT_TICKS);
         // The clicked command opens the chat again (ClientPacketListener.java:2686-2690).
         if (this.context.computeOnClient(client -> client.gui.screen() instanceof ChatScreen)) {
