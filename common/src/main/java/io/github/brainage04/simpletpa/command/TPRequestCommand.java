@@ -129,7 +129,9 @@ public class TPRequestCommand {
      *
      * <p>The spot checks are a subset of the ones vanilla makes for a respawn spot in {@code
      * DismountHelper.findSafeDismountLocation} (DismountHelper.java:80-111): no block collision, no
-     * block the player type finds dangerous in it or underfoot, and inside the world border. They
+     * block the player type finds dangerous in it or underfoot, and inside the world border. A
+     * dangerous block the requester would fall into or onto refuses the spot too ({@link
+     * Landing#fallsOntoDanger}). They
      * leave out vanilla's floor check (:87-90) and its refusal of a spot in INVALID_SPAWN_INSIDE
      * blocks (:105-107), which are the End portal and End gateway
      * (VanillaBlockTagsProvider.java:1178).
@@ -168,6 +170,7 @@ public class TPRequestCommand {
         if (!level.noBlockCollision(from, arrival)
                 || level.getBlockStates(arrival).anyMatch(from.getType()::isBlockDangerous)
                 || from.getType().isBlockDangerous(level.getBlockState(to.getOnPos()))
+                || Landing.fallsOntoDanger(level, from, arrival)
                 || !level.getWorldBorder().isWithinBounds(arrival)) {
             return Optional.of("somewhere unsafe");
         }

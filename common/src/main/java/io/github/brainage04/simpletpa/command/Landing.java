@@ -29,6 +29,7 @@ public final class Landing {
 
     private static final double FALL_ROUNDING_EPSILON = 1.0E-6;
     private static final double RESET_SCAN_OFFSET = 1.0E-4;
+    private static final double SUPPORT_SCAN_OFFSET = 1.0E-4;
     private static final double SLOW_FALLING_GRAVITY_CAP = 0.01;
 
     private Landing() {}
@@ -63,6 +64,23 @@ public final class Landing {
     private static boolean standable(final ServerPlayer from, final Entity entity) {
         return entity.canBeCollidedWith(from)
                 || entity instanceof HappyGhast ghast && !ghast.isBaby() && ghast.isAlive();
+    }
+
+    /**
+     * Whether {@code from}, put at {@code arrival}, would fall into or onto a block that hurts them,
+     * however short the fall. Lava has no collision, so a target in the air above it passes the
+     * checks of the spot itself. Powder snow is left to {@link #dropHurts}: it holds a falling player
+     * and deals no fall damage (PowderSnowBlock.java:101-107, 116-131).
+     */
+    public static boolean fallsOntoDanger(
+            final ServerLevel level, final ServerPlayer from, final AABB arrival) {
+        final double support = support(level, from, arrival, MAX_SCAN);
+        return level.getBlockStates(
+                        arrival.setMinY(support - SUPPORT_SCAN_OFFSET).setMaxY(arrival.minY))
+                .anyMatch(
+                        state ->
+                                from.getType().isBlockDangerous(state)
+                                        && !(state.getBlock() instanceof PowderSnowBlock));
     }
 
     /**
@@ -120,7 +138,8 @@ public final class Landing {
         }
 
         final Vec3 centre = arrival.getCenter();
-        final BlockPos landingPos = BlockPos.containing(centre.x, support - 1.0E-4, centre.z);
+        final BlockPos landingPos =
+                BlockPos.containing(centre.x, support - SUPPORT_SCAN_OFFSET, centre.z);
         final BlockState landing = level.getBlockState(landingPos);
         if (landing.getBlock() instanceof PowderSnowBlock) {
             return false;
