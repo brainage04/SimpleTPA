@@ -53,6 +53,8 @@ public final class SimpleTPAFilm {
 
     private static final int STAGE_Y = 64;
     private static final int DROP = 6;
+
+
     private static final float EAST = -90.0F;
     private static final float WEST = 90.0F;
     private static final float PLAYER_PITCH = 6.0F;
@@ -60,13 +62,13 @@ public final class SimpleTPAFilm {
     /** A target over a drop looks up, so a player who arrives and falls still sees them. */
     private static final float DROP_PITCH = -40.0F;
 
-    private static final Vec3 PLAYER_POSITION = new Vec3(-2.5D, STAGE_Y, 0.5D);
-    private static final Vec3 FRIEND_POSITION = new Vec3(2.5D, STAGE_Y, 0.5D);
-    private static final Vec3 LOOKOUT_POSITION = new Vec3(-11.5D, STAGE_Y, 0.5D);
-    private static final Vec3 HIGH_POSITION = new Vec3(2.5D, STAGE_Y + 14, -5.5D);
-    private static final Vec3 GHAST_POSITION = new Vec3(2.5D, STAGE_Y + 6, 0.5D);
-    private static final Vec3 SHORT_DROP_POSITION = new Vec3(2.5D, STAGE_Y + 2, 0.5D);
-    private static final Vec3 MAGMA_POSITION = new Vec3(2.5D, STAGE_Y, 4.5D);
+    private static final Vec3 PLAYER_POSITION = new Vec3(9.5D, STAGE_Y, 0.5D);
+    private static final Vec3 FRIEND_POSITION = new Vec3(14.5D, STAGE_Y, 0.5D);
+    private static final Vec3 LOOKOUT_POSITION = new Vec3(0.5D, STAGE_Y, 0.5D);
+    private static final Vec3 HIGH_POSITION = new Vec3(14.5D, STAGE_Y + 14, 5.5D);
+    private static final Vec3 GHAST_POSITION = new Vec3(14.5D, STAGE_Y + 6, 0.5D);
+    private static final Vec3 SHORT_DROP_POSITION = new Vec3(14.5D, STAGE_Y + 2, 0.5D);
+    private static final Vec3 MAGMA_POSITION = new Vec3(14.5D, STAGE_Y, 4.5D);
 
     /** The lanes of the drop scenes: one ends on the stage floor, the other in a pool. */
     private static final double FLOOR_LANE_Z = 0.5D;
@@ -74,7 +76,7 @@ public final class SimpleTPAFilm {
     private static final double POOL_LANE_Z = 11.5D;
 
     /** Under the stage floor, where no camera sees it. */
-    private static final Vec3 GHAST_PARKED = new Vec3(-20.0D, 20.0D, 0.5D);
+    private static final Vec3 GHAST_PARKED = new Vec3(-8.0D, 20.0D, 0.5D);
 
     private static final int POOL_RADIUS = 2;
 
@@ -413,6 +415,10 @@ public final class SimpleTPAFilm {
                         ClientGameTestCommands.typeCommand(
                                 this.context, command, COMMAND_VISIBLE_TICKS));
         this.context.waitTicks(RESULT_TICKS);
+        check(
+                ClientGameTestCommands.chatLines(this.context).stream()
+                        .noneMatch(answer -> answer.contains("could not be")),
+                "/" + command + " must succeed");
     }
 
     private void friendRuns(final String command) {
@@ -478,7 +484,7 @@ public final class SimpleTPAFilm {
         this.onPlayers(
                 (player, friend) -> {
                     check(
-                            player.getX() > 0.0D,
+                            player.getX() > PLAYER_POSITION.x + 1.0D,
                             "The player must have teleported, is at " + player.position());
                     check(
                             player.getHealth() < player.getMaxHealth() == hurt,
@@ -533,8 +539,8 @@ public final class SimpleTPAFilm {
         InstantTpaWhitelist.add(friend, player);
         friend.setNoGravity(true);
         SimpleTPAFakePlayerScenario.place(
-                friend, new Vec3(2.5D, STAGE_Y + DROP, lane), WEST, DROP_PITCH);
-        look(player, new Vec3(-15.5D, STAGE_Y, lane), new Vec3(2.5D, STAGE_Y + 3.8D, lane));
+                friend, new Vec3(14.5D, STAGE_Y + DROP, lane), WEST, DROP_PITCH);
+        look(player, new Vec3(0.5D, STAGE_Y, lane), new Vec3(14.5D, STAGE_Y + 3.8D, lane));
     }
 
     private static void placeOnMagma(final ServerPlayer player, final ServerPlayer friend) {
@@ -612,7 +618,7 @@ public final class SimpleTPAFilm {
         setFloor(level, FRIEND_POSITION, Blocks.GOLD_BLOCK);
         for (int x = -POOL_RADIUS; x <= POOL_RADIUS; x++) {
             for (int z = -POOL_RADIUS; z <= POOL_RADIUS; z++) {
-                final Vec3 pool = new Vec3(2.5D + x, STAGE_Y, POOL_LANE_Z + z);
+                final Vec3 pool = new Vec3(14.5D + x, STAGE_Y, POOL_LANE_Z + z);
                 setFloor(level, pool.subtract(0.0D, 1.0D, 0.0D), Blocks.POLISHED_DEEPSLATE);
                 setFloor(level, pool, Blocks.WATER);
             }
