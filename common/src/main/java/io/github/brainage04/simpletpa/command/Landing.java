@@ -1,5 +1,6 @@
 package io.github.brainage04.simpletpa.command;
 
+import java.util.Comparator;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,6 +20,7 @@ import net.minecraft.world.level.block.PowderSnowBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -69,18 +71,43 @@ public final class Landing {
     /**
      * Whether {@code from}, put at {@code arrival}, would fall into or onto a block that hurts
      * them, however short the fall. Lava has no collision, so a target in the air above it passes
-     * the checks of the spot itself. Powder snow is left to {@link #dropHurts}: it holds a falling
-     * player and deals no fall damage (PowderSnowBlock.java:101-107, 116-131).
+     * the checks of the spot itself. Every block the fall passes through counts, and of the blocks
+     * that hold the player up only the one nearest their feet, so lava or magma beside a safe block
+     * does not.
      */
     public static boolean fallsOntoDanger(
             final ServerLevel level, final ServerPlayer from, final AABB arrival) {
         final double support = support(level, from, arrival, MAX_SCAN);
-        return level.getBlockStates(
-                        arrival.setMinY(support - SUPPORT_SCAN_OFFSET).setMaxY(arrival.minY))
-                .anyMatch(
-                        state ->
-                                from.getType().isBlockDangerous(state)
-                                        && !(state.getBlock() instanceof PowderSnowBlock));
+        final AABB path = arrival.setMinY(support + SUPPORT_SCAN_OFFSET).setMaxY(arrival.minY);
+        if (level.getBlockStates(path).anyMatch(state -> hurtsInAFall(from, state))) {
+            return true;
+        }
+        final AABB face = arrival.setMinY(support - SUPPORT_SCAN_OFFSET).setMaxY(support);
+        final VoxelShape faceShape = Shapes.create(face);
+        final Vec3 feet = arrival.getBottomCenter();
+        return BlockPos.betweenClosedStream(face)
+                .filter(
+                        pos ->
+                                Shapes.joinIsNotEmpty(
+                                        level.getBlockState(pos)
+                                                .getCollisionShape(level, pos)
+                                                .move(pos.getX(), pos.getY(), pos.getZ()),
+                                        faceShape,
+                                        BooleanOp.AND))
+                .map(BlockPos::immutable)
+                .min(Comparator.comparingDouble(pos -> pos.distToCenterSqr(feet)))
+                .map(level::getBlockState)
+                .filter(state -> hurtsInAFall(from, state))
+                .isPresent();
+    }
+
+    /**
+     * Powder snow is left to {@link #dropHurts}: it holds a falling player and deals no fall damage
+     * (PowderSnowBlock.java:101-107, 116-131).
+     */
+    private static boolean hurtsInAFall(final ServerPlayer from, final BlockState state) {
+        return from.getType().isBlockDangerous(state)
+                && !(state.getBlock() instanceof PowderSnowBlock);
     }
 
     /**

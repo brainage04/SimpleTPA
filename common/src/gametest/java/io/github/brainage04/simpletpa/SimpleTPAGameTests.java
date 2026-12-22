@@ -791,6 +791,8 @@ public final class SimpleTPAGameTests {
         final List<ServerPlayer[]> pairs = new ArrayList<>();
         pair(helper, pairs::add);
         pair(helper, pairs::add);
+        pair(helper, pairs::add);
+        pair(helper, pairs::add);
         at(
                 helper,
                 1,
@@ -806,6 +808,15 @@ public final class SimpleTPAGameTests {
                     final ServerPlayer airFrom = pairs.get(1)[0];
                     final ServerPlayer airTo = pairs.get(1)[1];
                     airTo.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(2, 4, 2))));
+                    // Standing on stone with a hazard beside it, partly under the player's box.
+                    helper.setBlock(new BlockPos(5, 3, 5), Blocks.STONE);
+                    helper.setBlock(new BlockPos(6, 2, 5), Blocks.STONE);
+                    helper.setBlock(new BlockPos(6, 3, 5), Blocks.LAVA);
+                    helper.setBlock(new BlockPos(4, 3, 5), Blocks.MAGMA_BLOCK);
+                    final Vec3 top =
+                            Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(5, 4, 5)));
+                    pairs.get(2)[1].setPos(top.x + 0.3, top.y, top.z);
+                    pairs.get(3)[1].setPos(top.x - 0.3, top.y, top.z);
                     for (ServerPlayer[] pair : pairs) {
                         InstantTpaWhitelist.add(pair[1], pair[0]);
                         command(pair[0], "tpa " + pair[1].getScoreboardName());
