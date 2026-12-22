@@ -176,7 +176,10 @@ public class TPRequestCommand {
         if (SafetyPreference.refusesDangerousDrop(from)
                 && !from.getAbilities().mayfly
                 && Landing.dropHurts(level, from, arrival)) {
-            return Optional.of("in the air above a long drop");
+            return Optional.of(
+                    Landing.overVoid(level, from, arrival)
+                            ? "in the air above the void"
+                            : "in the air above a long drop");
         }
         return Optional.empty();
     }

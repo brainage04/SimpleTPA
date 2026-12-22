@@ -103,6 +103,7 @@ public class SimpleTPAGameTest {
     public void fallBelowResetsAndSlowFallingEdges(final GameTestHelper helper) {
         SimpleTPAGameTests.fallBelowResetsAndSlowFallingEdges(helper);
     }
+
     @GameTest(maxTicks = 40)
     public void blocksWithTheirOwnFallDamageAreJudgedByIt(final GameTestHelper helper) {
         SimpleTPAGameTests.blocksWithTheirOwnFallDamageAreJudgedByIt(helper);

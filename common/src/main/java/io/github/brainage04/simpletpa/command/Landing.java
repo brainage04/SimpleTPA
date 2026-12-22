@@ -16,8 +16,16 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.HayBlock;
+import net.minecraft.world.level.block.HoneyBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.PowderSnowBlock;
+import net.minecraft.world.level.block.SlimeBlock;
+import net.minecraft.world.level.block.SpeleothemBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
@@ -33,6 +41,11 @@ public final class Landing {
     private static final double RESET_SCAN_OFFSET = 1.0E-4;
     private static final double SUPPORT_SCAN_OFFSET = 1.0E-4;
     private static final double SLOW_FALLING_GRAVITY_CAP = 0.01;
+
+    // PointedDripstoneBlock.java:39-40,54-58; HayBlock.java:17-19; HoneyBlock.java:45-54.
+    private static final double STALAGMITE_FALL_DISTANCE_OFFSET = 2.5;
+    private static final float STALAGMITE_FALL_DAMAGE_MODIFIER = 2.0F;
+    private static final float SOFT_BLOCK_FALL_DAMAGE_MODIFIER = 0.2F;
 
     private Landing() {}
 
@@ -135,9 +148,12 @@ public final class Landing {
      * damage on the way down resets the fall (Entity.java:768-775, 1684-1689), and so does powder
      * snow, which holds a player who sinks into it stuck (Entity.java:3030-3032). A fall that goes
      * on below such a block counts again from that block's bottom, with the same rule. The landing
-     * block's own reduction applies (Block.java:486-489), and powder snow underfoot deals no
-     * damage: it holds a falling player on top and its {@code fallOn} hurts nobody
-     * (PowderSnowBlock.java:101-107, 116-131). Slow Falling counts as {@link #countedFall} says.
+     * block's own {@code fallOn} applies ({@link #landingHurts}; Block.java:486-489), and powder
+     * snow underfoot deals no damage: it holds a falling player on top and its {@code fallOn} hurts
+     * nobody (PowderSnowBlock.java:101-107, 116-131). A drop that leaves the requester held in
+     * powder snow they cannot climb out of counts as hurting ({@link #heldInPowderSnow}). Slow
+     * Falling counts as {@link #countedFall} says. A drop no fall can hurt still hurts over the
+     * void ({@link #overVoid}) and when it ends held in powder snow.
      *
      * <p>A tagged block the player lands on top of does not reset the fall: the game's check casts
      * a ray along the tick's movement (Entity.java:768-775), which ends on that block's top face,
@@ -149,16 +165,26 @@ public final class Landing {
      */
     public static boolean dropHurts(
             final ServerLevel level, final ServerPlayer from, final AABB arrival) {
-        if (from.is(EntityTypeTags.FALL_DAMAGE_IMMUNE)) {
-            return false;
-        }
         final double multiplier = from.getAttributeValue(Attributes.FALL_DAMAGE_MULTIPLIER);
-        if (multiplier <= 0.0) {
+        final MobEffectInstance slowFalling = from.getEffect(MobEffects.SLOW_FALLING);
+        // Levitation resets the fall every tick it lasts, as Slow Falling does
+        // (LivingEntity.java:3119-3120), so an infinite one never lets the requester fall.
+        final MobEffectInstance levitation = from.getEffect(MobEffects.LEVITATION);
+        if (levitation != null && levitation.isInfiniteDuration()) {
             return false;
         }
-        final MobEffectInstance slowFalling = from.getEffect(MobEffects.SLOW_FALLING);
-        if (slowFalling != null && slowFalling.isInfiniteDuration()) {
-            return false;
+        // The rule Player.isInvulnerableTo applies to fall damage (Player.java:662-663). Calling it
+        // would also count ServerPlayer's grace while the client loads (ServerPlayer.java:1334),
+        // which can end before the requester lands.
+        if (from.is(EntityTypeTags.FALL_DAMAGE_IMMUNE)
+                || !level.getGameRules().get(GameRules.FALL_DAMAGE)
+                || multiplier <= 0.0
+                || (slowFalling != null && slowFalling.isInfiniteDuration())) {
+            if (overVoid(level, from, arrival)) {
+                return true;
+            }
+            final double floor = support(level, from, arrival, arrival.minY - level.getMinY());
+            return heldInPowderSnow(level, from, arrival.move(0.0, floor - arrival.minY, 0.0));
         }
 
         final double safeDistance = from.getAttributeValue(Attributes.SAFE_FALL_DISTANCE);
@@ -170,6 +196,7 @@ public final class Landing {
                         : Math.min(MAX_SCAN, Math.ceil(safeDistance + 1.0 / multiplier) + 1.0);
         AABB fallStart = arrival;
         double support;
+        boolean landsInReset = false;
         while (true) {
             support = support(level, from, fallStart, reach);
             final double resetBottom = lowestReset(level, fallStart, support);
@@ -177,11 +204,19 @@ public final class Landing {
                 break;
             }
             if (resetBottom <= support) {
-                return false;
+                landsInReset = true;
+                break;
             }
             fallStart = fallStart.move(0.0, resetBottom - fallStart.minY, 0.0);
         }
 
+        final AABB landed = arrival.move(0.0, support - arrival.minY, 0.0);
+        if (heldInPowderSnow(level, from, landed)) {
+            return true;
+        }
+        if (landsInReset) {
+            return false;
+        }
         final Vec3 centre = arrival.getCenter();
         final BlockPos landingPos =
                 BlockPos.containing(centre.x, support - SUPPORT_SCAN_OFFSET, centre.z);
@@ -199,10 +234,68 @@ public final class Landing {
                 Math.min(
                         countedFall(from, slowFalling, arrival.minY - support),
                         fallStart.minY - support);
-        final double distance = counted * (1.0F - landing.getBlock().getFallDistanceReduction());
+        return landingHurts(landing, counted, safeDistance, multiplier);
+    }
+
+    /**
+     * Whether {@code from}, at rest in {@code landed}, is held in powder snow they cannot climb out
+     * of. Powder snow holds a living entity whose feet are in it (PowderSnowBlock.java:59-60, the
+     * block at its position, Entity.java:3837-3839) and freezes one that wears no leather
+     * (LivingEntity.java:3977-3988, 3140-3148). Only an entity that can walk on powder snow climbs
+     * out of it (LivingEntity.java:2665), which for a player means leather boots
+     * (PowderSnowBlock.java:139-145).
+     */
+    private static boolean heldInPowderSnow(
+            final ServerLevel level, final ServerPlayer from, final AABB landed) {
+        return !PowderSnowBlock.canEntityWalkOnPowderSnow(from)
+                && level.getBlockState(BlockPos.containing(landed.getBottomCenter())).getBlock()
+                        instanceof PowderSnowBlock;
+    }
+
+    /**
+     * Whether landing on {@code landing} after a counted fall of {@code counted} blocks hurts the
+     * requester. Most blocks pass the fall less their own reduction (Block.java:486-489). A few
+     * override {@code fallOn} with numbers of their own that no API exposes, copied here with the
+     * game's code: a stalagmite tip adds 2.5 blocks and doubles the damage
+     * (PointedDripstoneBlock.java:39-40,54-58), hay and honey deal a fifth of it
+     * (HayBlock.java:17-19, HoneyBlock.java:45-54), and slime none (SlimeBlock.java:15-19).
+     */
+    private static boolean landingHurts(
+            final BlockState landing,
+            final double counted,
+            final double safeDistance,
+            final double multiplier) {
+        final Block block = landing.getBlock();
+        double fall = counted * (1.0F - block.getFallDistanceReduction());
+        float damageModifier = 1.0F;
+        if (block instanceof PointedDripstoneBlock
+                && landing.getValue(SpeleothemBlock.TIP_DIRECTION) == Direction.UP
+                && landing.getValue(SpeleothemBlock.THICKNESS) == SpeleothemThickness.TIP) {
+            fall = counted + STALAGMITE_FALL_DISTANCE_OFFSET;
+            damageModifier = STALAGMITE_FALL_DAMAGE_MODIFIER;
+        } else if (block instanceof HayBlock || block instanceof HoneyBlock) {
+            fall = counted;
+            damageModifier = SOFT_BLOCK_FALL_DAMAGE_MODIFIER;
+        } else if (block instanceof SlimeBlock) {
+            return false;
+        }
         // The game floors the damage after applying the multiplier, not the distance before it
-        // (LivingEntity.java:1857).
-        return Math.floor((distance + FALL_ROUNDING_EPSILON - safeDistance) * multiplier) > 0.0;
+        // (LivingEntity.java:1851-1858).
+        return Math.floor(
+                        (fall + FALL_ROUNDING_EPSILON - safeDistance) * damageModifier * multiplier)
+                > 0.0;
+    }
+
+    /**
+     * Whether nothing below {@code arrival} stops {@code from}'s fall before the level's minimum
+     * build height. Below it the game deals out_of_world damage every tick (Entity.java:599-601,
+     * LivingEntity.java:2179-2180), which is no fall damage (DamageTypeTagsProvider.java:84) and
+     * gets past invulnerability (DamageTypeTagsProvider.java:56), so it kills a requester whom no
+     * fall can hurt.
+     */
+    static boolean overVoid(final ServerLevel level, final ServerPlayer from, final AABB arrival) {
+        final double reach = arrival.minY - level.getMinY();
+        return reach <= 0.0 || support(level, from, arrival, reach) <= arrival.minY - reach;
     }
 
     /** The top of the first block or standable entity within {@code reach} below {@code box}. */

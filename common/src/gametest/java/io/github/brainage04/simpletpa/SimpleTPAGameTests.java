@@ -1152,8 +1152,8 @@ public final class SimpleTPAGameTests {
      * (PointedDripstoneBlock.java:54-58, HayBlock.java:17-19, HoneyBlock.java:45-54,
      * SlimeBlock.java:15-19). Each target stands at y 6 over its own block: a stalagmite tip at y
      * 4, 1.31 blocks down, which adds 2.5 blocks and doubles the damage (refused); hay at y 0 and a
-     * honey block at y 1, five and 4.06 blocks down, which deal a fifth of the damage (accepted);
-     * a slime block at y 0, which deals none (accepted), and the same for a sneaking requester.
+     * honey block at y 1, five and 4.06 blocks down, which deal a fifth of the damage (accepted); a
+     * slime block at y 0, which deals none (accepted), and the same for a sneaking requester.
      */
     public static void blocksWithTheirOwnFallDamageAreJudgedByIt(final GameTestHelper helper) {
         final List<ServerPlayer[]> pairs = new ArrayList<>();
@@ -1310,7 +1310,7 @@ public final class SimpleTPAGameTests {
                                 final MinecraftServer server = level.getServer();
                                 final GameRules rules = server.getGameRules();
                                 final boolean fallDamage = rules.get(GameRules.FALL_DAMAGE);
-                                boolean floorHurts;
+                                final boolean floorHurts;
                                 // Set and restored within this call, so no other test sees the
                                 // rule off.
                                 rules.set(GameRules.FALL_DAMAGE, false, server);
@@ -1319,8 +1319,7 @@ public final class SimpleTPAGameTests {
                                     level.setBlockAndUpdate(
                                             bottom, Blocks.STONE.defaultBlockState());
                                     floorHurts = Landing.dropHurts(level, from, arrival);
-                                    level.setBlockAndUpdate(
-                                            bottom, Blocks.AIR.defaultBlockState());
+                                    level.setBlockAndUpdate(bottom, Blocks.AIR.defaultBlockState());
                                 } finally {
                                     rules.set(GameRules.FALL_DAMAGE, fallDamage, server);
                                 }
@@ -1391,10 +1390,10 @@ public final class SimpleTPAGameTests {
      * powder snow for a requester in a leather helmet, which stops freezing but not the hold
      * (refused); two blocks of powder snow for a requester in leather boots who stands above their
      * top (accepted); and powder snow at y 2 over air, which the requester sinks through to stand
-     * with only their head in it, a one block fall below it (accepted).
+     * with only their head in it, a one block fall below it (accepted). An infinite Slow Falling,
+     * which no fall can hurt, still ends held in the first column (refused).
      */
-    public static void powderSnowHoldsARequesterWithoutLeatherBoots(
-            final GameTestHelper helper) {
+    public static void powderSnowHoldsARequesterWithoutLeatherBoots(final GameTestHelper helper) {
         final List<ServerPlayer[]> pairs = new ArrayList<>();
         for (int index = 0; index < 5; index++) {
             pair(helper, pairs::add);
@@ -1465,6 +1464,23 @@ public final class SimpleTPAGameTests {
                                             + " "
                                             + texts(from));
                         }
+                    }
+                    final ServerPlayer slowFaller = pairs.get(0)[0];
+                    slowFaller.addEffect(
+                            new MobEffectInstance(
+                                    MobEffects.SLOW_FALLING, MobEffectInstance.INFINITE_DURATION));
+                    if (!Landing.dropHurts(
+                            helper.getLevel(),
+                            slowFaller,
+                            slowFaller
+                                    .getBoundingBox()
+                                    .move(
+                                            pairs.get(0)[1]
+                                                    .position()
+                                                    .subtract(slowFaller.position())))) {
+                        failures.add(
+                                "a drop into powder snow with an infinite Slow Falling was not"
+                                        + " refused");
                     }
                     if (!failures.isEmpty()) {
                         fail(helper, String.join("; ", failures));
