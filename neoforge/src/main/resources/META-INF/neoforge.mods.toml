@@ -15,7 +15,7 @@ displayURL="https://github.com/brainage04/SimpleTPA"
 [[dependencies.simpletpa]]
 modId="neoforge"
 type="required"
-versionRange="[${neoforge_version},)"
+versionRange="[26.3.0.99,)"
 ordering="NONE"
 side="BOTH"
 
