@@ -25,25 +25,25 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 /** Takes the five store pictures of SimpleTPA, one friend and one place for each request. */
-@SuppressWarnings("UnstableApiUsage")
+@SuppressWarnings("UnstableApiUsage") // Fabric marks its client GameTest API experimental
 public final class SimpleTPAGallery implements FabricClientGameTest {
     // The places are picked for the clearing-frozen-peak-ring world in gallery-worlds.json.
     private static final GalleryView PLAINS =
-            new GalleryView(0.0D, 0.0D, 0.0D, 0.0F, 7.0F);
+            new GalleryView(104.5D, 93.0D, 0.5D, -16.0F, 7.0F);
     private static final GalleryView PLAINS_FRIEND =
-            new GalleryView(0.0D, 0.0D, 0.0D, 0.0F, 7.0F);
+            new GalleryView(104.5D, 92.0D, 7.5D, -180.0F, 7.0F);
     private static final GalleryView TAIGA =
-            new GalleryView(0.0D, 0.0D, 0.0D, 0.0F, 7.0F);
+            new GalleryView(504.5D, 70.0D, 884.5D, 74.0F, 7.0F);
     private static final GalleryView TAIGA_FRIEND =
-            new GalleryView(0.0D, 0.0D, 0.0D, 0.0F, 7.0F);
+            new GalleryView(498.5D, 69.0D, 884.5D, -90.0F, 7.0F);
     private static final GalleryView BADLANDS =
-            new GalleryView(0.0D, 0.0D, 0.0D, 0.0F, 7.0F);
+            new GalleryView(-6895.5D, 87.0D, 3000.5D, -16.0F, 7.0F);
     private static final GalleryView BADLANDS_FRIEND =
-            new GalleryView(0.0D, 0.0D, 0.0D, 0.0F, 7.0F);
+            new GalleryView(-6895.5D, 87.0D, 3007.5D, -180.0F, 7.0F);
     private static final GalleryView LAVA_LAKE =
-            new GalleryView(0.0D, 0.0D, 0.0D, 0.0F, 7.0F);
+            new GalleryView(-11806.5D, 63.0D, 7705.5D, 134.25513F, 12.65327F);
     private static final GalleryView LAVA_LAKE_FRIEND =
-            new GalleryView(0.0D, 0.0D, 0.0D, 0.0F, 7.0F);
+            new GalleryView(-11810.5D, 62.0D, 7698.5D, -29.744873F, 7.0F);
 
     private static final int ITEM_NAME_TICKS = 45;
     private static final int CHAT_OPEN_TICKS = 4;
