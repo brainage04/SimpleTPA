@@ -14,14 +14,20 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /** Takes the five store pictures of SimpleTPA, one friend and one place for each request. */
@@ -100,6 +106,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             visit("Deluxe_Dave", PLAINS, PLAINS_FRIEND, plainsKit(), Kits.PLAINS_FRIEND_KIT, this::accept);
         }
         if (gallery.wants("03-tpdeny-declined")) {
+            gallery.onServer(viewer -> clearTrees(viewer.level()));
             visit("Hyeoni777", TAIGA, TAIGA_FRIEND, taigaKit(), Kits.TAIGA_FRIEND_KIT, this::deny);
         }
         if (gallery.wants("04-auto-accept-whitelist")) {
@@ -119,6 +126,19 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     lavaLakeKit(),
                     Kits.LAVA_LAKE_FRIEND_KIT,
                     this::block);
+        }
+    }
+
+    /** Trees stand between the camera and the two players in the pregenerated world. */
+    private static void clearTrees(final ServerLevel level) {
+        for (BlockPos pos :
+                BlockPos.betweenClosed(
+                        BlockPos.containing(TAIGA.at(9.0D, -5.0D, 0.0D)),
+                        BlockPos.containing(TAIGA.at(-7.0D, 4.0D, 25.0D)))) {
+            final BlockState state = level.getBlockState(pos);
+            if (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)) {
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
         }
     }
 
