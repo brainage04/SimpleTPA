@@ -76,7 +76,10 @@ public final class Landing {
      * does not.
      */
     public static boolean fallsOntoDanger(
-            final ServerLevel level, final ServerPlayer from, final AABB arrival) {
+            final ServerLevel level,
+            final ServerPlayer from,
+            final Vec3 destination,
+            final AABB arrival) {
         final double support = support(level, from, arrival, MAX_SCAN);
         final AABB path = arrival.setMinY(support + SUPPORT_SCAN_OFFSET).setMaxY(arrival.minY);
         if (BlockPos.betweenClosedStream(path)
@@ -95,7 +98,6 @@ public final class Landing {
         }
         final AABB face = arrival.setMinY(support - SUPPORT_SCAN_OFFSET).setMaxY(support);
         final VoxelShape faceShape = Shapes.create(face);
-        final Vec3 feet = arrival.getBottomCenter();
         return BlockPos.betweenClosedStream(face)
                 .filter(
                         pos ->
@@ -109,7 +111,7 @@ public final class Landing {
                 // Ties go to the greater position, as CollisionGetter.findSupportingBlock does
                 // (CollisionGetter.java:146).
                 .min(
-                        Comparator.<BlockPos>comparingDouble(pos -> pos.distToCenterSqr(feet))
+                        Comparator.<BlockPos>comparingDouble(pos -> pos.distToCenterSqr(destination))
                                 .thenComparing((first, second) -> second.compareTo(first)))
                 .map(level::getBlockState)
                 .filter(state -> hurtsInAFall(from, state))

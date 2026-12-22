@@ -164,12 +164,13 @@ public class TPRequestCommand {
             }
         }
         final ServerLevel level = to.level();
+        final Vec3 destination = Landing.arrival(from, to);
         final AABB arrival =
-                from.getBoundingBox().move(Landing.arrival(from, to).subtract(from.position()));
+                from.getBoundingBox().move(destination.subtract(from.position()));
         if (!level.noBlockCollision(from, arrival)
                 || level.getBlockStates(arrival).anyMatch(from.getType()::isBlockDangerous)
                 || from.getType().isBlockDangerous(level.getBlockState(to.getOnPos()))
-                || Landing.fallsOntoDanger(level, from, arrival)
+                || Landing.fallsOntoDanger(level, from, destination, arrival)
                 || !level.getWorldBorder().isWithinBounds(arrival)) {
             return Optional.of("somewhere unsafe");
         }
