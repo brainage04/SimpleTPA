@@ -134,6 +134,7 @@ public final class SimpleTPAFilm {
             final BiConsumer<ServerPlayer, ServerPlayer> afterClickedAccept) {
         final String playerName = context.computeOnClient(client -> client.getUser().getName());
         // Command suggestions would cover the chat while a command sits in the chat box.
+        // film-setting: suggestions would cover the chat
         context.runOnClient(client -> client.options.autoSuggestions().set(false));
         final Properties serverProperties = ClientGameTestServers.flatServerProperties();
         // The friend joins first and takes a slot, so the client needs a second one.
@@ -540,6 +541,7 @@ public final class SimpleTPAFilm {
                 minecraftServer -> {
                     final ServerLevel level = minecraftServer.overworld();
                     buildStage(level);
+                    // film-setting: the whole film is at one time of day
                     minecraftServer
                             .getCommands()
                             .performPrefixedCommand(
@@ -547,6 +549,7 @@ public final class SimpleTPAFilm {
                                             .createCommandSourceStack()
                                             .withSuppressedOutput(),
                                     "time set noon");
+                    // film-setting: the whole film is at one time of day
                     minecraftServer
                             .getGameRules()
                             .set(GameRules.ADVANCE_TIME, false, minecraftServer);

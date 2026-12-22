@@ -392,9 +392,13 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         context.runOnClient(
                 client -> {
                     HudElementRegistry.removeElement(RECORDING_HUD_ID);
+                    // film-setting: suggestions would cover the chat
                     client.options.autoSuggestions().set(false);
+                    // film-setting: the picture has its own interface size
                     client.options.guiScale().set(GALLERY_GUI_SCALE);
+                    // film-setting: the picture shows the landscape this far
                     client.options.renderDistance().set(GALLERY_VIEW_DISTANCE);
+                    // film-setting: the picture is framed from this view
                     client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
                 });
 
@@ -547,14 +551,18 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     }
 
     private static void configureDaylightAndRules(final MinecraftServer server) {
+        // film-setting: the pictures keep one time of day
         server.getCommands()
                 .performPrefixedCommand(
                         server.createCommandSourceStack().withSuppressedOutput(),
                         "time set " + DAYTIME_TICKS);
+        // film-setting: the pictures keep one weather
         server.getCommands()
                 .performPrefixedCommand(
                         server.createCommandSourceStack().withSuppressedOutput(), "weather clear");
+        // film-setting: the pictures keep one time of day
         server.getGameRules().set(GameRules.ADVANCE_TIME, false, server);
+        // film-setting: the pictures keep one weather
         server.getGameRules().set(GameRules.ADVANCE_WEATHER, false, server);
         server.getGameRules().set(GameRules.SPAWN_MOBS, false, server);
         server.getGameRules().set(GameRules.NATURAL_HEALTH_REGENERATION, false, server);
@@ -566,8 +574,10 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static void configureClientView(final ClientGameTestContext context) {
         context.runOnClient(
                 client -> {
+                    // film-setting: the picture shows the landscape this far
                     client.options.renderDistance().set(GALLERY_VIEW_DISTANCE);
                     client.options.broadcastOptions();
+                    // film-setting: the picture is framed from this view
                     client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
                     client.gui.hud.getChat().clearMessages(false);
                 });
