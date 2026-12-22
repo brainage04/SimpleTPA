@@ -131,9 +131,8 @@ public class TPRequestCommand {
      * DismountHelper.findSafeDismountLocation} (DismountHelper.java:80-111): no block collision, no
      * block the player type finds dangerous in it or underfoot, and inside the world border. A
      * dangerous block the requester would fall into or onto refuses the spot too ({@link
-     * Landing#fallsOntoDanger}). They
-     * leave out vanilla's floor check (:87-90) and its refusal of a spot in INVALID_SPAWN_INSIDE
-     * blocks (:105-107), which are the End portal and End gateway
+     * Landing#fallsOntoDanger}). They leave out vanilla's floor check (:87-90) and its refusal of a
+     * spot in INVALID_SPAWN_INSIDE blocks (:105-107), which are the End portal and End gateway
      * (VanillaBlockTagsProvider.java:1178).
      *
      * <p>A creative or spectator requester skips the spot checks and the drop check: the game makes

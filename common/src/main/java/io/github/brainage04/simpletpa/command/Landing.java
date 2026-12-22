@@ -67,10 +67,10 @@ public final class Landing {
     }
 
     /**
-     * Whether {@code from}, put at {@code arrival}, would fall into or onto a block that hurts them,
-     * however short the fall. Lava has no collision, so a target in the air above it passes the
-     * checks of the spot itself. Powder snow is left to {@link #dropHurts}: it holds a falling player
-     * and deals no fall damage (PowderSnowBlock.java:101-107, 116-131).
+     * Whether {@code from}, put at {@code arrival}, would fall into or onto a block that hurts
+     * them, however short the fall. Lava has no collision, so a target in the air above it passes
+     * the checks of the spot itself. Powder snow is left to {@link #dropHurts}: it holds a falling
+     * player and deals no fall damage (PowderSnowBlock.java:101-107, 116-131).
      */
     public static boolean fallsOntoDanger(
             final ServerLevel level, final ServerPlayer from, final AABB arrival) {
