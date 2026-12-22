@@ -24,7 +24,7 @@ class SimpleTPAConfigManagerTest {
         SimpleTPAConfigManager.initialize(this.directory);
 
         assertTrue(SimpleTPAConfigManager.autoAccept());
-        assertTrue(Files.readString(file()).contains("\"auto_accept\": true"));
+        assertTrue(Files.readString(this.file()).contains("\"auto_accept\": true"));
     }
 
     @Test
@@ -35,13 +35,13 @@ class SimpleTPAConfigManagerTest {
         SimpleTPAConfigManager.initialize(this.directory);
 
         assertFalse(SimpleTPAConfigManager.autoAccept());
-        assertTrue(Files.readString(file()).contains("\"auto_accept\": false"));
+        assertTrue(Files.readString(this.file()).contains("\"auto_accept\": false"));
     }
 
     @Test
     void reloadReadsAnEditedFile() throws IOException {
         SimpleTPAConfigManager.initialize(this.directory);
-        Files.writeString(file(), "{\"auto_accept\": false}");
+        Files.writeString(this.file(), "{\"auto_accept\": false}");
 
         assertEquals(EnumReloadResult.LOADED, SimpleTPAConfigManager.reload());
         assertFalse(SimpleTPAConfigManager.autoAccept());
@@ -49,7 +49,7 @@ class SimpleTPAConfigManagerTest {
 
     @Test
     void settingLeftOutOfTheFileKeepsItsDefault() throws IOException {
-        Files.writeString(file(), "{}");
+        Files.writeString(this.file(), "{}");
         SimpleTPAConfigManager.initialize(this.directory);
 
         assertTrue(SimpleTPAConfigManager.autoAccept());
@@ -70,7 +70,7 @@ class SimpleTPAConfigManagerTest {
                     "{\"auto_accept\": 1}",
                     "{\"auto_accept\": null}"
                 }) {
-            Files.writeString(file(), invalid);
+            Files.writeString(this.file(), invalid);
 
             assertEquals(EnumReloadResult.FAILED, SimpleTPAConfigManager.reload(), invalid);
             assertFalse(SimpleTPAConfigManager.autoAccept(), invalid);
@@ -80,14 +80,14 @@ class SimpleTPAConfigManagerTest {
     @Test
     void fileThatFailedToLoadIsNotOverwrittenUntilAReloadSucceeds() throws IOException {
         SimpleTPAConfigManager.initialize(this.directory);
-        Files.writeString(file(), "{broken");
+        Files.writeString(this.file(), "{broken");
         assertEquals(EnumReloadResult.FAILED, SimpleTPAConfigManager.reload());
 
         assertFalse(SimpleTPAConfigManager.setAutoAccept(false));
         assertFalse(SimpleTPAConfigManager.autoAccept(), "The change applies for the session");
-        assertEquals("{broken", Files.readString(file()));
+        assertEquals("{broken", Files.readString(this.file()));
 
-        Files.writeString(file(), "{\"auto_accept\": true}");
+        Files.writeString(this.file(), "{\"auto_accept\": true}");
         assertEquals(EnumReloadResult.LOADED, SimpleTPAConfigManager.reload());
         assertTrue(SimpleTPAConfigManager.setAutoAccept(false));
     }
@@ -96,10 +96,10 @@ class SimpleTPAConfigManagerTest {
     void reloadRecreatesAMissingFileWithTheDefaults() throws IOException {
         SimpleTPAConfigManager.initialize(this.directory);
         SimpleTPAConfigManager.setAutoAccept(false);
-        Files.delete(file());
+        Files.delete(this.file());
 
         assertEquals(EnumReloadResult.RECREATED, SimpleTPAConfigManager.reload());
         assertTrue(SimpleTPAConfigManager.autoAccept());
-        assertTrue(Files.readString(file()).contains("\"auto_accept\": true"));
+        assertTrue(Files.readString(this.file()).contains("\"auto_accept\": true"));
     }
 }

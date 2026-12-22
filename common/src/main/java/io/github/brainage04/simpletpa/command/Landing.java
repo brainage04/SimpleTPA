@@ -172,9 +172,8 @@ public final class Landing {
      * on below such a block counts again from that block's bottom, with the same rule. The landing
      * block's own {@code fallOn} applies ({@link #landingHurts}; Block.java:486-489), and powder
      * snow underfoot deals no damage: it holds a falling player on top and its {@code fallOn} hurts
-     * nobody (PowderSnowBlock.java:101-107, 116-131). Slow Falling counts as {@link
-     * #countedFall} says. A drop no fall damage applies to still hurts over the void ({@link
-     * #overVoid}).
+     * nobody (PowderSnowBlock.java:101-107, 116-131). Slow Falling counts as {@link #countedFall}
+     * says. A drop no fall damage applies to still hurts over the void ({@link #overVoid}).
      *
      * <p>A tagged block the player lands on top of does not reset the fall: the game's check casts
      * a ray along the tick's movement (Entity.java:768-775), which ends on that block's top face,
@@ -236,10 +235,10 @@ public final class Landing {
     /**
      * Whether {@code from}, falling from {@code arrival} to {@code support}, ends held in powder
      * snow they cannot climb out of. Powder snow holds a living entity whose feet are in it
-     * (PowderSnowBlock.java:59-60, the block at its position, Entity.java:3837-3839) and freezes one
-     * that wears no leather (LivingEntity.java:3977-3988, 3140-3148). Only an entity that can walk
-     * on powder snow climbs out of it (LivingEntity.java:2665), which for a player means leather
-     * boots (PowderSnowBlock.java:139-145).
+     * (PowderSnowBlock.java:59-60, the block at its position, Entity.java:3837-3839) and freezes
+     * one that wears no leather (LivingEntity.java:3977-3988, 3140-3148). Only an entity that can
+     * walk on powder snow climbs out of it (LivingEntity.java:2665), which for a player means
+     * leather boots (PowderSnowBlock.java:139-145).
      */
     private static boolean heldInPowderSnow(
             final ServerLevel level,

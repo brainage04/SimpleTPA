@@ -49,7 +49,8 @@ public final class SimpleTPAConfigManager {
     public static EnumReloadResult reload() {
         return switch (file.loadOrCreate()) {
             case JsonFile.ILoadResult.Loaded<SimpleTPAConfig> loaded -> EnumReloadResult.LOADED;
-            case JsonFile.ILoadResult.Missing<SimpleTPAConfig> missing -> EnumReloadResult.RECREATED;
+            case JsonFile.ILoadResult.Missing<SimpleTPAConfig> missing ->
+                    EnumReloadResult.RECREATED;
             default -> EnumReloadResult.FAILED;
         };
     }
