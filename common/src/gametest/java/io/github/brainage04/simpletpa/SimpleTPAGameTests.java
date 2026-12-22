@@ -1532,9 +1532,9 @@ public final class SimpleTPAGameTests {
     /**
      * The block a long fall ends on or in decides, however deep it lies. A target twelve blocks
      * above the block below: stone refuses, water above it (Entity.java:1684-1689) or a slime block
-     * (SlimeBlock.java:15-19) accepts. A target 150 blocks above magma is refused as unsafe for a
-     * requester with the drop check off. The column lies far from the structure, so clearing it
-     * touches no other test.
+     * (SlimeBlock.java:15-19) accepts, also when only the edge of the player's box is over the
+     * slime. A target 150 blocks above magma is refused as unsafe for a requester with the drop
+     * check off. The columns lie far from the structure, so clearing them touches no other test.
      */
     public static void deepLandingsAreFound(final GameTestHelper helper) {
         pair(
@@ -1549,6 +1549,8 @@ public final class SimpleTPAGameTests {
                     level.getChunkAt(spot);
                     for (int y = level.getMinY(); y <= spot.getY() + 2; y++) {
                         level.setBlockAndUpdate(column.atY(y), Blocks.AIR.defaultBlockState());
+                        level.setBlockAndUpdate(
+                                column.atY(y).east(), Blocks.AIR.defaultBlockState());
                     }
                     to.setPos(Vec3.atBottomCenterOf(spot));
                     final BlockPos floor = spot.below(13);
@@ -1566,6 +1568,11 @@ public final class SimpleTPAGameTests {
                     level.setBlockAndUpdate(floor, Blocks.SLIME_BLOCK.defaultBlockState());
                     expectReason(failures, "slime", from, to, Optional.empty());
                     level.setBlockAndUpdate(floor, Blocks.AIR.defaultBlockState());
+                    level.setBlockAndUpdate(floor.east(), Blocks.SLIME_BLOCK.defaultBlockState());
+                    to.setPos(Vec3.atBottomCenterOf(spot).add(0.45, 0.0, 0.0));
+                    expectReason(failures, "the edge of slime", from, to, Optional.empty());
+                    level.setBlockAndUpdate(floor.east(), Blocks.AIR.defaultBlockState());
+                    to.setPos(Vec3.atBottomCenterOf(spot));
                     level.setBlockAndUpdate(
                             spot.below(151), Blocks.MAGMA_BLOCK.defaultBlockState());
                     SafetyPreference.setRefusesDangerousDrop(from, false);
@@ -2929,6 +2936,7 @@ public final class SimpleTPAGameTests {
 
     private static ServerPlayer player(
             final GameTestHelper helper, final String name, final UUID id) {
+        isolateStores();
         final GameTestPlayer fixture =
                 GameTestPlayer.join(helper, new GameProfile(id, name)).gameMode(GameType.SURVIVAL);
         synchronized (OPEN_PLAYERS) {
@@ -2980,7 +2988,6 @@ public final class SimpleTPAGameTests {
     }
 
     private static void pair(final GameTestHelper helper, final Consumer<ServerPlayer[]> body) {
-        isolateStores();
         final int id = ++playerPairCounter;
         body.accept(
                 new ServerPlayer[] {
