@@ -2707,7 +2707,7 @@ public final class SimpleTPAGameTests {
     // The server makes its own storage with this level-less constructor (MinecraftServer.java:325).
     // It is the only one Fabric and vanilla have, and the common source set compiles against both.
     // deprecated-api: only NeoForge deprecates it, for one taking a level (SavedDataStorage patch)
-    @SuppressWarnings("deprecation")
+    @SuppressWarnings("deprecation") // see above
     private static SavedDataStorage savedData(final MinecraftServer server, final Path dataFolder) {
         return new SavedDataStorage(dataFolder, server.getFixerUpper(), server.registryAccess());
     }

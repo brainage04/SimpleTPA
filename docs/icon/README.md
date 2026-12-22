@@ -22,7 +22,7 @@ The screenshot itself comes from the BrainageHUD/UI capture session (round-3 `ca
 |---|---|
 | Client | Minecraft 26.2, Fabric Loader 0.19.3, OpenJDK 25.0.4.1+1 |
 | Mods loaded | fabric-api 0.156.0+26.2, simpletpa 1.2.0, simplehomes 1.0.0, spawncommands 1.0.0, brainagehud 1.0.3, hudrendererlib 1.0.7, cloth-config-fabric 26.2.155, brainagelib 1.0.1 |
-| Display | own Xvfb `:182`, 3840x2160x24; the primary desktop was never used |
+| Display | own Xvfb `:182`, 3840x2160x24. The primary desktop was never used |
 | Audio | own PulseAudio null sink `round3_ui_mcscreens` |
 | Renderer | software OpenGL (Mesa llvmpipe) |
 | Shader pack / resource pack | **none** / **none** |
@@ -34,7 +34,7 @@ The client completes `/tp` to `/tpaccept` and draws the completions `tpaccept` (
 yellow), `tpautoaccept`, `tpdeny` and `tprequest` above the input line.
 
 The capture crop `provenance/capture-crop.png` (340x340 RGB, 2 927 bytes, sha256
-`5ffcbd61c50e3854d43c3be00a0352c531cba2bafbb7836584c12b46e3f16eea`; until 2026-10-02 it was
+`5ffcbd61c50e3854d43c3be00a0352c531cba2bafbb7836584c12b46e3f16eea`. Until 2026-10-02 it was
 shipped as `icon.png` itself, moved here unchanged) is the exact integer crop
 `(0, 1820, 340, 2160)` of that 3840x2160 frame.
 It was derived twice: `captures-crops/crop.py` measured the entry block by ink detection and
@@ -44,7 +44,7 @@ delivery tree, and `captures-crops2/verify.py` asserted the byte identity.
 
 **Native-scale enlargement (2026-10-02).** The icon rule is square, a power of two, 512 or
 1024 px. The crop is pixel art: 13 colours, on GUI scale 4's 4x4 grid (aligned with the crop).
-7 121 of its 7 225 blocks are a single colour; the other 104 lie on faint diagonal seams in the
+7 121 of its 7 225 blocks are a single colour. The other 104 lie on faint diagonal seams in the
 sky and panel shading where the colours differ by at most 1 level per channel.
 `native_scale.py` takes each block's majority colour (7 blocks have no strict majority and go to
 the colour that dominates the surrounding 3x3 blocks) to recover the native 85x85 image, enlarges
@@ -54,14 +54,14 @@ GUI pixel edge.
 
 Layout inside the capture crop (measured, crop pixels): the entry block (the suggestion
 panel including its translucent background) occupies `x 36..303, y 88..280`, so the sky
-margins are exactly 36 px left and 36 px right; the chat input line below shows `/tpaccept`
+margins are exactly 36 px left and 36 px right. The chat input line below shows `/tpaccept`
 and its text ink (`x 16..215`) is fully inside the crop. The frame's full-width chat bar runs
 to the right edge of the crop, as in the approved reference.
 
 ## Provenance files
 
 Two sessions contributed files, and both are kept in separate sub-trees so the paths stay
-unambiguous. `captures-crops/…` is the derivation that produced the image; everything at the
+unambiguous. `captures-crops/…` is the derivation that produced the image. Everything at the
 top level (and `evidence/`) is the later round-3 delivery pass that copied and re-verified it.
 
 | Path | What it is |
@@ -107,7 +107,7 @@ python3 crop.py
 python3 crop.py && python3 verify.py
 ```
 
-`captures-crops/crop.py` needs `captures-ui/renders/frames/simpletpa-tp-full.png`; the other
+`captures-crops/crop.py` needs `captures-ui/renders/frames/simpletpa-tp-full.png`. The other
 two frames it lists (`simplehomes-home-full.png`, `spawncommands-spawn-full.png`) belong to
 superseded icons and are not needed for this one.
 
@@ -120,16 +120,16 @@ superseded icons and are not needed for this one.
   2026-10-02) - it is the only surviving copy of this crop. Both sessions' measurement records
   are shipped, so the geometry remains reproducible *if* the scene is re-captured.
 * The capture crop is byte-identical to the earlier approved reference
-  (`captures-crops/simpletpa-autocomplete-square.png`, the same sha256); it was not re-captured
+  (`captures-crops/simpletpa-autocomplete-square.png`, the same sha256). It was not re-captured
   and not re-cropped in the later pass, only copied and re-verified.
 * The crop keeps the frame's left and bottom edges and trims only the top and the right, so the
   left/right sky margins are equal (36/36 px) while the vertical margins are not (88 px above
   the block, 60 px below it, inside the chat bar band). This was the requested geometry.
 * Re-deriving the square on the glyph columns instead of on the panel would give 344 px instead
-  of 340 px; `crop-report.json` keeps that alternative measurement.
+  of 340 px. `crop-report.json` keeps that alternative measurement.
 * Minecraft 26.2 renders the chat autocomplete as an inline completion plus this suggestion
-  panel; it does not draw a dropdown list.
+  panel. It does not draw a dropdown list.
 
 ## Working-tree note
 
-The round-3 working tree that produced this icon was cleaned up after integration. Every file needed to regenerate the icon was copied into `provenance/`; the copies live under `provenance/from-round3/` when they came from the working tree. Any remaining `round3/...` mention records where something came from, not a path that still exists.
+The round-3 working tree that produced this icon was cleaned up after integration. Every file needed to regenerate the icon was copied into `provenance/`. The copies live under `provenance/from-round3/` when they came from the working tree. Any remaining `round3/...` mention records where something came from, not a path that still exists.

@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
  * confirmation screen otherwise (ClientPacketListener.verifyCommand, client
  * ClientPacketListener.java:2703-2719); a server GameTest cannot reach that.
  */
-@SuppressWarnings("UnstableApiUsage")
+@SuppressWarnings("UnstableApiUsage") // Fabric's client GameTest API is experimental
 public final class SimpleTPAClientGameTest implements FabricClientGameTest {
     @Override
     public void runTest(final ClientGameTestContext context) {

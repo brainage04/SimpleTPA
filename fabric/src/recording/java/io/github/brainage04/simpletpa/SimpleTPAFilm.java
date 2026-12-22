@@ -41,7 +41,7 @@ import net.minecraft.world.phys.Vec3;
  * dedicated server. The server GameTests in {@code SimpleTPAGameTests} check what it shows; the
  * client GameTest checks the [ACCEPT] click, the one step only a real client takes.
  */
-@SuppressWarnings("UnstableApiUsage")
+@SuppressWarnings("UnstableApiUsage") // Fabric's client GameTest API is experimental
 public final class SimpleTPAFilm {
     private static final String FRIEND_NAME = "tpaFriend";
 

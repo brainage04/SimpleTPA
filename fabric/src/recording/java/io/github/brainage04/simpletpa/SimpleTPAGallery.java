@@ -82,7 +82,7 @@ import net.minecraft.world.phys.Vec3;
  * Captures natural-world, third-person 1920x1080 gallery screenshots for SimpleTPA across four
  * distinct Overworld biomes with verified Mojang player skins and varied survival loadouts.
  */
-@SuppressWarnings("UnstableApiUsage")
+@SuppressWarnings("UnstableApiUsage") // Fabric's client GameTest API is experimental
 public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final String OUTPUT_DIR_PROPERTY = "simpletpa.gallery.outputDir";
     private static final String DEFAULT_OUTPUT_DIR = "build/gallery";
@@ -916,7 +916,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                             final Field lookupField =
                                     PlayerInfo.class.getDeclaredField("skinLookup");
                             lookupField.setAccessible(true);
-                            @SuppressWarnings("unchecked")
+                            @SuppressWarnings("unchecked") // the field's declared type
                             final Supplier<PlayerSkin> original =
                                     (Supplier<PlayerSkin>) lookupField.get(info);
                             final Supplier<PlayerSkin> slimSupplier =
