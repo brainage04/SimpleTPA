@@ -56,15 +56,15 @@ public final class SimpleTPAFilm {
 
     private static final float EAST = -90.0F;
     private static final float WEST = 90.0F;
-    private static final float PLAYER_PITCH = 6.0F;
 
-    /** A target over a drop looks up, so a player who arrives and falls still sees them. */
-    private static final float DROP_PITCH = -40.0F;
+    /** The camera stands behind the player, who looks past the target so as not to hide it. */
+    private static final float ASIDE_YAW = 22.0F;
+
+    /** A target over a drop looks down, which puts the camera above the player who arrives. */
+    private static final float DROP_PITCH = 25.0F;
 
     private static final Vec3 PLAYER_POSITION = new Vec3(9.5D, STAGE_Y, 0.5D);
     private static final Vec3 FRIEND_POSITION = new Vec3(14.5D, STAGE_Y, 0.5D);
-    private static final Vec3 LOOKOUT_POSITION = new Vec3(0.5D, STAGE_Y, 0.5D);
-    private static final Vec3 HIGH_POSITION = new Vec3(14.5D, STAGE_Y + 14, 5.5D);
     private static final Vec3 GHAST_POSITION = new Vec3(14.5D, STAGE_Y + 6, 0.5D);
     private static final Vec3 SHORT_DROP_POSITION = new Vec3(14.5D, STAGE_Y + 2, 0.5D);
     private static final Vec3 MAGMA_POSITION = new Vec3(14.5D, STAGE_Y, 4.5D);
@@ -296,7 +296,12 @@ public final class SimpleTPAFilm {
                     placeOverDrop(player, friend, FLOOR_LANE_Z);
                     player.addEffect(
                             new MobEffectInstance(
-                                    MobEffects.SLOW_FALLING, SLOW_FALLING_DURATION_TICKS));
+                                    MobEffects.SLOW_FALLING,
+                                    SLOW_FALLING_DURATION_TICKS,
+                                    0,
+                                    false,
+                                    true,
+                                    false));
                 },
                 () -> {
                     this.type(REQUEST);
@@ -329,8 +334,7 @@ public final class SimpleTPAFilm {
                     InstantTpaWhitelist.add(friend, player);
                     friend.getAbilities().flying = true;
                     friend.onUpdateAbilities();
-                    SimpleTPAFakePlayerScenario.place(friend, HIGH_POSITION, WEST, 0.0F);
-                    look(player, LOOKOUT_POSITION, HIGH_POSITION);
+                    placeInAir(player, friend, FLOOR_LANE_Z);
                 },
                 () -> {
                     this.type(REQUEST);
@@ -350,7 +354,7 @@ public final class SimpleTPAFilm {
                     friend.setYRot(WEST);
                     friend.setYHeadRot(WEST);
                     friend.setXRot(30.0F);
-                    look(player, LOOKOUT_POSITION, friend.position());
+                    lookIntoAir(player, FLOOR_LANE_Z);
                 },
                 () -> {
                     this.type(REQUEST);
@@ -437,12 +441,11 @@ public final class SimpleTPAFilm {
         this.rest(STEP_GAP_TICKS);
         this.context.setScreen(() -> new ChatScreen("", false));
         ClientGameTestCommands.clickChatCommand(this.context, button, STEP_GAP_TICKS);
-        this.context.waitTicks(RESULT_TICKS);
+        this.rest(RESULT_TICKS);
         // The clicked command opens the chat again (ClientPacketListener.java:2686-2690).
         if (this.context.computeOnClient(client -> client.gui.screen() instanceof ChatScreen)) {
             this.context.getInput().pressKey(InputConstants.KEY_ESCAPE);
         }
-        this.context.waitTicks(RESULT_TICKS);
     }
 
     private void onPlayers(final BiConsumer<ServerPlayer, ServerPlayer> action) {
@@ -528,7 +531,7 @@ public final class SimpleTPAFilm {
         player.removeAllEffects();
         player.setHealth(player.getMaxHealth());
         player.resetFallDistance();
-        SimpleTPAFakePlayerScenario.place(player, PLAYER_POSITION, EAST, PLAYER_PITCH);
+        look(player, PLAYER_POSITION, FRIEND_POSITION);
         SimpleTPAFakePlayerScenario.place(friend, FRIEND_POSITION, WEST, 0.0F);
     }
 
@@ -537,8 +540,18 @@ public final class SimpleTPAFilm {
             final ServerPlayer player, final ServerPlayer friend, final double lane) {
         InstantTpaWhitelist.add(friend, player);
         friend.setNoGravity(true);
+        placeInAir(player, friend, lane);
+    }
+
+    private static void placeInAir(
+            final ServerPlayer player, final ServerPlayer friend, final double lane) {
         SimpleTPAFakePlayerScenario.place(
                 friend, new Vec3(14.5D, STAGE_Y + DROP, lane), WEST, DROP_PITCH);
+        lookIntoAir(player, lane);
+    }
+
+    /** Looks between the floor and a target in the air, so both are in the picture. */
+    private static void lookIntoAir(final ServerPlayer player, final double lane) {
         look(player, new Vec3(0.5D, STAGE_Y, lane), new Vec3(14.5D, STAGE_Y + 3.8D, lane));
     }
 
@@ -549,13 +562,13 @@ public final class SimpleTPAFilm {
         look(player, PLAYER_POSITION, MAGMA_POSITION);
     }
 
-    /** Places {@code player} at {@code position} looking at {@code target}. */
+    /** Places {@code player} at {@code position} looking just past {@code target}. */
     private static void look(final ServerPlayer player, final Vec3 position, final Vec3 target) {
         final Vec3 towards = target.subtract(position.add(0.0D, player.getEyeHeight(), 0.0D));
         final float yaw = (float) Math.toDegrees(Math.atan2(towards.z, towards.x)) - 90.0F;
         final float pitch =
                 (float) -Math.toDegrees(Math.atan2(towards.y, towards.horizontalDistance()));
-        SimpleTPAFakePlayerScenario.place(player, position, yaw, pitch);
+        SimpleTPAFakePlayerScenario.place(player, position, yaw + ASIDE_YAW, pitch);
     }
 
     private static HappyGhast filmGhast(final ServerPlayer friend) {
@@ -596,7 +609,7 @@ public final class SimpleTPAFilm {
                                     Level.OVERWORLD,
                                     BlockPos.containing(PLAYER_POSITION),
                                     EAST,
-                                    PLAYER_PITCH));
+                                    0.0F));
                     spawnGhast(level);
                     final GameTestPlayer friend =
                             SimpleTPAFakePlayerScenario.join(level, FRIEND_NAME);
