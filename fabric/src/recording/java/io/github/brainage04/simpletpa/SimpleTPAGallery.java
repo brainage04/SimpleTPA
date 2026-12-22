@@ -33,9 +33,9 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private static final GalleryView PLAINS_FRIEND =
             new GalleryView(104.5D, 92.0D, 7.5D, -180.0F, 0.0F);
     private static final GalleryView TAIGA =
-            new GalleryView(512.5D, 71.0D, 920.5D, 164.0F, 7.0F);
+            new GalleryView(512.5D, 71.0D, 920.5D, 74.0F, 7.0F);
     private static final GalleryView TAIGA_FRIEND =
-            new GalleryView(512.5D, 71.0D, 914.5D, 0.0F, 0.0F);
+            new GalleryView(506.5D, 72.0D, 920.5D, -90.0F, 0.0F);
     private static final GalleryView BADLANDS =
             new GalleryView(-6895.5D, 87.0D, 3000.5D, -16.0F, 7.0F);
     private static final GalleryView BADLANDS_FRIEND =
