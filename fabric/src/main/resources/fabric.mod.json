@@ -3,7 +3,7 @@
 	"id": "${mod_id}",
 	"version": "${mod_version}",
 	"name": "${mod_name}",
-	"description": "Adds player-to-player teleport requests, approvals, and persistent auto-accept lists.",
+	"description": "Lets players request teleports to each other and auto-accept players they choose",
 	"authors": [
 		"brainage04"
 	],
