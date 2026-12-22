@@ -576,6 +576,7 @@ public final class SimpleTPAFilm {
                 minecraftServer -> {
                     final ServerLevel level = minecraftServer.overworld();
                     buildStage(level);
+                    // film-setting: the whole film is at one time of day
                     minecraftServer
                             .getCommands()
                             .performPrefixedCommand(
@@ -583,6 +584,7 @@ public final class SimpleTPAFilm {
                                             .createCommandSourceStack()
                                             .withSuppressedOutput(),
                                     "time set noon");
+                    // film-setting: the whole film is at one time of day
                     minecraftServer
                             .getGameRules()
                             .set(GameRules.ADVANCE_TIME, false, minecraftServer);
