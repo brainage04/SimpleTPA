@@ -152,8 +152,8 @@ public final class Landing {
      * snow underfoot deals no damage: it holds a falling player on top and its {@code fallOn} hurts
      * nobody (PowderSnowBlock.java:101-107, 116-131). A drop that leaves the requester held in
      * powder snow they cannot climb out of counts as hurting ({@link #heldInPowderSnow}). Slow
-     * Falling counts as {@link #countedFall} says. A drop no fall damage applies to still hurts over
-     * the void ({@link #overVoid}) and when it ends held in powder snow.
+     * Falling counts as {@link #countedFall} says. A drop no fall damage applies to still hurts
+     * over the void ({@link #overVoid}) and when it ends held in powder snow.
      *
      * <p>A tagged block the player lands on top of does not reset the fall: the game's check casts
      * a ray along the tick's movement (Entity.java:768-775), which ends on that block's top face,
@@ -175,8 +175,7 @@ public final class Landing {
         }
         final double support = support(level, from, arrival);
         if (support == NO_SUPPORT
-                || heldInPowderSnow(
-                        level, from, arrival.move(0.0, support - arrival.minY, 0.0))) {
+                || heldInPowderSnow(level, from, arrival.move(0.0, support - arrival.minY, 0.0))) {
             return true;
         }
         // The rule Player.isInvulnerableTo applies to fall damage (Player.java:662-663). Calling it
@@ -207,7 +206,10 @@ public final class Landing {
                         countedFall(from, slowFalling, arrival.minY - support),
                         fallStart - support);
         return landingHurts(
-                landing, counted, from.getAttributeValue(Attributes.SAFE_FALL_DISTANCE), multiplier);
+                landing,
+                counted,
+                from.getAttributeValue(Attributes.SAFE_FALL_DISTANCE),
+                multiplier);
     }
 
     /**

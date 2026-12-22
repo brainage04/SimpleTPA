@@ -1548,7 +1548,11 @@ public final class SimpleTPAGameTests {
                     final List<String> failures = new ArrayList<>();
                     level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
                     expectReason(
-                            failures, "stone", from, to, Optional.of("in the air above a long drop"));
+                            failures,
+                            "stone",
+                            from,
+                            to,
+                            Optional.of("in the air above a long drop"));
                     level.setBlockAndUpdate(floor.above(), Blocks.WATER.defaultBlockState());
                     expectReason(failures, "water", from, to, Optional.empty());
                     level.setBlockAndUpdate(floor.above(), Blocks.AIR.defaultBlockState());
@@ -1558,8 +1562,7 @@ public final class SimpleTPAGameTests {
                     level.setBlockAndUpdate(
                             spot.below(151), Blocks.MAGMA_BLOCK.defaultBlockState());
                     SafetyPreference.setRefusesDangerousDrop(from, false);
-                    expectReason(
-                            failures, "deep magma", from, to, Optional.of("somewhere unsafe"));
+                    expectReason(failures, "deep magma", from, to, Optional.of("somewhere unsafe"));
                     SafetyPreference.setRefusesDangerousDrop(from, true);
                     if (failures.isEmpty()) {
                         succeed(helper);
