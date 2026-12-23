@@ -14,6 +14,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -56,6 +57,7 @@ public final class Landing {
     private static final float SOFT_BLOCK_FALL_DAMAGE_MODIFIER = 0.2F;
 
     private static final int CAMEL_SEATS = 2;
+    private static final double EYE_MARGIN = 0.2;
     private static final int DISMOUNT_DIRECTIONS = 8;
 
     private Landing() {}
@@ -93,11 +95,12 @@ public final class Landing {
     /**
      * The game's own spot for leaving {@code vehicle}, tried in every direction, because a boat
      * lets its passengers off only where they look (AbstractBoat.java:658). Without a free spot the
-     * game answers a place on or in the vehicle, which does not count.
+     * game answers a place on or in the vehicle, which does not count. The bank beside a boat can be
+     * higher than its edge.
      */
     private static Optional<Vec3> besideVehicle(
             final ServerLevel level, final ServerPlayer from, final Entity vehicle) {
-        final AABB box = vehicle.getBoundingBox();
+        final AABB vehicleAndRoof = vehicle.getBoundingBox().expandTowards(0.0, 1.0, 0.0);
         final Pose pose = from.getPose();
         final float yaw = from.getYRot();
         try {
@@ -105,8 +108,7 @@ public final class Landing {
                 from.setYRot(yaw + turn * 360.0F / DISMOUNT_DIRECTIONS);
                 final Vec3 spot = vehicle.getDismountLocationForPassenger(from);
                 from.setPose(pose);
-                if (spot.y < box.maxY
-                        && !boxAt(from, spot).intersects(box)
+                if (!boxAt(from, spot).intersects(vehicleAndRoof)
                         && isSafeSpot(level, from, spot)) {
                     return Optional.of(spot);
                 }
@@ -128,16 +130,26 @@ public final class Landing {
     }
 
     /**
-     * Whether every seat of the vehicle {@code to} rides is clear at the height they sit at. Which
-     * seat {@code from} gets is decided when they board.
+     * Whether nothing can hurt {@code from} in any seat of the vehicle {@code to} rides, because
+     * which seat they get is decided when they board. A rider may reach past the vehicle's edge. A
+     * block at their feet, such as a dock's, does no harm: only one at eye height suffocates
+     * (Entity.java:2302-2318).
      */
-    static boolean areSeatsClear(final ServerPlayer from, final ServerPlayer to) {
+    static boolean areSeatsSafe(final ServerPlayer from, final ServerPlayer to) {
+        final EntityDimensions rider = from.getDimensions(Pose.STANDING);
+        final double reach = rider.width() / 2.0;
         final AABB seats =
                 to.getVehicle()
                         .getBoundingBox()
+                        .inflate(reach, 0.0, reach)
                         .setMinY(to.getY())
-                        .setMaxY(to.getY() + from.getBbHeight());
-        return isClear(to.level(), from, seats);
+                        .setMaxY(to.getY() + rider.height());
+        final double eyes = to.getY() + rider.eyeHeight();
+        final ServerLevel level = to.level();
+        return level.getBlockStates(seats).noneMatch(from.getType()::isBlockDangerous)
+                && level.getWorldBorder().isWithinBounds(seats)
+                && level.noBlockCollision(
+                        from, seats.setMinY(eyes - EYE_MARGIN).setMaxY(eyes + EYE_MARGIN));
     }
 
     private static boolean isClear(

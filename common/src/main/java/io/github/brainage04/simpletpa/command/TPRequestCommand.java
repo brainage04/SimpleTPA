@@ -175,7 +175,7 @@ public class TPRequestCommand {
         }
         final ServerLevel level = to.level();
         if (Landing.hasSeat(from, to)) {
-            return Landing.areSeatsClear(from, to)
+            return Landing.areSeatsSafe(from, to)
                     ? Optional.empty()
                     : Optional.of("somewhere unsafe");
         }
@@ -216,8 +216,10 @@ public class TPRequestCommand {
         if (seat && vehicle == from.getVehicle()) {
             return true;
         }
-        // Only a requester whom no spot can hurt gets here without one of their own.
-        final Vec3 arrival = Landing.arrival(from, to).orElseGet(to::position);
+        // Without ground beside the vehicle only a requester whom nothing can hurt gets here.
+        final Vec3 arrival =
+                Landing.arrival(from, to)
+                        .orElseGet(() -> vehicle.getDismountLocationForPassenger(from));
         // Forced, because a player who just left a vehicle may not board another for three seconds
         // (Entity.java:2521-2523, 2587).
         return from.teleportTo(

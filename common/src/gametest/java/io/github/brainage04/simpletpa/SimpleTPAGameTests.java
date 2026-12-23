@@ -53,6 +53,7 @@ import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -686,7 +687,6 @@ public final class SimpleTPAGameTests {
                         }
                         InstantTpaWhitelist.add(to, from);
                         command(from, "tpa " + to.getScoreboardName());
-                        // Beside the minecart, which has one seat, and otherwise on the target.
                         if (from.position().distanceTo(to.position())
                                 > (to.isPassenger() ? 2.0 : 0.0)) {
                             fail(
@@ -865,25 +865,32 @@ public final class SimpleTPAGameTests {
                                         fail(helper, "the seats are not apart");
                                         return;
                                     }
+                                    final Map<Block, BlockPos> inTheWay =
+                                            Map.of(
+                                                    Blocks.LAVA, BlockPos.ZERO,
+                                                    Blocks.STONE, BlockPos.ZERO.above());
                                     for (BlockPos seatPos : List.of(ownSeat, to.blockPosition())) {
-                                        for (Block block : List.of(Blocks.LAVA, Blocks.STONE)) {
+                                        for (var entry : inTheWay.entrySet()) {
                                             from.stopRiding();
                                             TPRequestCommand.TP_REQUESTS.removeIf(
                                                     request ->
                                                             request.matches(
                                                                     to.getUUID(), from.getUUID()));
+                                            final BlockPos pos = seatPos.offset(entry.getValue());
                                             helper.getLevel()
                                                     .setBlockAndUpdate(
-                                                            seatPos, block.defaultBlockState());
+                                                            pos,
+                                                            entry.getKey().defaultBlockState());
                                             command(from, "tpa " + to.getScoreboardName());
                                             helper.getLevel()
                                                     .setBlockAndUpdate(
-                                                            seatPos,
-                                                            Blocks.AIR.defaultBlockState());
+                                                            pos, Blocks.AIR.defaultBlockState());
                                             if (from.isPassenger() || !pending(to, from)) {
                                                 fail(
                                                         helper,
-                                                        "a seat in " + block + " was not refused");
+                                                        "a seat in "
+                                                                + entry.getKey()
+                                                                + " was not refused");
                                                 return;
                                             }
                                         }
@@ -916,12 +923,25 @@ public final class SimpleTPAGameTests {
                                             helper.spawn(
                                                     EntityTypes.OAK_CHEST_BOAT,
                                                     new BlockPos(1, 1, 1));
-                                    boat.setPos(boat.position().add(0.0, 0.45, 0.0));
+                                    // Afloat, with its edge below the top of the bank.
+                                    boat.setPos(boat.position().add(-0.3, 0.35, 0.0));
                                     to.startRiding(boat, true, false);
                                     InstantTpaWhitelist.add(to, from);
                                     command(from, "tpa " + to.getScoreboardName());
                                     if (!pending(to, from)) {
                                         fail(helper, "arrived in open water at " + from.position());
+                                        return;
+                                    }
+                                    fixture(from).gameMode(GameType.CREATIVE);
+                                    command(from, "tpa " + to.getScoreboardName());
+                                    final boolean onTheBoat =
+                                            from.getY() == boat.getBoundingBox().maxY;
+                                    fixture(from).gameMode(GameType.SURVIVAL);
+                                    if (!onTheBoat) {
+                                        fail(
+                                                helper,
+                                                "a creative requester arrived at "
+                                                        + from.position());
                                         return;
                                     }
                                     for (int z = -3; z <= 5; z++) {
@@ -2910,6 +2930,15 @@ public final class SimpleTPAGameTests {
                         }
 
                         try {
+                            final CommandSourceStack player = players[0].createCommandSourceStack();
+                            if (dispatcher.execute(
+                                            "simpletpa config status",
+                                            player.withPermission(
+                                                    LevelBasedPermissionSet.GAMEMASTER))
+                                    != 1) {
+                                fail(helper, "a level 2 operator got no config status");
+                                return;
+                            }
                             final List<String> answers = new ArrayList<>();
                             dispatcher.execute(
                                     "simpletpa config auto_accept disable",
