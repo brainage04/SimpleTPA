@@ -902,8 +902,8 @@ public final class SimpleTPAGameTests {
     }
 
     /**
-     * A requester who cannot board a full boat arrives on the bank beside it, and the request
-     * waits when there is only water around it.
+     * A requester who cannot board a full boat arrives on the bank beside it, and the request waits
+     * when there is only water around it.
      */
     public static void aFullBoatNeedsGroundBesideIt(final GameTestHelper helper) {
         pair(
