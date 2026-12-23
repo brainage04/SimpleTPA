@@ -63,16 +63,23 @@ public final class SimpleTPAConfigCommand {
                 .then(literal("reload").executes(context -> reload(context.getSource())));
     }
 
+    /**
+     * Operators from level 2 and the owner of a single-player world, when they type the command
+     * themselves, and the console. Functions run silently (FunctionCommand.java:106-108), command
+     * blocks at level 2 (CommandBlockEntity.java:50), and /execute as changes the entity, not the
+     * sender (CommandSourceStack.java:149-176).
+     */
     private static boolean canConfigure(final CommandSourceStack source) {
-        if (Commands.LEVEL_ADMINS.check(source.permissions())) {
-            return true;
+        if (source.isSilent()) {
+            return false;
         }
         final ServerPlayer player = source.getPlayer();
-        // /execute as changes the entity, not the sender (CommandSourceStack.java:149-176).
-        return player != null
-                && !source.isSilent()
-                && source.getServer().isSingleplayerOwner(player.nameAndId())
-                && source.withSource(player.commandSource()) == source;
+        if (player == null) {
+            return Commands.LEVEL_OWNERS.check(source.permissions());
+        }
+        return source.withSource(player.commandSource()) == source
+                && (Commands.LEVEL_GAMEMASTERS.check(source.permissions())
+                        || source.getServer().isSingleplayerOwner(player.nameAndId()));
     }
 
     private static int showAll(final CommandSourceStack source) {

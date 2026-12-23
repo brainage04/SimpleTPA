@@ -53,7 +53,6 @@ import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -2798,9 +2797,7 @@ public final class SimpleTPAGameTests {
                 players -> {
                     final var server = helper.getLevel().getServer();
                     final var dispatcher = server.getCommands().getDispatcher();
-                    final var operator =
-                            server.createCommandSourceStack()
-                                    .withPermission(LevelBasedPermissionSet.ADMIN);
+                    final var operator = server.createCommandSourceStack();
                     final Path file = testConfigDirectory.resolve(SimpleTPAConfigManager.FILE_NAME);
                     final BlockPos commandBlock = new BlockPos(1, 1, 1);
                     helper.setBlock(commandBlock, Blocks.COMMAND_BLOCK);

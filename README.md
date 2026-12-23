@@ -40,7 +40,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - `/simpletpa config auto_accept [status|enable|disable|toggle]` - shows or changes the Auto Accept setting and saves the change
 - `/simpletpa config reload` - re-reads all three config files and reports each result
 
-In single-player, you can use the `config` commands in your own world with cheats off. On servers, you need permission level 3.
+The `config` commands are for operators (level 2 or higher), and for you in your own single-player world, even with cheats off. Command blocks and functions cannot use them.
 
 SimpleTPA also uses the `/brainagelib` commands of [BrainageLib](https://github.com/brainage04/BrainageLib#commands).
 

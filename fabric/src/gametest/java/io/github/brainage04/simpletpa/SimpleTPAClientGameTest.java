@@ -52,12 +52,19 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
                 FunctionCommand.modifySenderForExecution(owner.createCommandSourceStack()),
                 false,
                 "function called by owner");
-        checkConfig(
+        final CommandSourceStack operator =
                 guest.createCommandSourceStack()
-                        .withPermission(LevelBasedPermissionSet.ADMIN)
-                        .withSuppressedOutput(),
-                true,
-                "operator");
+                        .withPermission(LevelBasedPermissionSet.GAMEMASTER);
+        checkConfig(operator, true, "level 2 operator");
+        checkConfig(
+                guest.createCommandSourceStack().withPermission(LevelBasedPermissionSet.MODERATOR),
+                false,
+                "level 1 operator");
+        checkConfig(
+                FunctionCommand.modifySenderForExecution(operator),
+                false,
+                "function called by operator");
+        checkConfig(server.createCommandSourceStack(), true, "console");
     }
 
     private static void checkConfig(
