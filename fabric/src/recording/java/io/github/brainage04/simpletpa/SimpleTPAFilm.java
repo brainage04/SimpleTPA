@@ -77,9 +77,17 @@ public final class SimpleTPAFilm {
     private static final double FLOOR_LANE_Z = 0.5D;
 
     private static final double POOL_LANE_Z = 11.5D;
+    private static final double POOL_X = 11.5D;
+    private static final int POOL_DEPTH = 2;
 
-    /** Afloat at the far side of the pool, so there is ground to arrive on beside it. */
-    private static final Vec3 BOAT_POSITION = new Vec3(17.0D, STAGE_Y - 0.4D, POOL_LANE_Z);
+    /** On the pool's near side, for the scenes that look over it. */
+    private static final Vec3 POOL_SIDE = new Vec3(6.5D, STAGE_Y, POOL_LANE_Z);
+
+    /**
+     * Where a boat floats, at the far side of the pool, with ground to arrive on beside it. A boat
+     * that a player steers is moved by their client only, and the friend has none.
+     */
+    private static final Vec3 BOAT_POSITION = new Vec3(14.1D, STAGE_Y - 0.55D, POOL_LANE_Z);
 
     /** Under the stage floor, where no camera sees it. */
     private static final Vec3 GHAST_PARKED = new Vec3(-8.0D, 20.0D, 0.5D);
@@ -630,13 +638,17 @@ public final class SimpleTPAFilm {
     private static void placeInAir(
             final ServerPlayer player, final ServerPlayer friend, final double lane) {
         SimpleTPAFakePlayerScenario.place(
-                friend, new Vec3(14.5D, STAGE_Y + DROP, lane), WEST, DROP_PITCH);
+                friend, new Vec3(laneX(lane), STAGE_Y + DROP, lane), WEST, DROP_PITCH);
         lookIntoAir(player, lane);
     }
 
     /** Looks between the floor and a target in the air, so both are in the picture. */
     private static void lookIntoAir(final ServerPlayer player, final double lane) {
-        look(player, new Vec3(0.5D, STAGE_Y, lane), new Vec3(14.5D, STAGE_Y + 3.8D, lane));
+        look(player, new Vec3(0.5D, STAGE_Y, lane), new Vec3(laneX(lane), STAGE_Y + 3.8D, lane));
+    }
+
+    private static double laneX(final double lane) {
+        return lane == POOL_LANE_Z ? POOL_X : FRIEND_POSITION.x;
     }
 
     private static void placeInBoat(
@@ -646,7 +658,7 @@ public final class SimpleTPAFilm {
         boat.snapTo(BOAT_POSITION, WEST, 0.0F);
         friend.level().addFreshEntity(boat);
         board(friend, boat, others);
-        look(player, new Vec3(PLAYER_POSITION.x, STAGE_Y, POOL_LANE_Z), BOAT_POSITION);
+        look(player, POOL_SIDE, BOAT_POSITION);
     }
 
     private static void placeOnGhast(
@@ -681,9 +693,9 @@ public final class SimpleTPAFilm {
         InstantTpaWhitelist.add(friend, player);
         fillPool(player.level(), filling);
         friend.setNoGravity(true);
-        final Vec3 above = new Vec3(14.5D, STAGE_Y + 2, POOL_LANE_Z);
+        final Vec3 above = new Vec3(POOL_X, STAGE_Y + 2, POOL_LANE_Z);
         SimpleTPAFakePlayerScenario.place(friend, above, WEST, DROP_PITCH);
-        look(player, new Vec3(7.5D, STAGE_Y, POOL_LANE_Z), above);
+        look(player, POOL_SIDE, above);
     }
 
     private static void placeOnMagma(final ServerPlayer player, final ServerPlayer friend) {
@@ -767,9 +779,11 @@ public final class SimpleTPAFilm {
     private static void fillPool(final ServerLevel level, final Block filling) {
         for (int x = -POOL_RADIUS; x <= POOL_RADIUS; x++) {
             for (int z = -POOL_RADIUS; z <= POOL_RADIUS; z++) {
-                final Vec3 pool = new Vec3(14.5D + x, STAGE_Y, POOL_LANE_Z + z);
-                setFloor(level, pool.subtract(0.0D, 1.0D, 0.0D), Blocks.POLISHED_DEEPSLATE);
-                setFloor(level, pool, filling);
+                final Vec3 pool = new Vec3(POOL_X + x, STAGE_Y, POOL_LANE_Z + z);
+                setFloor(level, pool.subtract(0.0D, POOL_DEPTH, 0.0D), Blocks.POLISHED_DEEPSLATE);
+                for (int depth = 0; depth < POOL_DEPTH; depth++) {
+                    setFloor(level, pool.subtract(0.0D, depth, 0.0D), filling);
+                }
             }
         }
     }

@@ -2,6 +2,7 @@ package io.github.brainage04.simpletpa;
 
 import com.mojang.authlib.GameProfile;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
+import io.github.brainage04.minecraftmodconventions.GameTestRecorderEnvironment;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -87,9 +88,12 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
 
     @Override
     public void runTest(final ClientGameTestContext context) {
-        try (final TestSingleplayerContext world = context.worldBuilder().create()) {
-            world.getServer().runOnServer(SimpleTPAClientGameTest::checkConfigAccess);
-            checkSeatFarAway(context, world);
+        // The recorder takes the first world of a run for the film.
+        if (!GameTestRecorderEnvironment.isEnabled()) {
+            try (final TestSingleplayerContext world = context.worldBuilder().create()) {
+                world.getServer().runOnServer(SimpleTPAClientGameTest::checkConfigAccess);
+                checkSeatFarAway(context, world);
+            }
         }
         SimpleTPAFilm.run(context, SimpleTPAClientGameTest::assertLandedOn);
     }
