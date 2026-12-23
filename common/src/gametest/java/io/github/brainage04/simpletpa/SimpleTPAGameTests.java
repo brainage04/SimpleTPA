@@ -760,8 +760,8 @@ public final class SimpleTPAGameTests {
                                 helper,
                                 1,
                                 () -> {
-                                    for (int x = -2; x <= 4; x++) {
-                                        for (int z = -2; z <= 4; z++) {
+                                    for (int x = 0; x <= 7; x++) {
+                                        for (int z = 0; z <= 7; z++) {
                                             helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
                                         }
                                     }
@@ -782,12 +782,12 @@ public final class SimpleTPAGameTests {
             final List<String> failures) {
         final ServerPlayer from = players[0];
         final ServerPlayer to = players[1];
-        final Entity vehicle = helper.spawn(ride.vehicle(), new BlockPos(1, 2, 1));
-        from.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(4, 2, 4))));
+        final Entity vehicle = helper.spawn(ride.vehicle(), new BlockPos(4, 2, 4));
+        from.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1))));
         to.startRiding(vehicle, true, false);
         final List<Entity> others = new ArrayList<>();
         for (int i = 0; i < ride.others(); i++) {
-            final Entity other = helper.spawn(EntityTypes.PIG, new BlockPos(1, 2, 1));
+            final Entity other = helper.spawn(EntityTypes.PIG, new BlockPos(4, 2, 4));
             other.startRiding(vehicle, true, false);
             others.add(other);
         }
@@ -867,8 +867,10 @@ public final class SimpleTPAGameTests {
                                     }
                                     final Map<Block, BlockPos> inTheWay =
                                             Map.of(
-                                                    Blocks.LAVA, BlockPos.ZERO,
-                                                    Blocks.STONE, BlockPos.ZERO.above());
+                                                    Blocks.LAVA,
+                                                    BlockPos.ZERO,
+                                                    Blocks.STONE,
+                                                    BlockPos.ZERO.above());
                                     for (BlockPos seatPos : List.of(ownSeat, to.blockPosition())) {
                                         for (var entry : inTheWay.entrySet()) {
                                             from.stopRiding();
@@ -917,12 +919,13 @@ public final class SimpleTPAGameTests {
                                         for (int z = -3; z <= 5; z++) {
                                             helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
                                             helper.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+                                            helper.setBlock(new BlockPos(x, 2, z), Blocks.WATER);
                                         }
                                     }
                                     final Entity boat =
                                             helper.spawn(
                                                     EntityTypes.OAK_CHEST_BOAT,
-                                                    new BlockPos(1, 1, 1));
+                                                    new BlockPos(1, 2, 1));
                                     // Afloat, with its edge below the top of the bank.
                                     boat.setPos(boat.position().add(-0.3, 0.35, 0.0));
                                     to.startRiding(boat, true, false);
@@ -945,10 +948,10 @@ public final class SimpleTPAGameTests {
                                         return;
                                     }
                                     for (int z = -3; z <= 5; z++) {
-                                        helper.setBlock(new BlockPos(2, 1, z), Blocks.STONE);
+                                        helper.setBlock(new BlockPos(2, 2, z), Blocks.STONE);
                                     }
                                     final double bank =
-                                            helper.absolutePos(new BlockPos(2, 2, 1)).getY();
+                                            helper.absolutePos(new BlockPos(2, 3, 1)).getY();
                                     for (float yaw : new float[] {0.0F, 90.0F, 180.0F, 270.0F}) {
                                         from.setPos(to.position().add(0.0, 20.0, 0.0));
                                         from.setYRot(yaw);

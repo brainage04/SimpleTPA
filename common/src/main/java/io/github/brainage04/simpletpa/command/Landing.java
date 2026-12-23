@@ -95,8 +95,8 @@ public final class Landing {
     /**
      * The game's own spot for leaving {@code vehicle}, tried in every direction, because a boat
      * lets its passengers off only where they look (AbstractBoat.java:658). Without a free spot the
-     * game answers a place on or in the vehicle, which does not count. The bank beside a boat can be
-     * higher than its edge.
+     * game answers a place on or in the vehicle, which does not count. The bank beside a boat can
+     * be higher than its edge.
      */
     private static Optional<Vec3> besideVehicle(
             final ServerLevel level, final ServerPlayer from, final Entity vehicle) {

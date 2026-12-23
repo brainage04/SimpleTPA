@@ -6,7 +6,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 
 - Requests expire after 60 seconds, and denying one expires it at once
 - Accepting a request teleports the requester to the accepting player's position
-- If the accepting player is riding something with a free seat, such as a boat or a happy ghast, the requester gets that seat. If it is full, the requester lands on top of a happy ghast, or beside any other vehicle
+- If the accepting player is riding something with a free seat, such as a boat or a happy ghast, the requester gets that seat. If it is full, the requester lands on top of a happy ghast, or beside any other vehicle, and the request waits while there is no ground beside it
 - A request stays open, and an auto-accept waits for `/tpaccept`, while the accepting player is dead, watching the End credits, in spectator mode or in the air by flight or elytra (unless the requester can fly), and an auto-accept from a requester who is dead or watching the End credits fails with a message and queues nothing
 - A request waits while the requester could not land safely: inside blocks, in or on dangerous blocks (fire, lava, lava cauldrons, magma, lit campfires, cactus, sweet berry bushes, wither roses, powder snow), outside the world border, or above a drop that would hurt
 - A free seat is safe at any height. A player standing on something solid, such as a happy ghast, is a landing spot, and otherwise only the drop below decides: shorter than the safe fall distance (three blocks by default) is fine, so a player sneaking at a block's edge over a short drop is reachable
