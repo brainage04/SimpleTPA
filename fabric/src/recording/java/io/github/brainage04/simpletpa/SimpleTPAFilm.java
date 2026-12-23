@@ -116,9 +116,6 @@ public final class SimpleTPAFilm {
     /** The server's answer or a teleport reaches the client within these ticks. */
     private static final int RESULT_TICKS = 3;
 
-    /** With the ticks an answer takes to arrive, half a second. */
-    private static final int RESULT_VISIBLE_TICKS = 3;
-
     private static final int LOOK_ACROSS_TICKS = 12;
     private static final int FALL_TICKS = 12;
     private static final int STAY_ON_GHAST_TICKS = 25;
@@ -488,9 +485,7 @@ public final class SimpleTPAFilm {
         ClientGameTestStages.markStage(id);
         ClientGameTestRecorder.showStep(this.context, id, title, subtitle);
         play.run();
-        this.rest(RESULT_VISIBLE_TICKS);
-        ClientGameTestStages.endStage(id);
-        this.context.waitTicks(ClientGameTestStages.STAGE_TAIL_TICKS);
+        ClientGameTestStages.endStage(this.context, id);
     }
 
     private void rest(final int ticks) {
