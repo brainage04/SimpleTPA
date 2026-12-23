@@ -247,7 +247,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "autoaccept",
                 "Auto-accept",
-                "You add " + FRIEND_NAME + " to your list, so their request goes through",
+                "You list " + FRIEND_NAME + ", so their request goes through",
                 (player, friend) -> {},
                 () -> {
                     this.type("tpautoaccept add " + FRIEND_NAME);
@@ -258,7 +258,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "acceptall",
                 "Accept everyone",
-                "Repeat /tpautoaccept * to confirm, and every request goes through",
+                "Run /tpautoaccept * again to accept everyone",
                 (player, friend) -> {},
                 () -> {
                     this.type("tpautoaccept *");
