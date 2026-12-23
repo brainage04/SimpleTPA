@@ -385,10 +385,10 @@ public final class SimpleTPAFilm {
                 (player, friend) -> placeInBoat(player, friend, 0),
                 () -> {
                     this.type(REQUEST);
+                    this.assertRiding(true);
                     // From straight behind, the player hides the friend in front.
                     ClientGameTestPlayerActions.turnTowards(
                             this.context, BOAT_POSITION.add(-3.0D, 0.0D, 4.0D), LOOK_ACROSS_TICKS);
-                    this.assertRiding(true);
                 });
         this.scene(
                 "boatfull",
