@@ -3,6 +3,7 @@ package io.github.brainage04.simpletpa;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestPlayerActions;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
@@ -111,10 +112,12 @@ public final class SimpleTPAFilm {
     private static final int RESULT_TICKS = 3;
 
     /** With the ticks an answer takes to arrive, half a second. */
-    private static final int RESULT_VISIBLE_TICKS = 7;
+    private static final int RESULT_VISIBLE_TICKS = 6;
 
-    private static final int FALL_TICKS = 18;
-    private static final int SLOW_FALL_TICKS = 44;
+    private static final int FALL_TICKS = 12;
+    private static final int LOOK_ACROSS_TICKS = 12;
+    private static final int SHORT_FALL_TICKS = 6;
+    private static final int SLOW_FALL_TICKS = 38;
     private static final int SLOW_FALLING_DURATION_TICKS = 400;
     private static final double TOGETHER_TOLERANCE = 0.01D;
 
@@ -349,7 +352,7 @@ public final class SimpleTPAFilm {
                 },
                 () -> {
                     this.type(REQUEST);
-                    this.context.waitTicks(STEP_GAP_TICKS);
+                    this.context.waitTicks(SHORT_FALL_TICKS);
                     this.assertHurt(false);
                 });
     }
@@ -376,7 +379,7 @@ public final class SimpleTPAFilm {
                 (player, friend) -> placeInBoat(player, friend, 0),
                 () -> {
                     this.type(REQUEST);
-                    this.rest(STEP_GAP_TICKS);
+                    this.lookAcrossBoat();
                     this.assertRiding(true);
                 });
         this.scene(
@@ -386,7 +389,7 @@ public final class SimpleTPAFilm {
                 (player, friend) -> placeInBoat(player, friend, 1),
                 () -> {
                     this.type(REQUEST);
-                    this.rest(STEP_GAP_TICKS);
+                    this.lookAcrossBoat();
                     this.assertRiding(false);
                     this.assertFeetAt(STAGE_Y);
                 });
@@ -397,7 +400,6 @@ public final class SimpleTPAFilm {
                 (player, friend) -> placeOnGhast(player, friend, 0),
                 () -> {
                     this.type(REQUEST);
-                    this.rest(STEP_GAP_TICKS);
                     this.assertRiding(true);
                 });
         this.scene(
@@ -407,7 +409,6 @@ public final class SimpleTPAFilm {
                 (player, friend) -> placeOnGhast(player, friend, 3),
                 () -> {
                     this.type(REQUEST);
-                    this.rest(STEP_GAP_TICKS);
                     this.assertRiding(false);
                     this.assertFeetAt(
                             this.server.computeOnServer(
@@ -568,6 +569,12 @@ public final class SimpleTPAFilm {
                                     + ", health "
                                     + player.getHealth());
                 });
+    }
+
+    /** Turns the head, and with it the camera, so that the player hides nobody in the boat. */
+    private void lookAcrossBoat() {
+        ClientGameTestPlayerActions.turnTowards(
+                this.context, BOAT_POSITION.add(-3.0D, 0.0D, 4.0D), LOOK_ACROSS_TICKS);
     }
 
     /** Whether the player shares the friend's vehicle, on the player's own screen too. */
