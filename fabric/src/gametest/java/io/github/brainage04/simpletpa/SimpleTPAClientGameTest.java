@@ -109,9 +109,22 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
                                             joined.player(), far, 0.0F, 0.0F);
                                     return joined;
                                 });
-        context.waitTicks(40);
-        world.getServer()
-                .runOnServer(
+        // A ghast put in a chunk that is not active yet would be unloaded with its riders.
+        for (int tick = 0;
+                !world.getServer()
+                        .computeOnServer(
+                                server ->
+                                        server.overworld()
+                                                .isPositionEntityTicking(
+                                                        BlockPos.containing(far)));
+                tick++) {
+            if (tick > 600) {
+                throw new AssertionError("The far chunk never became active.");
+            }
+            context.waitTick();
+        }
+        final HappyGhast farGhast = world.getServer()
+                .computeOnServer(
                         server -> {
                             final HappyGhast ghast =
                                     EntityTypes.HAPPY_GHAST.create(
@@ -130,13 +143,14 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
                             server.getCommands()
                                     .performPrefixedCommand(
                                             owner.createCommandSourceStack(), "tpa farFriend");
+                            return ghast;
                         });
         context.waitFor(client -> client.player.getVehicle() instanceof HappyGhast, 200);
         context.waitTicks(20);
         context.runOnClient(
                 client -> {
                     if (!(client.player.getVehicle() instanceof HappyGhast)) {
-                        throw new AssertionError("The client fell off the ghast's free seat.");
+                        throw new AssertionError("The client fell off the ghast's free seat, ghast removed: " + farGhast.getRemovalReason());
                     }
                 });
         world.getServer().runOnServer(server -> friend.close());
