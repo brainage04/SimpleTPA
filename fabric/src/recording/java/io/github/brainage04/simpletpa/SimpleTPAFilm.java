@@ -86,7 +86,6 @@ public final class SimpleTPAFilm {
 
     private static final double POOL_LANE_Z = 11.5D;
     private static final double POOL_X = 11.5D;
-    private static final int POOL_DEPTH = 2;
 
     /** On the pool's near side, for the scenes that look over it. */
     private static final Vec3 POOL_SIDE = new Vec3(6.5D, STAGE_Y, POOL_LANE_Z);
@@ -222,7 +221,6 @@ public final class SimpleTPAFilm {
                 FRIEND_NAME + " asks to teleport to you and you click [DENY]",
                 (player, friend) -> {},
                 () -> {
-                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
                     this.click("tpdeny");
                     this.assertStayed("You denied");
@@ -233,7 +231,6 @@ public final class SimpleTPAFilm {
                 FRIEND_NAME + " asks to teleport to you and you click [ACCEPT]",
                 (player, friend) -> {},
                 () -> {
-                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
                     this.click("tpaccept");
                     this.onPlayers((player, friend) -> afterClickedAccept.accept(friend, player));
@@ -247,7 +244,6 @@ public final class SimpleTPAFilm {
                 FRIEND_NAME + " is not on your list, so their request waits for you",
                 (player, friend) -> {},
                 () -> {
-                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
                     this.assertStayed("has sent you a TP request");
                 });
@@ -832,10 +828,8 @@ public final class SimpleTPAFilm {
         for (int x = -POOL_RADIUS; x <= POOL_RADIUS; x++) {
             for (int z = -POOL_RADIUS; z <= POOL_RADIUS; z++) {
                 final Vec3 pool = new Vec3(POOL_X + x, STAGE_Y, POOL_LANE_Z + z);
-                setFloor(level, pool.subtract(0.0D, POOL_DEPTH, 0.0D), Blocks.POLISHED_DEEPSLATE);
-                for (int depth = 0; depth < POOL_DEPTH; depth++) {
-                    setFloor(level, pool.subtract(0.0D, depth, 0.0D), filling);
-                }
+                setFloor(level, pool.subtract(0.0D, 1.0D, 0.0D), Blocks.POLISHED_DEEPSLATE);
+                setFloor(level, pool, filling);
             }
         }
     }
