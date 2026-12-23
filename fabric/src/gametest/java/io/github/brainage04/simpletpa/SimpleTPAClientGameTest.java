@@ -21,6 +21,7 @@ import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.phys.Vec3;
@@ -105,6 +106,9 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
                                             SimpleTPAFakePlayerScenario.join(
                                                     server.overworld(), "farFriend");
                                     joined.player().setNoGravity(true);
+                                    final ChunkPos chunk =
+                                            ChunkPos.containing(BlockPos.containing(far));
+                                    server.overworld().setChunkForced(chunk.x(), chunk.z(), true);
                                     SimpleTPAFakePlayerScenario.place(
                                             joined.player(), far, 0.0F, 0.0F);
                                     return joined;
