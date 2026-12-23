@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.commands.FunctionCommand;
@@ -48,39 +49,46 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
                 new CommandBlockEntity(BlockPos.ZERO, Blocks.COMMAND_BLOCK.defaultBlockState())
                         .getCommandBlock()
                         .createCommandSourceStack(owner.level(), CommandSource.NULL);
-        checkConfig(owner.createCommandSourceStack(), true, "owner with cheats off");
-        checkConfig(guest.createCommandSourceStack(), false, "LAN guest");
-        checkConfig(block, false, "command block");
-        checkConfig(block.withEntity(owner), false, "command block executing as owner");
-        checkConfig(server.getFunctions().getGameLoopSender().withEntity(owner), false, "function");
+        checkConfig(server, owner.createCommandSourceStack(), true, "owner with cheats off");
+        checkConfig(server, guest.createCommandSourceStack(), false, "LAN guest");
+        checkConfig(server, block, false, "command block");
+        checkConfig(server, block.withEntity(owner), false, "command block executing as owner");
+        checkConfig(server, server.getFunctions().getGameLoopSender().withEntity(owner), false, "function");
         checkConfig(
-                FunctionCommand.modifySenderForExecution(owner.createCommandSourceStack()),
+                server, FunctionCommand.modifySenderForExecution(owner.createCommandSourceStack()),
                 false,
                 "function called by owner");
         final CommandSourceStack operator =
                 guest.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER);
-        checkConfig(operator, true, "level 2 operator");
+        checkConfig(server, operator, true, "level 2 operator");
         checkConfig(
-                guest.createCommandSourceStack().withPermission(LevelBasedPermissionSet.MODERATOR),
+                server, guest.createCommandSourceStack().withPermission(LevelBasedPermissionSet.MODERATOR),
                 false,
                 "level 1 operator");
         checkConfig(
-                FunctionCommand.modifySenderForExecution(operator),
+                server, FunctionCommand.modifySenderForExecution(operator),
                 false,
                 "function called by operator");
-        checkConfig(server.createCommandSourceStack(), true, "console");
+        checkConfig(server, server.createCommandSourceStack(), true, "console");
+        checkConfig(
+                server,
+                Commands.createCompilationContext(LevelBasedPermissionSet.OWNER),
+                false,
+                "function compiled at the console's level");
     }
 
+    /** Parses the whole command, which stops at a part that {@code source} may not use. */
     private static void checkConfig(
-            final CommandSourceStack source, final boolean allowed, final String role) {
+            final MinecraftServer server,
+            final CommandSourceStack source,
+            final boolean allowed,
+            final String role) {
         final boolean usable =
-                source.getServer()
-                        .getCommands()
+                !server.getCommands()
                         .getDispatcher()
-                        .getRoot()
-                        .getChild("simpletpa")
-                        .getChild("config")
-                        .canUse(source);
+                        .parse("simpletpa config status", source)
+                        .getReader()
+                        .canRead();
         if (usable != allowed) {
             throw new AssertionError(role + (usable ? " could" : " could not") + " use config");
         }

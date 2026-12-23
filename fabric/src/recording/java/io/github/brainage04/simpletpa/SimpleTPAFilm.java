@@ -12,6 +12,7 @@ import io.github.brainage04.simpletpa.command.TPRequestCommand;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
+import java.util.List;
 import java.util.Properties;
 import java.util.function.BiConsumer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -488,15 +489,19 @@ public final class SimpleTPAFilm {
     }
 
     private void type(final String command) {
+        final int before = ClientGameTestCommands.chatLines(this.context).size();
         ClientGameTestStages.hold(
                 () ->
                         ClientGameTestCommands.typeCommand(
                                 this.context, command, COMMAND_VISIBLE_TICKS));
         this.context.waitTicks(RESULT_TICKS);
+        final List<String> lines = ClientGameTestCommands.chatLines(this.context);
+        // The chat keeps its newest message first (ChatComponent.java:305).
+        final List<String> answers = lines.subList(0, lines.size() - before);
         check(
-                ClientGameTestCommands.chatLines(this.context).stream()
-                        .noneMatch(answer -> answer.contains("could not be")),
-                "/" + command + " must succeed");
+                !answers.isEmpty()
+                        && answers.stream().noneMatch(answer -> answer.contains("could not be")),
+                "/" + command + " must succeed, but answered " + answers);
     }
 
     private void friendRuns(final String command) {
