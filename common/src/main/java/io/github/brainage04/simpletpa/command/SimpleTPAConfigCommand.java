@@ -9,15 +9,15 @@ import io.github.brainage04.simpletpa.config.SimpleTPAConfig;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Component;
-import net.minecraft.ChatFormatting;
-import java.util.Map;
-import java.util.List;
-import java.util.LinkedHashMap;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class SimpleTPAConfigCommand {
@@ -117,8 +117,7 @@ public final class SimpleTPAConfigCommand {
     private static Component reloaded(final String fileName, final EnumReloadResult result) {
         return switch (result) {
             case LOADED ->
-                    Component.literal("Reloaded " + fileName + ".")
-                            .withStyle(ChatFormatting.GREEN);
+                    Component.literal("Reloaded " + fileName + ".").withStyle(ChatFormatting.GREEN);
             case RECREATED ->
                     Component.literal(fileName + " was missing and has been recreated.")
                             .withStyle(ChatFormatting.GREEN);

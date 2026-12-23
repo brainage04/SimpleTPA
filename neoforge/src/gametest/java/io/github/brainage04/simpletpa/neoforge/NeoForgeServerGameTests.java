@@ -53,8 +53,7 @@ public final class NeoForgeServerGameTests {
                 SimpleTPAGameTests::acceptWaitsForSenderWhoCannotMove);
         register(
                 event, "teleports_when_nobody_falls", SimpleTPAGameTests::teleportsWhenNobodyFalls);
-        register(
-                event, "shares_the_targets_vehicle", SimpleTPAGameTests::sharesTheTargetsVehicle);
+        register(event, "shares_the_targets_vehicle", SimpleTPAGameTests::sharesTheTargetsVehicle);
         register(event, "a_free_seat_needs_no_ground", SimpleTPAGameTests::aFreeSeatNeedsNoGround);
         register(
                 event,

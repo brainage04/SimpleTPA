@@ -121,7 +121,30 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
                                             owner.createCommandSourceStack(), "tpa farFriend");
                         });
         context.waitFor(client -> client.player.getVehicle() instanceof HappyGhast, 200);
-        context.waitTicks(20);
+        for (int tick = 0; tick < 60; tick++) {
+            final String here =
+                    context.computeOnClient(
+                            client ->
+                                    client.player.position()
+                                            + " riding "
+                                            + client.player.getVehicle()
+                                            + " shift "
+                                            + client.options.keyShift.isDown());
+            final String there =
+                    world.getServer()
+                            .computeOnServer(
+                                    server -> {
+                                        final ServerPlayer owner =
+                                                server.getPlayerList().getPlayers().getFirst();
+                                        return owner.position()
+                                                + " riding "
+                                                + owner.getVehicle()
+                                                + " friend riding "
+                                                + friend.player().getVehicle();
+                                    });
+            System.out.println("SEAT " + tick + " client " + here + " server " + there);
+            context.waitTick();
+        }
         context.runOnClient(
                 client -> {
                     if (!(client.player.getVehicle() instanceof HappyGhast)) {

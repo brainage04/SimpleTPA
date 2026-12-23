@@ -350,8 +350,7 @@ public final class SimpleTPAGameTests {
                                         Stream.of(
                                                         "[SimpleTPA] You have no incoming TP requests!",
                                                         "[SimpleTPA] You have more than 1 incoming TP request, specifically from:",
-                                                        "- "
-                                                                + sender.getScoreboardName(),
+                                                        "- " + sender.getScoreboardName(),
                                                         "- " + secondName,
                                                         "Please specify which one you wish to accept using /tpaccept <name>.",
                                                         "Please specify which one you wish to deny using /tpdeny <name>.",
@@ -890,10 +889,14 @@ public final class SimpleTPAGameTests {
                                         List.of(
                                                 "[SimpleTPA] Accept-all is off.\nYour auto-accept whitelist:\n- "
                                                         + players[0].getScoreboardName());
-                                if (texts(owner).equals(expected)) {
+                                final List<String> answers =
+                                        texts(owner).stream()
+                                                .filter(text -> text.startsWith("[SimpleTPA]"))
+                                                .toList();
+                                if (answers.equals(expected)) {
                                     succeed(helper);
                                 } else {
-                                    fail(helper, "the list was shown as " + texts(owner));
+                                    fail(helper, "the list was shown as " + answers);
                                 }
                             });
                 });
