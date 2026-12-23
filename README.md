@@ -35,9 +35,11 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - `/tpautoaccept [*]` - auto-accept requests from everyone (if `auto_accept` is enabled in the config). Run it twice within 30 seconds to turn it on, and again to turn it off
 - `/tpauto` - short for `/tpautoaccept`, with all the same subcommands
 - `/tpasafety [on | off]` - `on` makes your requests wait while the player you teleport to is in the air above a long drop and tells you why, `off` lets them through so you fall when you arrive, and without an argument it prints which one is set
-- `/simpletpa config [status]` - shows every setting (operators with permission level 3)
-- `/simpletpa config auto_accept [status|enable|disable|toggle]` - shows or changes `auto_accept` and saves the change (operators with permission level 3)
-- `/simpletpa config reload` - re-reads all three config files and reports each result (operators with permission level 3)
+- `/simpletpa config [status]` - shows every setting
+- `/simpletpa config auto_accept [status|enable|disable|toggle]` - shows or changes `auto_accept` and saves the change
+- `/simpletpa config reload` - re-reads all three config files and reports each result
+
+In single-player, you can use the `config` commands in your own world with cheats off. On servers, you need permission level 3.
 
 SimpleTPA also uses the `/brainagelib` commands of [BrainageLib](https://github.com/brainage04/BrainageLib#commands).
 

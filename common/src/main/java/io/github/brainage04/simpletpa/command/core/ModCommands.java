@@ -113,11 +113,11 @@ public final class ModCommands {
                         "/tpautoaccept [*] - accept requests from everyone (run twice to confirm, again to turn off)")
                 .line(
                         "/tpasafety [on|off] - show or change whether your TP requests wait while the player you teleport to is in the air above a long drop")
-                .line("/simpletpa config [status] - operators: show the settings")
+                .line("/simpletpa config [status] - world owners and operators: show the settings")
                 .line(
-                        "/simpletpa config auto_accept [status|enable|disable|toggle] - operators: show or change whether whitelisted and accept-all requests teleport instantly")
+                        "/simpletpa config auto_accept [status|enable|disable|toggle] - world owners and operators: show or change whether whitelisted and accept-all requests teleport instantly")
                 .line(
-                        "/simpletpa config reload - operators: re-read simpletpa.json and the two player files")
+                        "/simpletpa config reload - world owners and operators: re-read simpletpa.json and the two player files")
                 .register(dispatcher);
     }
 

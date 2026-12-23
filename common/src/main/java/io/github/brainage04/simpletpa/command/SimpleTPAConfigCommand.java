@@ -11,6 +11,7 @@ import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.server.level.ServerPlayer;
 
 public final class SimpleTPAConfigCommand {
     private static final String STATUS = "status";
@@ -19,9 +20,7 @@ public final class SimpleTPAConfigCommand {
 
     public static LiteralArgumentBuilder<CommandSourceStack> node() {
         return literal("config")
-                // Admins, since one file applies to every world: a command block has the game
-                // master level (CommandBlockEntity.java:45-55).
-                .requires(Commands.hasPermission(Commands.LEVEL_ADMINS))
+                .requires(SimpleTPAConfigCommand::canConfigure)
                 .executes(context -> showAll(context.getSource()))
                 .then(literal(STATUS).executes(context -> showAll(context.getSource())))
                 .then(
@@ -55,6 +54,18 @@ public final class SimpleTPAConfigCommand {
                                                                         !SimpleTPAConfigManager
                                                                                 .autoAccept()))))
                 .then(literal("reload").executes(context -> reload(context.getSource())));
+    }
+
+    private static boolean canConfigure(final CommandSourceStack source) {
+        if (Commands.LEVEL_ADMINS.check(source.permissions())) {
+            return true;
+        }
+        final ServerPlayer player = source.getPlayer();
+        // /execute as changes the entity, not the sender (CommandSourceStack.java:149-176).
+        return player != null
+                && !source.isSilent()
+                && source.getServer().isSingleplayerOwner(player.nameAndId())
+                && source.withSource(player.commandSource()) == source;
     }
 
     private static int showAll(final CommandSourceStack source) {
