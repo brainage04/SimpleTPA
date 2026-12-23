@@ -92,9 +92,7 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
         for (CommandSourceStack source :
                 List.of(owner.createCommandSourceStack(), server.createCommandSourceStack())) {
             try {
-                if (server.getCommands()
-                                .getDispatcher()
-                                .execute("simpletpa config status", source)
+                if (server.getCommands().getDispatcher().execute("simpletpa config status", source)
                         != 1) {
                     throw new AssertionError(source.getTextName() + " got no config status");
                 }

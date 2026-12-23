@@ -68,6 +68,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
@@ -870,8 +871,7 @@ public final class SimpleTPAGameTests {
                                             TPRequestCommand.TP_REQUESTS.removeIf(
                                                     request ->
                                                             request.matches(
-                                                                    to.getUUID(),
-                                                                    from.getUUID()));
+                                                                    to.getUUID(), from.getUUID()));
                                             helper.getLevel()
                                                     .setBlockAndUpdate(
                                                             seatPos, block.defaultBlockState());
