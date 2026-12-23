@@ -103,7 +103,7 @@ public final class SimpleTPAFilm {
     /** A moved entity slides into place over three client ticks, and a boat comes to float. */
     private static final int SCENE_SETTLE_TICKS = 30;
 
-    private static final int COMMAND_VISIBLE_TICKS = 14;
+    private static final int COMMAND_VISIBLE_TICKS = 8;
     private static final int STEP_GAP_TICKS = 8;
     private static final int POINTER_REST_TICKS = 4;
 
@@ -206,6 +206,7 @@ public final class SimpleTPAFilm {
                 FRIEND_NAME + " asks to teleport to you and you click [DENY]",
                 (player, friend) -> {},
                 () -> {
+                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
                     this.click("tpdeny");
                     this.assertStayed();
@@ -216,6 +217,7 @@ public final class SimpleTPAFilm {
                 FRIEND_NAME + " asks to teleport to you and you click [ACCEPT]",
                 (player, friend) -> {},
                 () -> {
+                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
                     this.click("tpaccept");
                     this.onPlayers((player, friend) -> afterClickedAccept.accept(friend, player));
@@ -229,6 +231,7 @@ public final class SimpleTPAFilm {
                 FRIEND_NAME + " is not on your list, so their request waits for you",
                 (player, friend) -> {},
                 () -> {
+                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
                     this.assertStayed();
                 });
@@ -473,7 +476,6 @@ public final class SimpleTPAFilm {
         final String id = "simpletpa." + name;
         ClientGameTestStages.markStage(id);
         ClientGameTestRecorder.showStep(this.context, id, title, subtitle);
-        this.rest(STEP_GAP_TICKS);
         play.run();
         this.rest(RESULT_VISIBLE_TICKS);
         ClientGameTestStages.endStage(id);
@@ -781,6 +783,12 @@ public final class SimpleTPAFilm {
     }
 
     private static void fillPool(final ServerLevel level, final Block filling) {
+        // Lava beside water left from the last scene would turn to stone.
+        setPool(level, Blocks.POLISHED_DEEPSLATE);
+        setPool(level, filling);
+    }
+
+    private static void setPool(final ServerLevel level, final Block filling) {
         for (int x = -POOL_RADIUS; x <= POOL_RADIUS; x++) {
             for (int z = -POOL_RADIUS; z <= POOL_RADIUS; z++) {
                 final Vec3 pool = new Vec3(POOL_X + x, STAGE_Y, POOL_LANE_Z + z);
