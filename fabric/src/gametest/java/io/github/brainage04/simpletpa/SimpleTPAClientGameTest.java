@@ -16,7 +16,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
 import net.minecraft.world.phys.Vec3;
@@ -114,6 +118,10 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
                                             server.overworld(), EntitySpawnReason.COMMAND);
                             ghast.setNoAi(true);
                             ghast.setPos(far);
+                            // Without a harness the ghast throws its riders off.
+                            ghast.setItemSlot(
+                                    EquipmentSlot.BODY,
+                                    new ItemStack(Items.HARNESS.pick(DyeColor.WHITE)));
                             server.overworld().addFreshEntity(ghast);
                             friend.player().startRiding(ghast, true, false);
                             final ServerPlayer owner =
@@ -124,30 +132,7 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
                                             owner.createCommandSourceStack(), "tpa farFriend");
                         });
         context.waitFor(client -> client.player.getVehicle() instanceof HappyGhast, 200);
-        for (int tick = 0; tick < 60; tick++) {
-            final String here =
-                    context.computeOnClient(
-                            client ->
-                                    client.player.position()
-                                            + " riding "
-                                            + client.player.getVehicle()
-                                            + " shift "
-                                            + client.options.keyShift.isDown());
-            final String there =
-                    world.getServer()
-                            .computeOnServer(
-                                    server -> {
-                                        final ServerPlayer owner =
-                                                server.getPlayerList().getPlayers().getFirst();
-                                        return owner.position()
-                                                + " riding "
-                                                + owner.getVehicle()
-                                                + " friend riding "
-                                                + friend.player().getVehicle();
-                                    });
-            System.out.println("SEAT " + tick + " client " + here + " server " + there);
-            context.waitTick();
-        }
+        context.waitTicks(20);
         context.runOnClient(
                 client -> {
                     if (!(client.player.getVehicle() instanceof HappyGhast)) {
