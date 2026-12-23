@@ -115,6 +115,7 @@ public final class ModCommands {
                         "/tpasafety [on|off] - show or change whether your TP requests wait while the player you teleport to is in the air above a long drop")
                 .line("/simpletpa config [status] - world owners and operators: show the settings")
                 .line(
+                        // convention: the player types this key as part of the command
                         "/simpletpa config auto_accept [status|enable|disable|toggle] - world owners and operators: show or change whether whitelisted and accept-all requests teleport instantly")
                 .line(
                         "/simpletpa config reload - world owners and operators: re-read simpletpa.json and the two player files")
