@@ -181,8 +181,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
         try {
             pictures.accept(friend);
         } finally {
-            this.gallery.onServer(
-                    viewer -> forgetRequests(viewer, friend));
+            this.gallery.onServer(viewer -> forgetRequests(viewer, friend));
             this.gallery.dismissBots();
         }
     }
