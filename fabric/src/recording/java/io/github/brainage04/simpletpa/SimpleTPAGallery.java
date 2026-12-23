@@ -19,6 +19,7 @@ import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -166,6 +167,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                         .player();
         this.gallery.onServer(
                 viewer -> {
+                    forgetRequests(viewer, friend);
                     kit.equip(viewer);
                     view.place(viewer);
                     friendKit.equip(friend);
@@ -180,13 +182,17 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             pictures.accept(friend);
         } finally {
             this.gallery.onServer(
-                    viewer -> {
-                        InstantTpaWhitelist.clear(viewer);
-                        InstantTpaWhitelist.clear(friend);
-                        TPRequestCommand.TP_REQUESTS.clear();
-                    });
+                    viewer -> forgetRequests(viewer, friend));
             this.gallery.dismissBots();
         }
+    }
+
+    private static void forgetRequests(final ServerPlayer viewer, final ServerPlayer friend) {
+        for (ServerPlayer player : List.of(viewer, friend)) {
+            InstantTpaWhitelist.setAcceptAll(player, false);
+            InstantTpaWhitelist.clear(player);
+        }
+        TPRequestCommand.TP_REQUESTS.clear();
     }
 
     private void accept(final ServerPlayer friend) {
@@ -234,6 +240,12 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                                     0,
                                     false,
                                     false));
+                    if (friend.level()
+                            .getBlockStates(friend.getBoundingBox())
+                            .noneMatch(state -> state.getFluidState().is(FluidTags.LAVA))) {
+                        throw new AssertionError(
+                                "The friend must stand in lava, but is at " + friend.position());
+                    }
                     InstantTpaWhitelist.add(friend, viewer);
                     run(viewer, "tpa " + name);
                     friend.igniteForSeconds(60.0F);
