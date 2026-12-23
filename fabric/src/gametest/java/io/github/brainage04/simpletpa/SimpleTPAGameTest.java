@@ -80,6 +80,11 @@ public class SimpleTPAGameTest {
     }
 
     @GameTest(maxTicks = 40)
+    public void aFullBoatNeedsGroundBesideIt(final GameTestHelper helper) {
+        SimpleTPAGameTests.aFullBoatNeedsGroundBesideIt(helper);
+    }
+
+    @GameTest(maxTicks = 40)
     public void severalLinesNameTheModOnce(final GameTestHelper helper) {
         SimpleTPAGameTests.severalLinesNameTheModOnce(helper);
     }

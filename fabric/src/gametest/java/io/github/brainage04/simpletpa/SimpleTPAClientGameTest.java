@@ -1,9 +1,11 @@
 package io.github.brainage04.simpletpa;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.minecraftmodconventions.GameTestRecorderEnvironment;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
+import java.util.List;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -82,6 +84,24 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
                 Commands.createCompilationContext(LevelBasedPermissionSet.OWNER),
                 false,
                 "function compiled at the console's level");
+        checkConfigRuns(server, owner);
+    }
+
+    /** Runs the command for the sources that have a chat to answer in. */
+    private static void checkConfigRuns(final MinecraftServer server, final ServerPlayer owner) {
+        for (CommandSourceStack source :
+                List.of(owner.createCommandSourceStack(), server.createCommandSourceStack())) {
+            try {
+                if (server.getCommands()
+                                .getDispatcher()
+                                .execute("simpletpa config status", source)
+                        != 1) {
+                    throw new AssertionError(source.getTextName() + " got no config status");
+                }
+            } catch (final CommandSyntaxException denied) {
+                throw new AssertionError(source.getTextName() + " could not use config", denied);
+            }
+        }
     }
 
     /** Parses the whole command, which stops at a part that {@code source} may not use. */

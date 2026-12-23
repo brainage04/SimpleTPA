@@ -141,8 +141,8 @@ public class TPRequestCommand {
      * spot in INVALID_SPAWN_INSIDE blocks (:105-107), which are the End portal and End gateway
      * (VanillaBlockTagsProvider.java:1178).
      *
-     * <p>A requester who gets a seat beside the target does not fall, so only the seat itself has
-     * to be safe.
+     * <p>A requester who gets a seat beside the target does not fall, so only the seats have to be
+     * safe.
      *
      * <p>A creative or spectator requester skips the spot checks and the drop check: the game makes
      * them invulnerable and unable to be hurt (GameType.java:68-84, Player.java:677). A requester
@@ -174,22 +174,19 @@ public class TPRequestCommand {
             }
         }
         final ServerLevel level = to.level();
-        final Vec3 destination = Landing.arrival(from, to);
-        final AABB arrival = from.getBoundingBox().move(destination.subtract(from.position()));
         if (Landing.hasSeat(from, to)) {
-            return level.getBlockStates(arrival).anyMatch(from.getType()::isBlockDangerous)
-                            || !level.getWorldBorder().isWithinBounds(arrival)
-                    ? Optional.of("somewhere unsafe")
-                    : Optional.empty();
+            return Landing.areSeatsClear(from, to)
+                    ? Optional.empty()
+                    : Optional.of("somewhere unsafe");
         }
-        if (!level.noBlockCollision(from, arrival)
-                || level.getBlockStates(arrival).anyMatch(from.getType()::isBlockDangerous)
+        final Optional<Vec3> destination = Landing.arrival(from, to);
+        if (destination.isEmpty()
+                || !Landing.isSafeSpot(level, from, destination.get())
                 || !to.isPassenger()
-                        && from.getType().isBlockDangerous(level.getBlockState(to.getOnPos()))
-                || Landing.fallsOntoDanger(level, from, destination, arrival)
-                || !level.getWorldBorder().isWithinBounds(arrival)) {
+                        && from.getType().isBlockDangerous(level.getBlockState(to.getOnPos()))) {
             return Optional.of("somewhere unsafe");
         }
+        final AABB arrival = Landing.boxAt(from, destination.get());
         if (SafetyPreference.refusesDangerousDrop(from)
                 && !from.getAbilities().mayfly
                 && Landing.dropHurts(level, from, arrival)) {
@@ -219,7 +216,8 @@ public class TPRequestCommand {
         if (seat && vehicle == from.getVehicle()) {
             return true;
         }
-        final Vec3 arrival = Landing.arrival(from, to);
+        // Only a requester whom no spot can hurt gets here without one of their own.
+        final Vec3 arrival = Landing.arrival(from, to).orElseGet(to::position);
         // Forced, because a player who just left a vehicle may not board another for three seconds
         // (Entity.java:2521-2523, 2587).
         return from.teleportTo(

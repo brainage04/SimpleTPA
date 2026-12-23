@@ -657,6 +657,11 @@ public final class SimpleTPAGameTests {
                         new NoFall(
                                 "a survival requester to a target riding with flight on",
                                 (from, to) -> {
+                                    for (int x = 1; x <= 5; x++) {
+                                        for (int z = 1; z <= 5; z++) {
+                                            helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+                                        }
+                                    }
                                     FLYING.apply().accept(helper, to);
                                     to.startRiding(
                                             helper.spawn(
@@ -680,8 +685,9 @@ public final class SimpleTPAGameTests {
                         }
                         InstantTpaWhitelist.add(to, from);
                         command(from, "tpa " + to.getScoreboardName());
-                        // Beside the minecart, which has one seat.
-                        if (from.position().distanceTo(to.position()) > 2.0) {
+                        // Beside the minecart, which has one seat, and otherwise on the target.
+                        if (from.position().distanceTo(to.position())
+                                > (to.isPassenger() ? 2.0 : 0.0)) {
                             fail(
                                     helper,
                                     cases.get(i).name() + " was not moved, got " + texts(from));
@@ -740,7 +746,7 @@ public final class SimpleTPAGameTests {
                         new Ride(EntityTypes.OAK_CHEST_BOAT, 0, false),
                         new Ride(EntityTypes.MINECART, 0, false),
                         new Ride(EntityTypes.CAMEL, 0, true),
-                        new Ride(EntityTypes.CAMEL, 1, true),
+                        new Ride(EntityTypes.CAMEL, 1, false),
                         new Ride(EntityTypes.HORSE, 0, false),
                         new Ride(EntityTypes.HAPPY_GHAST, 0, true),
                         new Ride(EntityTypes.HAPPY_GHAST, 1, true),
@@ -814,7 +820,8 @@ public final class SimpleTPAGameTests {
 
     /**
      * A free seat needs no ground below it, a requester leaves their own vehicle for it, asking
-     * again from the same vehicle changes nothing, and a seat in lava is refused.
+     * again from the same vehicle changes nothing, and a seat in lava or stone is refused, whether
+     * it is the target's or the one the requester would get.
      */
     public static void aFreeSeatNeedsNoGround(final GameTestHelper helper) {
         pair(
@@ -852,15 +859,95 @@ public final class SimpleTPAGameTests {
                                         fail(helper, "asking again moved the requester");
                                         return;
                                     }
-                                    from.stopRiding();
-                                    helper.getLevel()
-                                            .setBlockAndUpdate(
-                                                    to.blockPosition(),
-                                                    Blocks.LAVA.defaultBlockState());
-                                    command(from, "tpa " + to.getScoreboardName());
-                                    if (from.isPassenger() || !pending(to, from)) {
-                                        fail(helper, "a seat in lava was not refused");
+                                    final BlockPos ownSeat = BlockPos.containing(from.position());
+                                    if (ownSeat.equals(to.blockPosition())) {
+                                        fail(helper, "the seats are not apart");
                                         return;
+                                    }
+                                    for (BlockPos seatPos : List.of(ownSeat, to.blockPosition())) {
+                                        for (Block block : List.of(Blocks.LAVA, Blocks.STONE)) {
+                                            from.stopRiding();
+                                            TPRequestCommand.TP_REQUESTS.removeIf(
+                                                    request ->
+                                                            request.matches(
+                                                                    to.getUUID(),
+                                                                    from.getUUID()));
+                                            helper.getLevel()
+                                                    .setBlockAndUpdate(
+                                                            seatPos, block.defaultBlockState());
+                                            command(from, "tpa " + to.getScoreboardName());
+                                            helper.getLevel()
+                                                    .setBlockAndUpdate(
+                                                            seatPos,
+                                                            Blocks.AIR.defaultBlockState());
+                                            if (from.isPassenger() || !pending(to, from)) {
+                                                fail(
+                                                        helper,
+                                                        "a seat in " + block + " was not refused");
+                                                return;
+                                            }
+                                        }
+                                    }
+                                    succeed(helper);
+                                }));
+    }
+
+    /**
+     * A requester who cannot board a full boat arrives on the bank beside it, whichever way they
+     * look, and the request waits when there is only water around it.
+     */
+    public static void aFullBoatNeedsGroundBesideIt(final GameTestHelper helper) {
+        pair(
+                helper,
+                players ->
+                        at(
+                                helper,
+                                1,
+                                () -> {
+                                    final ServerPlayer from = players[0];
+                                    final ServerPlayer to = players[1];
+                                    for (int x = -3; x <= 5; x++) {
+                                        for (int z = -3; z <= 5; z++) {
+                                            helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+                                            helper.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+                                        }
+                                    }
+                                    final Entity boat =
+                                            helper.spawn(
+                                                    EntityTypes.OAK_CHEST_BOAT,
+                                                    new BlockPos(1, 1, 1));
+                                    boat.setPos(boat.position().add(0.0, 0.45, 0.0));
+                                    to.startRiding(boat, true, false);
+                                    InstantTpaWhitelist.add(to, from);
+                                    command(from, "tpa " + to.getScoreboardName());
+                                    if (!pending(to, from)) {
+                                        fail(helper, "arrived in open water at " + from.position());
+                                        return;
+                                    }
+                                    for (int z = -3; z <= 5; z++) {
+                                        helper.setBlock(new BlockPos(2, 1, z), Blocks.STONE);
+                                    }
+                                    final double bank =
+                                            helper.absolutePos(new BlockPos(2, 2, 1)).getY();
+                                    for (float yaw : new float[] {0.0F, 90.0F, 180.0F, 270.0F}) {
+                                        from.setPos(to.position().add(0.0, 20.0, 0.0));
+                                        from.setYRot(yaw);
+                                        command(from, "tpa " + to.getScoreboardName());
+                                        if (from.getY() != bank
+                                                || from.getBoundingBox()
+                                                        .intersects(boat.getBoundingBox())) {
+                                            fail(
+                                                    helper,
+                                                    "looking to "
+                                                            + yaw
+                                                            + " arrived at "
+                                                            + from.position()
+                                                            + ", not on the bank at "
+                                                            + bank
+                                                            + ": "
+                                                            + texts(from));
+                                            return;
+                                        }
                                     }
                                     succeed(helper);
                                 }));

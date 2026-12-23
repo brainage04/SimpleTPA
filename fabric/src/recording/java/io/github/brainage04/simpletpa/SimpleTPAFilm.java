@@ -3,7 +3,6 @@ package io.github.brainage04.simpletpa;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
-import io.github.brainage04.minecraftmodconventions.ClientGameTestPlayerActions;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
@@ -62,6 +61,7 @@ public final class SimpleTPAFilm {
 
     private static final float EAST = -90.0F;
     private static final float WEST = 90.0F;
+    private static final float ACROSS_BOAT_YAW = 37.0F;
 
     /** The camera stands behind the player, who looks past the target so as not to hide it. */
     private static final float ASIDE_YAW = 22.0F;
@@ -118,7 +118,7 @@ public final class SimpleTPAFilm {
     private static final int RESULT_VISIBLE_TICKS = 6;
 
     private static final int FALL_TICKS = 12;
-    private static final int LOOK_ACROSS_TICKS = 12;
+    private static final int STAY_ON_GHAST_TICKS = 25;
     private static final int SHORT_FALL_TICKS = 6;
     private static final int SLOW_FALL_TICKS = 38;
     private static final int SLOW_FALLING_DURATION_TICKS = 400;
@@ -193,7 +193,7 @@ public final class SimpleTPAFilm {
                     this.type(REQUEST);
                     this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpdeny");
-                    this.assertStayed();
+                    this.assertStayed("denied your TP request");
                 });
         this.scene(
                 "accept",
@@ -215,7 +215,7 @@ public final class SimpleTPAFilm {
                     this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
                     this.click("tpdeny");
-                    this.assertStayed();
+                    this.assertStayed("You denied");
                 });
         this.scene(
                 "clickaccept",
@@ -239,7 +239,7 @@ public final class SimpleTPAFilm {
                 () -> {
                     this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
-                    this.assertStayed();
+                    this.assertStayed("has sent you a TP request");
                 });
         this.scene(
                 "autoaccept",
@@ -273,7 +273,7 @@ public final class SimpleTPAFilm {
                     this.type("simpletpa config auto_accept disable");
                     this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
-                    this.assertStayed();
+                    this.assertStayed("has sent you a TP request");
                 });
         this.scene(
                 "serveron",
@@ -300,7 +300,7 @@ public final class SimpleTPAFilm {
                 (player, friend) -> placeOverDrop(player, friend, FLOOR_LANE_Z),
                 () -> {
                     this.type(REQUEST);
-                    this.assertStayed();
+                    this.assertStayed("above a long drop");
                 });
         this.scene(
                 "safetyoff",
@@ -373,7 +373,7 @@ public final class SimpleTPAFilm {
                 },
                 () -> {
                     this.type(REQUEST);
-                    this.assertStayed();
+                    this.assertStayed("is flying");
                 });
         this.scene(
                 "boatseat",
@@ -382,7 +382,6 @@ public final class SimpleTPAFilm {
                 (player, friend) -> placeInBoat(player, friend, 0),
                 () -> {
                     this.type(REQUEST);
-                    this.lookAcrossBoat();
                     this.assertRiding(true);
                 });
         this.scene(
@@ -392,7 +391,6 @@ public final class SimpleTPAFilm {
                 (player, friend) -> placeInBoat(player, friend, 1),
                 () -> {
                     this.type(REQUEST);
-                    this.lookAcrossBoat();
                     this.assertRiding(false);
                     this.assertFeetAt(STAGE_Y);
                 });
@@ -413,13 +411,10 @@ public final class SimpleTPAFilm {
                 () -> {
                     this.type(REQUEST);
                     this.assertRiding(false);
-                    this.assertFeetAt(
-                            this.server.computeOnServer(
-                                    minecraftServer ->
-                                            filmGhast(player(minecraftServer, FRIEND_NAME))
-                                                    .getBoundingBox()
-                                                    .maxY));
+                    this.assertFeetAt(this.ghastTop());
                 });
+        this.context.waitTicks(STAY_ON_GHAST_TICKS);
+        this.assertFeetAt(this.ghastTop());
         this.scene(
                 "lava",
                 "Lava below",
@@ -427,7 +422,7 @@ public final class SimpleTPAFilm {
                 (player, friend) -> placeOverPool(player, friend, Blocks.LAVA),
                 () -> {
                     this.type(REQUEST);
-                    this.assertStayed();
+                    this.assertStayed("somewhere unsafe");
                 });
         this.scene(
                 "powdersnow",
@@ -436,7 +431,7 @@ public final class SimpleTPAFilm {
                 (player, friend) -> placeOverPool(player, friend, Blocks.POWDER_SNOW),
                 () -> {
                     this.type(REQUEST);
-                    this.assertStayed();
+                    this.assertStayed("somewhere unsafe");
                 });
         this.scene(
                 "magma",
@@ -445,7 +440,7 @@ public final class SimpleTPAFilm {
                 SimpleTPAFilm::placeOnMagma,
                 () -> {
                     this.type(REQUEST);
-                    this.assertStayed();
+                    this.assertStayed("somewhere unsafe");
                 });
         this.scene(
                 "creative",
@@ -537,7 +532,11 @@ public final class SimpleTPAFilm {
                                 player(minecraftServer, FRIEND_NAME)));
     }
 
-    private void assertStayed() {
+    private void assertStayed(final String answer) {
+        final List<String> lines = ClientGameTestCommands.chatLines(this.context);
+        check(
+                lines.stream().anyMatch(line -> line.contains(answer)),
+                "Expected the answer '" + answer + "', got " + lines);
         this.onPlayers(
                 (player, friend) ->
                         check(
@@ -578,12 +577,6 @@ public final class SimpleTPAFilm {
                 });
     }
 
-    /** Turns the head, and with it the camera, so that the player hides nobody in the boat. */
-    private void lookAcrossBoat() {
-        ClientGameTestPlayerActions.turnTowards(
-                this.context, BOAT_POSITION.add(-3.0D, 0.0D, 4.0D), LOOK_ACROSS_TICKS);
-    }
-
     /** Whether the player shares the friend's vehicle, on the player's own screen too. */
     private void assertRiding(final boolean riding) {
         final int vehicle =
@@ -603,12 +596,26 @@ public final class SimpleTPAFilm {
                                 "The player must be with the friend, is at " + player.position()));
     }
 
+    private double ghastTop() {
+        return this.server.computeOnServer(
+                minecraftServer ->
+                        filmGhast(player(minecraftServer, FRIEND_NAME)).getBoundingBox().maxY);
+    }
+
     /** Where the client keeps the player, because it decides the player's own fall. */
     private void assertFeetAt(final double height) {
-        final double feet = this.context.computeOnClient(client -> client.player.getY());
-        check(
-                Math.abs(feet - height) <= 0.25D,
-                "The player did not stay at " + height + ", but at " + feet);
+        this.context.runOnClient(
+                client -> {
+                    check(
+                            Math.abs(client.player.getY() - height) <= 0.25D,
+                            "The player did not stay at "
+                                    + height
+                                    + ", but at "
+                                    + client.player.getY());
+                    check(
+                            client.player.fallDistance <= 0.25D,
+                            "The player is falling, by " + client.player.fallDistance);
+                });
     }
 
     /** Puts everything the scenes change back the way each scene starts. */
@@ -675,6 +682,9 @@ public final class SimpleTPAFilm {
         boat.snapTo(BOAT_POSITION, WEST, 0.0F);
         friend.level().addFreshEntity(boat);
         board(friend, boat, others);
+        // The player arrives looking the friend's way, so neither hides the other.
+        friend.setYRot(ACROSS_BOAT_YAW);
+        friend.setYHeadRot(ACROSS_BOAT_YAW);
         look(player, POOL_SIDE, BOAT_POSITION);
     }
 
@@ -814,7 +824,6 @@ public final class SimpleTPAFilm {
         }
     }
 
-    /** Sets the block under a position. */
     private static void setFloor(final ServerLevel level, final Vec3 position, final Block block) {
         level.setBlockAndUpdate(BlockPos.containing(position).below(), block.defaultBlockState());
     }

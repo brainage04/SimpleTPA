@@ -17,6 +17,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -54,31 +55,96 @@ public final class Landing {
     private static final float STALAGMITE_FALL_DAMAGE_MODIFIER = 2.0F;
     private static final float SOFT_BLOCK_FALL_DAMAGE_MODIFIER = 0.2F;
 
+    private static final int CAMEL_SEATS = 2;
+    private static final int DISMOUNT_DIRECTIONS = 8;
+
     private Landing() {}
 
-    /** Whether {@code from} arrives in the seat next to {@code to}, or already sits there. */
+    /** Whether {@code from} arrives in a seat beside {@code to}, or already sits in one. */
     public static boolean hasSeat(final ServerPlayer from, final ServerPlayer to) {
         final Entity vehicle = to.getVehicle();
-        return vehicle != null
-                && !from.isSpectator()
-                && (vehicle == from.getVehicle() || vehicle.canAddPassenger(from));
+        if (vehicle == null || from.isSpectator()) {
+            return false;
+        }
+        // A camel accepts a third rider (Camel.java:565-567), but a player may not mount one that
+        // has two, because they would sit in one place (Camel.java:392).
+        return vehicle == from.getVehicle()
+                || vehicle.canAddPassenger(from)
+                        && !(vehicle instanceof Camel
+                                && vehicle.getPassengers().size() >= CAMEL_SEATS);
     }
 
     /**
-     * Where {@code from} arrives when teleported to {@code to}: {@code to}'s position, or where the
-     * vehicle they ride lets its passengers off when it has no seat left. That is the top of a
-     * happy ghast (HappyGhast.java:594-596) and safe ground beside a boat, minecart or horse.
+     * Where {@code from} arrives when teleported to {@code to}: {@code to}'s position, or, when the
+     * vehicle they ride is full, the top of a happy ghast or safe ground beside any other vehicle.
+     * Empty when there is no such ground.
      */
-    public static Vec3 arrival(final ServerPlayer from, final ServerPlayer to) {
+    public static Optional<Vec3> arrival(final ServerPlayer from, final ServerPlayer to) {
         final Entity vehicle = to.getVehicle();
         if (vehicle == null || hasSeat(from, to)) {
-            return to.position();
+            return Optional.of(to.position());
         }
-        // Looking for a spot changes the passenger's pose (AbstractBoat.java:678).
+        if (vehicle instanceof HappyGhast) {
+            return Optional.of(vehicle.getDismountLocationForPassenger(from));
+        }
+        return besideVehicle(to.level(), from, vehicle);
+    }
+
+    /**
+     * The game's own spot for leaving {@code vehicle}, tried in every direction, because a boat
+     * lets its passengers off only where they look (AbstractBoat.java:658). Without a free spot the
+     * game answers a place on or in the vehicle, which does not count.
+     */
+    private static Optional<Vec3> besideVehicle(
+            final ServerLevel level, final ServerPlayer from, final Entity vehicle) {
+        final AABB box = vehicle.getBoundingBox();
         final Pose pose = from.getPose();
-        final Vec3 arrival = vehicle.getDismountLocationForPassenger(from);
-        from.setPose(pose);
-        return arrival;
+        final float yaw = from.getYRot();
+        try {
+            for (int turn = 0; turn < DISMOUNT_DIRECTIONS; turn++) {
+                from.setYRot(yaw + turn * 360.0F / DISMOUNT_DIRECTIONS);
+                final Vec3 spot = vehicle.getDismountLocationForPassenger(from);
+                from.setPose(pose);
+                if (spot.y < box.maxY
+                        && !boxAt(from, spot).intersects(box)
+                        && isSafeSpot(level, from, spot)) {
+                    return Optional.of(spot);
+                }
+            }
+            return Optional.empty();
+        } finally {
+            from.setYRot(yaw);
+        }
+    }
+
+    static AABB boxAt(final ServerPlayer from, final Vec3 position) {
+        return from.getBoundingBox().move(position.subtract(from.position()));
+    }
+
+    /** Whether nothing at or below {@code spot} would hurt {@code from}, apart from the fall. */
+    static boolean isSafeSpot(final ServerLevel level, final ServerPlayer from, final Vec3 spot) {
+        final AABB box = boxAt(from, spot);
+        return isClear(level, from, box) && !fallsOntoDanger(level, from, spot, box);
+    }
+
+    /**
+     * Whether every seat of the vehicle {@code to} rides is clear at the height they sit at. Which
+     * seat {@code from} gets is decided when they board.
+     */
+    static boolean areSeatsClear(final ServerPlayer from, final ServerPlayer to) {
+        final AABB seats =
+                to.getVehicle()
+                        .getBoundingBox()
+                        .setMinY(to.getY())
+                        .setMaxY(to.getY() + from.getBbHeight());
+        return isClear(to.level(), from, seats);
+    }
+
+    private static boolean isClear(
+            final ServerLevel level, final ServerPlayer from, final AABB box) {
+        return level.noBlockCollision(from, box)
+                && level.getBlockStates(box).noneMatch(from.getType()::isBlockDangerous)
+                && level.getWorldBorder().isWithinBounds(box);
     }
 
     /**
@@ -100,7 +166,7 @@ public final class Landing {
      * that hold the player up only the one nearest their feet, so lava or magma beside a safe block
      * does not. Powder snow counts when the fall ends held in it ({@link #heldInPowderSnow}).
      */
-    public static boolean fallsOntoDanger(
+    private static boolean fallsOntoDanger(
             final ServerLevel level,
             final ServerPlayer from,
             final Vec3 destination,
