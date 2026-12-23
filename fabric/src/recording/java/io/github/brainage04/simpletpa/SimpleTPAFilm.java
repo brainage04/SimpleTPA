@@ -78,6 +78,9 @@ public final class SimpleTPAFilm {
 
     private static final double POOL_LANE_Z = 11.5D;
 
+    /** Afloat at the far side of the pool, so there is ground to arrive on beside it. */
+    private static final Vec3 BOAT_POSITION = new Vec3(17.0D, STAGE_Y - 0.4D, POOL_LANE_Z);
+
     /** Under the stage floor, where no camera sees it. */
     private static final Vec3 GHAST_PARKED = new Vec3(-8.0D, 20.0D, 0.5D);
 
@@ -88,8 +91,8 @@ public final class SimpleTPAFilm {
     private static final int LOAD_TIMEOUT_TICKS = 2400;
     private static final int RENDER_IDLE_TICKS = 5;
 
-    /** A moved entity slides into place over three client ticks. */
-    private static final int SCENE_SETTLE_TICKS = 8;
+    /** A moved entity slides into place over three client ticks, and a boat comes to float. */
+    private static final int SCENE_SETTLE_TICKS = 30;
 
     private static final int COMMAND_VISIBLE_TICKS = 14;
     private static final int STEP_GAP_TICKS = 8;
@@ -640,10 +643,10 @@ public final class SimpleTPAFilm {
             final ServerPlayer player, final ServerPlayer friend, final int others) {
         InstantTpaWhitelist.add(friend, player);
         final Boat boat = EntityTypes.OAK_BOAT.create(friend.level(), EntitySpawnReason.COMMAND);
-        boat.snapTo(FRIEND_POSITION, WEST, 0.0F);
+        boat.snapTo(BOAT_POSITION, WEST, 0.0F);
         friend.level().addFreshEntity(boat);
         board(friend, boat, others);
-        look(player, PLAYER_POSITION, FRIEND_POSITION);
+        look(player, new Vec3(PLAYER_POSITION.x, STAGE_Y, POOL_LANE_Z), BOAT_POSITION);
     }
 
     private static void placeOnGhast(
