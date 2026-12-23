@@ -19,6 +19,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.camel.Camel;
+import net.minecraft.world.entity.vehicle.DismountHelper;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -58,7 +59,17 @@ public final class Landing {
 
     private static final int CAMEL_SEATS = 2;
     private static final double EYE_MARGIN = 0.2;
-    private static final int DISMOUNT_DIRECTIONS = 8;
+    private static final double VEHICLE_GAP = 0.05;
+    private static final List<Vec3> SIDES =
+            List.of(
+                    new Vec3(1.0, 0.0, 0.0),
+                    new Vec3(-1.0, 0.0, 0.0),
+                    new Vec3(0.0, 0.0, 1.0),
+                    new Vec3(0.0, 0.0, -1.0),
+                    new Vec3(1.0, 0.0, 1.0),
+                    new Vec3(1.0, 0.0, -1.0),
+                    new Vec3(-1.0, 0.0, 1.0),
+                    new Vec3(-1.0, 0.0, -1.0));
 
     private Landing() {}
 
@@ -93,30 +104,33 @@ public final class Landing {
     }
 
     /**
-     * The game's own spot for leaving {@code vehicle}, tried in every direction, because a boat
-     * lets its passengers off only where they look (AbstractBoat.java:658). Without a free spot the
-     * game answers a place on or in the vehicle, which does not count. The bank beside a boat can
-     * be higher than its edge.
+     * The first safe place to stand right beside {@code vehicle}, up to a block above its top or
+     * below its bottom. The game's own search for a dismounting player answers the roof of a boat
+     * that floats just below the edge of its bank (AbstractBoat.java:657-685).
      */
     private static Optional<Vec3> besideVehicle(
             final ServerLevel level, final ServerPlayer from, final Entity vehicle) {
-        final AABB vehicleAndRoof = vehicle.getBoundingBox().expandTowards(0.0, 1.0, 0.0);
-        final Pose pose = from.getPose();
-        final float yaw = from.getYRot();
-        try {
-            for (int turn = 0; turn < DISMOUNT_DIRECTIONS; turn++) {
-                from.setYRot(yaw + turn * 360.0F / DISMOUNT_DIRECTIONS);
-                final Vec3 spot = vehicle.getDismountLocationForPassenger(from);
-                from.setPose(pose);
-                if (!boxAt(from, spot).intersects(vehicleAndRoof)
-                        && isSafeSpot(level, from, spot)) {
+        final AABB box = vehicle.getBoundingBox();
+        final Vec3 centre = box.getCenter();
+        final double reachX = (box.getXsize() + from.getBbWidth()) / 2.0 + VEHICLE_GAP;
+        final double reachZ = (box.getZsize() + from.getBbWidth()) / 2.0 + VEHICLE_GAP;
+        for (Vec3 side : SIDES) {
+            final double x = centre.x + side.x * reachX;
+            final double z = centre.z + side.z * reachZ;
+            for (int y = Mth.floor(box.maxY) + 1; y >= Mth.floor(box.minY) - 1; y--) {
+                final double floor = level.getBlockFloorHeight(BlockPos.containing(x, y, z));
+                if (!DismountHelper.isBlockFloorValid(floor)) {
+                    continue;
+                }
+                final Vec3 spot = new Vec3(x, y + floor, z);
+                if (isSafeSpot(level, from, spot)
+                        && !level.isWaterAt(
+                                BlockPos.containing(spot.add(0.0, from.getEyeHeight(), 0.0)))) {
                     return Optional.of(spot);
                 }
             }
-            return Optional.empty();
-        } finally {
-            from.setYRot(yaw);
         }
+        return Optional.empty();
     }
 
     static AABB boxAt(final ServerPlayer from, final Vec3 position) {

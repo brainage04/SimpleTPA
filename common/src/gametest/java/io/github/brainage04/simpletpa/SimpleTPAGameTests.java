@@ -902,8 +902,8 @@ public final class SimpleTPAGameTests {
     }
 
     /**
-     * A requester who cannot board a full boat arrives on the bank beside it, whichever way they
-     * look, and the request waits when there is only water around it.
+     * A requester who cannot board a full boat arrives on the bank beside it, and the request
+     * waits when there is only water around it.
      */
     public static void aFullBoatNeedsGroundBesideIt(final GameTestHelper helper) {
         pair(
@@ -947,30 +947,25 @@ public final class SimpleTPAGameTests {
                                                         + from.position());
                                         return;
                                     }
+                                    from.setPos(to.position().add(0.0, 20.0, 0.0));
                                     for (int z = -3; z <= 5; z++) {
                                         helper.setBlock(new BlockPos(2, 2, z), Blocks.STONE);
                                     }
                                     final double bank =
                                             helper.absolutePos(new BlockPos(2, 3, 1)).getY();
-                                    for (float yaw : new float[] {0.0F, 90.0F, 180.0F, 270.0F}) {
-                                        from.setPos(to.position().add(0.0, 20.0, 0.0));
-                                        from.setYRot(yaw);
-                                        command(from, "tpa " + to.getScoreboardName());
-                                        if (from.getY() != bank
-                                                || from.getBoundingBox()
-                                                        .intersects(boat.getBoundingBox())) {
-                                            fail(
-                                                    helper,
-                                                    "looking to "
-                                                            + yaw
-                                                            + " arrived at "
-                                                            + from.position()
-                                                            + ", not on the bank at "
-                                                            + bank
-                                                            + ": "
-                                                            + texts(from));
-                                            return;
-                                        }
+                                    command(from, "tpa " + to.getScoreboardName());
+                                    if (from.getY() != bank
+                                            || from.getBoundingBox()
+                                                    .intersects(boat.getBoundingBox())) {
+                                        fail(
+                                                helper,
+                                                "arrived at "
+                                                        + from.position()
+                                                        + ", not on the bank at "
+                                                        + bank
+                                                        + ": "
+                                                        + texts(from));
+                                        return;
                                     }
                                     succeed(helper);
                                 }));
