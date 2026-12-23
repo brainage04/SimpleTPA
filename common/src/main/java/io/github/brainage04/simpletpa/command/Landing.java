@@ -14,9 +14,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
@@ -58,8 +56,9 @@ public final class Landing {
     private static final float SOFT_BLOCK_FALL_DAMAGE_MODIFIER = 0.2F;
 
     private static final int CAMEL_SEATS = 2;
-    private static final double EYE_MARGIN = 0.2;
-    private static final double VEHICLE_GAP = 0.05;
+    /** How far from the vehicle to look for ground, nearest first. */
+    private static final double[] VEHICLE_GAPS = {0.05, 0.5, 1.0};
+
     private static final List<Vec3> SIDES =
             List.of(
                     new Vec3(1.0, 0.0, 0.0),
@@ -104,7 +103,7 @@ public final class Landing {
     }
 
     /**
-     * The first safe place to stand right beside {@code vehicle}, up to a block above its top or
+     * The first safe place to stand beside {@code vehicle}, up to a block above its top or
      * below its bottom. The game's own search for a dismounting player answers the roof of a boat
      * that floats just below the edge of its bank (AbstractBoat.java:657-685).
      */
@@ -112,21 +111,24 @@ public final class Landing {
             final ServerLevel level, final ServerPlayer from, final Entity vehicle) {
         final AABB box = vehicle.getBoundingBox();
         final Vec3 centre = box.getCenter();
-        final double reachX = (box.getXsize() + from.getBbWidth()) / 2.0 + VEHICLE_GAP;
-        final double reachZ = (box.getZsize() + from.getBbWidth()) / 2.0 + VEHICLE_GAP;
-        for (Vec3 side : SIDES) {
-            final double x = centre.x + side.x * reachX;
-            final double z = centre.z + side.z * reachZ;
-            for (int y = Mth.floor(box.maxY) + 1; y >= Mth.floor(box.minY) - 1; y--) {
-                final double floor = level.getBlockFloorHeight(BlockPos.containing(x, y, z));
-                if (!DismountHelper.isBlockFloorValid(floor)) {
-                    continue;
-                }
-                final Vec3 spot = new Vec3(x, y + floor, z);
-                if (isSafeSpot(level, from, spot)
-                        && !level.isWaterAt(
-                                BlockPos.containing(spot.add(0.0, from.getEyeHeight(), 0.0)))) {
-                    return Optional.of(spot);
+        for (double gap : VEHICLE_GAPS) {
+            final double reachX = (box.getXsize() + from.getBbWidth()) / 2.0 + gap;
+            final double reachZ = (box.getZsize() + from.getBbWidth()) / 2.0 + gap;
+            for (Vec3 side : SIDES) {
+                final double x = centre.x + side.x * reachX;
+                final double z = centre.z + side.z * reachZ;
+                for (int y = Mth.floor(box.maxY) + 1; y >= Mth.floor(box.minY) - 1; y--) {
+                    final double floor = level.getBlockFloorHeight(BlockPos.containing(x, y, z));
+                    if (!DismountHelper.isBlockFloorValid(floor)) {
+                        continue;
+                    }
+                    final Vec3 spot = new Vec3(x, y + floor, z);
+                    if (isSafeSpot(level, from, spot)
+                            && !level.isWaterAt(
+                                    BlockPos.containing(
+                                            spot.add(0.0, from.getEyeHeight(), 0.0)))) {
+                        return Optional.of(spot);
+                    }
                 }
             }
         }
@@ -143,27 +145,12 @@ public final class Landing {
         return isClear(level, from, box) && !fallsOntoDanger(level, from, spot, box);
     }
 
-    /**
-     * Whether nothing can hurt {@code from} in any seat of the vehicle {@code to} rides, because
-     * which seat they get is decided when they board. A rider may reach past the vehicle's edge. A
-     * block at their feet, such as a dock's, does no harm: only one at eye height suffocates
-     * (Entity.java:2302-2318).
-     */
-    static boolean areSeatsSafe(final ServerPlayer from, final ServerPlayer to) {
-        final EntityDimensions rider = from.getDimensions(Pose.STANDING);
-        final double reach = rider.width() / 2.0;
-        final AABB seats =
-                to.getVehicle()
-                        .getBoundingBox()
-                        .inflate(reach, 0.0, reach)
-                        .setMinY(to.getY())
-                        .setMaxY(to.getY() + rider.height());
-        final double eyes = to.getY() + rider.eyeHeight();
-        final ServerLevel level = to.level();
-        return level.getBlockStates(seats).noneMatch(from.getType()::isBlockDangerous)
-                && level.getWorldBorder().isWithinBounds(seats)
-                && level.noBlockCollision(
-                        from, seats.setMinY(eyes - EYE_MARGIN).setMaxY(eyes + EYE_MARGIN));
+    /** Whether nothing hurts {@code from} in the seat they sit in now. */
+    static boolean isSafeSeat(final ServerPlayer from) {
+        final AABB box = from.getBoundingBox();
+        return !from.isInWall()
+                && from.level().getBlockStates(box).noneMatch(from.getType()::isBlockDangerous)
+                && from.level().getWorldBorder().isWithinBounds(box);
     }
 
     private static boolean isClear(

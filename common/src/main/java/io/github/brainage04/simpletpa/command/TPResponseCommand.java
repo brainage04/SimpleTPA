@@ -111,19 +111,19 @@ public final class TPResponseCommand {
                     TPRequestCommand.canBeMoved(from)
                             ? TPRequestCommand.blockedReason(from, to)
                             : Optional.empty();
-            if (blocked.isPresent()) {
-                SimpleTPA.FEEDBACK.failure(
-                        source,
-                        "%s can't teleport to you while you are %s. Their TP request is still open.",
-                        from.getScoreboardName(),
-                        blocked.get());
-                return -1;
-            }
-            if (!TPRequestCommand.teleport(from, to)) {
-                SimpleTPA.FEEDBACK.failure(
-                        source,
-                        "%s could not be teleported. Their TP request is still open.",
-                        from.getScoreboardName());
+            if (blocked.isPresent() || !TPRequestCommand.teleport(from, to)) {
+                if (TPRequestCommand.canBeMoved(from)) {
+                    SimpleTPA.FEEDBACK.failure(
+                            source,
+                            "%s can't teleport to you while you are %s. Their TP request is still open.",
+                            from.getScoreboardName(),
+                            blocked.orElse(TPRequestCommand.UNSAFE));
+                } else {
+                    SimpleTPA.FEEDBACK.failure(
+                            source,
+                            "%s could not be teleported. Their TP request is still open.",
+                            from.getScoreboardName());
+                }
                 return -1;
             }
         }

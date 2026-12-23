@@ -23,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 
 public class TPRequestCommand {
     public static final List<TPRequest> TP_REQUESTS = new ArrayList<>();
+    public static final String UNSAFE = "somewhere unsafe";
 
     public static int execute(final CommandSourceStack source, final ServerPlayer to) {
         final ServerPlayer from = SimpleTPA.FEEDBACK.requirePlayer(source);
@@ -42,25 +43,28 @@ public class TPRequestCommand {
             final Optional<String> blocked =
                     canBeMoved(from) ? blockedReason(from, to) : Optional.empty();
             if (blocked.isEmpty()) {
-                if (!teleport(from, to)) {
+                if (teleport(from, to)) {
+                    SimpleTPA.FEEDBACK.success(
+                            from,
+                            "%s has automatically accepted your TP request.",
+                            to.getScoreboardName());
+                    SimpleTPA.FEEDBACK.success(
+                            to, "%s has teleported to you.", from.getScoreboardName());
+                    SimpleTPA.FEEDBACK.click(to);
+                    TP_REQUESTS.removeIf(pending -> pending.matches(to.getUUID(), from.getUUID()));
+                    return 1;
+                }
+                if (!canBeMoved(from)) {
                     SimpleTPA.FEEDBACK.failure(
                             source, "You could not be teleported to %s.", to.getScoreboardName());
                     return -1;
                 }
-                SimpleTPA.FEEDBACK.success(
-                        from,
-                        "%s has automatically accepted your TP request.",
-                        to.getScoreboardName());
-                SimpleTPA.FEEDBACK.success(
-                        to, "%s has teleported to you.", from.getScoreboardName());
-                SimpleTPA.FEEDBACK.click(to);
-                TP_REQUESTS.removeIf(pending -> pending.matches(to.getUUID(), from.getUUID()));
-                return 1;
             }
             answer.add(
                     Component.literal(
                                     "%s is %s, so your TP request was not accepted automatically."
-                                            .formatted(to.getScoreboardName(), blocked.get()))
+                                            .formatted(
+                                                    to.getScoreboardName(), blocked.orElse(UNSAFE)))
                             .withStyle(ChatFormatting.YELLOW));
         }
 
@@ -141,8 +145,8 @@ public class TPRequestCommand {
      * spot in INVALID_SPAWN_INSIDE blocks (:105-107), which are the End portal and End gateway
      * (VanillaBlockTagsProvider.java:1178).
      *
-     * <p>A requester who gets a seat beside the target does not fall, so only the seats have to be
-     * safe.
+     * <p>A requester who gets a seat beside the target does not fall, so only the seat has to be safe,
+     * which {@link #teleport} checks.
      *
      * <p>A creative or spectator requester skips the spot checks and the drop check: the game makes
      * them invulnerable and unable to be hurt (GameType.java:68-84, Player.java:677). A requester
@@ -174,17 +178,16 @@ public class TPRequestCommand {
             }
         }
         final ServerLevel level = to.level();
+        // The game picks the seat when they board, so teleport checks it.
         if (Landing.hasSeat(from, to)) {
-            return Landing.areSeatsSafe(from, to)
-                    ? Optional.empty()
-                    : Optional.of("somewhere unsafe");
+            return Optional.empty();
         }
         final Optional<Vec3> destination = Landing.arrival(from, to);
         if (destination.isEmpty()
                 || !Landing.isSafeSpot(level, from, destination.get())
                 || !to.isPassenger()
                         && from.getType().isBlockDangerous(level.getBlockState(to.getOnPos()))) {
-            return Optional.of("somewhere unsafe");
+            return Optional.of(UNSAFE);
         }
         final AABB arrival = Landing.boxAt(from, destination.get());
         if (SafetyPreference.refusesDangerousDrop(from)
@@ -204,34 +207,59 @@ public class TPRequestCommand {
     }
 
     /**
-     * Puts {@code from} on {@code to}, or in the vehicle {@code to} rides when it has a seat left;
-     * false when {@code from} cannot be moved.
+     * Puts {@code from} on {@code to}, or in the vehicle {@code to} rides when it has a seat left.
+     * False when {@code from} cannot be moved, or when that seat would hurt them: then they are
+     * back where they were.
      */
     public static boolean teleport(final ServerPlayer from, final ServerPlayer to) {
         if (!canBeMoved(from)) {
             return false;
         }
         final Entity vehicle = to.getVehicle();
-        final boolean seat = Landing.hasSeat(from, to);
-        if (seat && vehicle == from.getVehicle()) {
+        if (!Landing.hasSeat(from, to)) {
+            // Without ground beside the vehicle only a requester whom nothing can hurt gets here,
+            // and stands on top.
+            final Vec3 arrival =
+                    Landing.arrival(from, to)
+                            .orElseGet(
+                                    () ->
+                                            new Vec3(
+                                                    vehicle.getX(),
+                                                    vehicle.getBoundingBox().maxY,
+                                                    vehicle.getZ()));
+            return move(from, to.level(), arrival, to.getYRot(), to.getXRot());
+        }
+        final Entity before = from.getVehicle();
+        if (vehicle == before) {
             return true;
         }
-        // Without ground beside the vehicle only a requester whom nothing can hurt gets here.
-        final Vec3 arrival =
-                Landing.arrival(from, to)
-                        .orElseGet(() -> vehicle.getDismountLocationForPassenger(from));
+        final ServerLevel level = from.level();
+        final Vec3 position = from.position();
+        final float yaw = from.getYRot();
+        final float pitch = from.getXRot();
         // Forced, because a player who just left a vehicle may not board another for three seconds
         // (Entity.java:2521-2523, 2587).
-        return from.teleportTo(
-                        to.level(),
-                        arrival.x,
-                        arrival.y,
-                        arrival.z,
-                        Set.of(),
-                        to.getYRot(),
-                        to.getXRot(),
-                        true)
-                && (!seat || from.startRiding(vehicle, true, true));
+        if (move(from, to.level(), to.position(), to.getYRot(), to.getXRot())
+                && from.startRiding(vehicle, true, true)
+                && (from.getAbilities().invulnerable || Landing.isSafeSeat(from))) {
+            return true;
+        }
+        from.stopRiding();
+        move(from, level, position, yaw, pitch);
+        if (before != null) {
+            from.startRiding(before, true, false);
+        }
+        return false;
+    }
+
+    private static boolean move(
+            final ServerPlayer player,
+            final ServerLevel level,
+            final Vec3 position,
+            final float yaw,
+            final float pitch) {
+        return player.teleportTo(
+                level, position.x, position.y, position.z, Set.of(), yaw, pitch, true);
     }
 
     public record TPRequest(UUID toId, String toName, UUID fromId, String fromName, long created) {

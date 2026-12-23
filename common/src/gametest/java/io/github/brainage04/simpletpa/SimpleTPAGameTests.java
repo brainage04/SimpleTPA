@@ -819,10 +819,13 @@ public final class SimpleTPAGameTests {
         vehicle.discard();
     }
 
+    /** A block in the way of a seat, and whether it keeps the requester out. */
+    private record Obstacle(Block block, BlockPos pos, boolean refused) {}
+
     /**
      * A free seat needs no ground below it, a requester leaves their own vehicle for it, asking
-     * again from the same vehicle changes nothing, and a seat in lava or stone is refused, whether
-     * it is the target's or the one the requester would get.
+     * again from the same vehicle changes nothing, and a requester whose own seat would hurt
+     * them stays where they are, in the vehicle they had.
      */
     public static void aFreeSeatNeedsNoGround(final GameTestHelper helper) {
         pair(
@@ -844,10 +847,10 @@ public final class SimpleTPAGameTests {
                                         fail(helper, "the drop below the ghast was too short");
                                         return;
                                     }
-                                    from.startRiding(
-                                            helper.spawn(EntityTypes.PIG, new BlockPos(1, 2, 1)),
-                                            true,
-                                            false);
+                                    final Entity pig =
+                                            helper.spawn(EntityTypes.PIG, new BlockPos(1, 2, 1));
+                                    final Vec3 start = pig.position();
+                                    from.startRiding(pig, true, false);
                                     InstantTpaWhitelist.add(to, from);
                                     command(from, "tpa " + to.getScoreboardName());
                                     if (from.getVehicle() != ghast) {
@@ -865,37 +868,45 @@ public final class SimpleTPAGameTests {
                                         fail(helper, "the seats are not apart");
                                         return;
                                     }
-                                    final Map<Block, BlockPos> inTheWay =
-                                            Map.of(
-                                                    Blocks.LAVA,
-                                                    BlockPos.ZERO,
-                                                    Blocks.STONE,
-                                                    BlockPos.ZERO.above());
-                                    for (BlockPos seatPos : List.of(ownSeat, to.blockPosition())) {
-                                        for (var entry : inTheWay.entrySet()) {
-                                            from.stopRiding();
-                                            TPRequestCommand.TP_REQUESTS.removeIf(
-                                                    request ->
-                                                            request.matches(
-                                                                    to.getUUID(), from.getUUID()));
-                                            final BlockPos pos = seatPos.offset(entry.getValue());
-                                            helper.getLevel()
-                                                    .setBlockAndUpdate(
-                                                            pos,
-                                                            entry.getKey().defaultBlockState());
-                                            command(from, "tpa " + to.getScoreboardName());
-                                            helper.getLevel()
-                                                    .setBlockAndUpdate(
-                                                            pos, Blocks.AIR.defaultBlockState());
-                                            if (from.isPassenger() || !pending(to, from)) {
-                                                fail(
-                                                        helper,
-                                                        "a seat in "
-                                                                + entry.getKey()
-                                                                + " was not refused");
-                                                return;
-                                            }
+                                    from.stopRiding();
+                                    from.setPos(start);
+                                    pig.setPos(start);
+                                    from.startRiding(pig, true, false);
+                                    // Lava at the feet or stone at the eyes of the own seat hurts;
+                                    // stone at the feet or in the target's seat does not.
+                                    for (Obstacle obstacle :
+                                            List.of(
+                                                    new Obstacle(Blocks.LAVA, ownSeat, true),
+                                                    new Obstacle(
+                                                            Blocks.STONE, ownSeat.above(), true),
+                                                    new Obstacle(Blocks.STONE, ownSeat, false),
+                                                    new Obstacle(
+                                                            Blocks.STONE,
+                                                            to.blockPosition().above(),
+                                                            false))) {
+                                        final ServerLevel level = helper.getLevel();
+                                        level.setBlockAndUpdate(
+                                                obstacle.pos(),
+                                                obstacle.block().defaultBlockState());
+                                        command(from, "tpa " + to.getScoreboardName());
+                                        level.setBlockAndUpdate(
+                                                obstacle.pos(), Blocks.AIR.defaultBlockState());
+                                        final Entity expected = obstacle.refused() ? pig : ghast;
+                                        if (from.getVehicle() != expected
+                                                || pending(to, from) != obstacle.refused()) {
+                                            fail(
+                                                    helper,
+                                                    obstacle
+                                                            + " left the requester riding "
+                                                            + from.getVehicle()
+                                                            + ", got "
+                                                            + texts(from));
+                                            return;
                                         }
+                                        command(to, "tpdeny");
+                                        from.stopRiding();
+                                        from.setPos(start);
+                                        from.startRiding(pig, true, false);
                                     }
                                     succeed(helper);
                                 }));
@@ -947,25 +958,28 @@ public final class SimpleTPAGameTests {
                                                         + from.position());
                                         return;
                                     }
-                                    from.setPos(to.position().add(0.0, 20.0, 0.0));
                                     for (int z = -3; z <= 5; z++) {
                                         helper.setBlock(new BlockPos(2, 2, z), Blocks.STONE);
                                     }
                                     final double bank =
                                             helper.absolutePos(new BlockPos(2, 3, 1)).getY();
-                                    command(from, "tpa " + to.getScoreboardName());
-                                    if (from.getY() != bank
-                                            || from.getBoundingBox()
-                                                    .intersects(boat.getBoundingBox())) {
-                                        fail(
-                                                helper,
-                                                "arrived at "
-                                                        + from.position()
-                                                        + ", not on the bank at "
-                                                        + bank
-                                                        + ": "
-                                                        + texts(from));
-                                        return;
+                                    for (float yaw : new float[] {0.0F, 90.0F, 180.0F, 270.0F}) {
+                                        from.setPos(to.position().add(0.0, 20.0, 0.0));
+                                        from.setYRot(yaw);
+                                        command(from, "tpa " + to.getScoreboardName());
+                                        if (from.getY() != bank
+                                                || from.getBoundingBox()
+                                                        .intersects(boat.getBoundingBox())) {
+                                            fail(
+                                                    helper,
+                                                    "arrived at "
+                                                            + from.position()
+                                                            + ", not on the bank at "
+                                                            + bank
+                                                            + ": "
+                                                            + texts(from));
+                                            return;
+                                        }
                                     }
                                     succeed(helper);
                                 }));
