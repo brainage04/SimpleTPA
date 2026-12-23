@@ -255,7 +255,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "acceptall",
                 "Accept everyone",
-                "Run /tpautoaccept * twice and every request goes through",
+                "Repeat /tpautoaccept * to confirm, and every request goes through",
                 (player, friend) -> {},
                 () -> {
                     this.type("tpautoaccept *");
@@ -296,7 +296,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "longdrop",
                 "Long drop",
-                FRIEND_NAME + " is above a six-block drop, so your request waits",
+                FRIEND_NAME + " is high in the air, so your request waits",
                 (player, friend) -> placeOverDrop(player, friend, FLOOR_LANE_Z),
                 () -> {
                     this.type(REQUEST);
@@ -346,7 +346,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "shortdrop",
                 "Short drop",
-                "A two-block drop below " + FRIEND_NAME + " does not stop you",
+                "A drop too short to hurt does not stop you",
                 (player, friend) -> {
                     InstantTpaWhitelist.add(friend, player);
                     friend.setNoGravity(true);
@@ -406,7 +406,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "ghastfull",
                 "Full happy ghast",
-                "All four seats are taken, so you arrive on top",
+                "Every seat is taken, so you arrive on top",
                 (player, friend) -> placeOnGhast(player, friend, 3),
                 () -> {
                     this.type(REQUEST);
