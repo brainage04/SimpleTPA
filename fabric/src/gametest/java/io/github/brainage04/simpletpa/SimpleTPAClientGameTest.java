@@ -1,7 +1,6 @@
 package io.github.brainage04.simpletpa;
 
 import com.mojang.authlib.GameProfile;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import java.util.UUID;
@@ -53,8 +52,7 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
                 false,
                 "function called by owner");
         final CommandSourceStack operator =
-                guest.createCommandSourceStack()
-                        .withPermission(LevelBasedPermissionSet.GAMEMASTER);
+                guest.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER);
         checkConfig(operator, true, "level 2 operator");
         checkConfig(
                 guest.createCommandSourceStack().withPermission(LevelBasedPermissionSet.MODERATOR),
@@ -69,18 +67,16 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
 
     private static void checkConfig(
             final CommandSourceStack source, final boolean allowed, final String role) {
-        try {
-            source.getServer()
-                    .getCommands()
-                    .getDispatcher()
-                    .execute("simpletpa config status", source);
-            if (!allowed) {
-                throw new AssertionError(role + " could use config");
-            }
-        } catch (final CommandSyntaxException denied) {
-            if (allowed) {
-                throw new AssertionError(role + " could not use config", denied);
-            }
+        final boolean usable =
+                source.getServer()
+                        .getCommands()
+                        .getDispatcher()
+                        .getRoot()
+                        .getChild("simpletpa")
+                        .getChild("config")
+                        .canUse(source);
+        if (usable != allowed) {
+            throw new AssertionError(role + (usable ? " could" : " could not") + " use config");
         }
     }
 
