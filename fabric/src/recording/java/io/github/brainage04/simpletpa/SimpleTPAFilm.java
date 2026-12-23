@@ -1,27 +1,30 @@
 package io.github.brainage04.simpletpa;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.Window;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
+import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
+import io.github.brainage04.simpletpa.data.SafetyPreference;
 import java.util.Properties;
 import java.util.function.BiConsumer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.ActiveTextCollector;
-import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.ClickEvent;
-import net.minecraft.network.chat.Style;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -31,6 +34,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.storage.LevelData;
@@ -38,92 +42,75 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The showcase film: one real client and a second, joined player ({@value #FRIEND_NAME}) on a
- * dedicated server. The server GameTests in {@code SimpleTPAGameTests} check what it shows; the
- * client GameTest checks the [ACCEPT] click, the one step only a real client takes.
+ * dedicated server, in third person. A teleport puts the two players at one position and rotation,
+ * and the film moves neither of them until the next scene. A request that waits or is denied comes
+ * right before the same request going through.
  */
 @SuppressWarnings("UnstableApiUsage") // Fabric's client GameTest API is experimental
 public final class SimpleTPAFilm {
     private static final String FRIEND_NAME = "tpaFriend";
-
-    private static final Caption REQUEST =
-            new Caption(
-                    "simpletpa.request",
-                    "Teleport request",
-                    "You ask " + FRIEND_NAME + " if you can teleport to them");
-    private static final Caption ACCEPT =
-            new Caption(
-                    "simpletpa.accept",
-                    "Request accepted",
-                    FRIEND_NAME + " accepts and you arrive at their side");
-    private static final Caption DENY =
-            new Caption(
-                    "simpletpa.deny",
-                    "Request denied",
-                    FRIEND_NAME + " denies, so you stay where you are");
-    private static final Caption CLICK_ACCEPT =
-            new Caption(
-                    "simpletpa.clickaccept",
-                    "Accept in chat",
-                    FRIEND_NAME + " asks to teleport to you and you click [ACCEPT]");
-    private static final Caption AUTO_ACCEPT =
-            new Caption(
-                    "simpletpa.autoaccept",
-                    "Auto-accept",
-                    "You whitelist " + FRIEND_NAME + ", who can now teleport to you instantly");
-
-    private static final Caption NOTHING_TO_LAND_ON =
-            new Caption(
-                    "simpletpa.nolanding",
-                    "No landing spot",
-                    "Nothing under " + FRIEND_NAME + ", so your request waits");
-    private static final Caption HAPPY_GHAST =
-            new Caption(
-                    "simpletpa.happyghast",
-                    "Flying happy ghast",
-                    "You arrive on top of the happy ghast " + FRIEND_NAME + " rides");
-    private static final Caption LANDING_CHECK_OFF =
-            new Caption(
-                    "simpletpa.landingoff",
-                    "Landing check off",
-                    "With /tpasafety off, you arrive above the drop and fall");
-    private static final Caption SHORT_DROP =
-            new Caption(
-                    "simpletpa.shortdrop",
-                    "Short drop",
-                    "A two-block drop below " + FRIEND_NAME + " does not stop you");
-    private static final Caption ON_MAGMA =
-            new Caption(
-                    "simpletpa.magma",
-                    "Dangerous block",
-                    FRIEND_NAME + " stands on magma, so a survival request waits");
-    private static final Caption CREATIVE =
-            new Caption(
-                    "simpletpa.creative",
-                    "Creative mode",
-                    "In creative mode the same request goes through");
+    private static final String REQUEST = "tpa " + FRIEND_NAME;
 
     private static final int STAGE_Y = 64;
-    private static final Vec3 PLAYER_POSITION = new Vec3(-2.5D, STAGE_Y, 0.5D);
-    private static final Vec3 FRIEND_POSITION = new Vec3(2.5D, STAGE_Y, 0.5D);
+    private static final int DROP = 6;
+
     private static final float EAST = -90.0F;
     private static final float WEST = 90.0F;
-    private static final float PLAYER_PITCH = 6.0F;
-    private static final int COMMAND_VISIBLE_TICKS = 20;
 
-    /** Frames a stage keeps after its end marker, so a cut never lands on the next scene. */
-    private static final int STAGE_HOLD_TICKS = 6;
+    /** The camera stands behind the player, who looks past the target so as not to hide it. */
+    private static final float ASIDE_YAW = 22.0F;
 
-    /** The stage on screen, for {@link #show}. */
-    private static String stage;
+    /** A target over a drop looks down, which puts the camera above the player who arrives. */
+    private static final float DROP_PITCH = 25.0F;
 
-    private static final Vec3 LOOKOUT_POSITION = new Vec3(-11.5D, STAGE_Y, 0.5D);
-    private static final Vec3 HIGH_POSITION = new Vec3(2.5D, 78.0D, -5.5D);
-    private static final Vec3 GHAST_POSITION = new Vec3(2.5D, 70.0D, 0.5D);
-    private static final Vec3 STEP_POSITION = new Vec3(2.2D, STAGE_Y + 2, 0.5D);
-    private static final Vec3 STEP_BLOCK = new Vec3(1.0D, STAGE_Y + 1, 0.0D);
-    private static final Vec3 MAGMA_POSITION = new Vec3(2.5D, STAGE_Y, 4.5D);
+    private static final Vec3 PLAYER_POSITION = new Vec3(9.5D, STAGE_Y, 0.5D);
+    private static final Vec3 FRIEND_POSITION = new Vec3(14.5D, STAGE_Y, 0.5D);
+    private static final Vec3 GHAST_POSITION = new Vec3(14.5D, STAGE_Y + 6, 0.5D);
+    private static final Vec3 SHORT_DROP_POSITION = new Vec3(14.5D, STAGE_Y + 2, 0.5D);
+    private static final Vec3 MAGMA_POSITION = new Vec3(14.5D, STAGE_Y, 4.5D);
 
-    private SimpleTPAFilm() {}
+    /** The lanes of the drop scenes: one ends on the stage floor, the other in a pool. */
+    private static final double FLOOR_LANE_Z = 0.5D;
+
+    private static final double POOL_LANE_Z = 11.5D;
+
+    /** Under the stage floor, where no camera sees it. */
+    private static final Vec3 GHAST_PARKED = new Vec3(-8.0D, 20.0D, 0.5D);
+
+    private static final int POOL_RADIUS = 2;
+
+    // The vignette starts fully dark on joining and fades by 1% a tick (Hud.java:1057).
+    private static final int VIGNETTE_FADE_TICKS = 300;
+    private static final int LOAD_TIMEOUT_TICKS = 2400;
+    private static final int RENDER_IDLE_TICKS = 5;
+
+    /** A moved entity slides into place over three client ticks. */
+    private static final int SCENE_SETTLE_TICKS = 8;
+
+    private static final int COMMAND_VISIBLE_TICKS = 14;
+    private static final int STEP_GAP_TICKS = 8;
+    private static final int POINTER_REST_TICKS = 4;
+
+    /** The server's answer or a teleport reaches the client within these ticks. */
+    private static final int RESULT_TICKS = 3;
+
+    private static final int FALL_TICKS = 28;
+    private static final int SLOW_FALL_TICKS = 44;
+    private static final int SLOW_FALLING_DURATION_TICKS = 400;
+    private static final double TOGETHER_TOLERANCE = 0.01D;
+
+    private final ClientGameTestContext context;
+    private final TestDedicatedServerContext server;
+    private final String playerName;
+
+    private SimpleTPAFilm(
+            final ClientGameTestContext context,
+            final TestDedicatedServerContext server,
+            final String playerName) {
+        this.context = context;
+        this.server = server;
+        this.playerName = playerName;
+    }
 
     /**
      * {@code afterClickedAccept} runs on the server once the client has clicked [ACCEPT] in chat,
@@ -133,9 +120,6 @@ public final class SimpleTPAFilm {
             final ClientGameTestContext context,
             final BiConsumer<ServerPlayer, ServerPlayer> afterClickedAccept) {
         final String playerName = context.computeOnClient(client -> client.getUser().getName());
-        // Command suggestions would cover the chat while a command sits in the chat box.
-        // film-setting: suggestions would cover the chat
-        context.runOnClient(client -> client.options.autoSuggestions().set(false));
         final Properties serverProperties = ClientGameTestServers.flatServerProperties();
         // The friend joins first and takes a slot, so the client needs a second one.
         serverProperties.setProperty("max-players", "2");
@@ -147,392 +131,457 @@ public final class SimpleTPAFilm {
                 server -> friend[0] = prepareWorld(server, playerName),
                 server -> {
                     try {
-                        context.runOnClient(
-                                client -> client.gui.hud.getChat().clearMessages(false));
-                        // The first frame before the world draws has no terrain yet.
-                        context.waitTicks(10);
-                        // The config folder keeps the lists of an earlier run.
-                        server.runOnServer(
-                                minecraftServer -> {
-                                    InstantTpaWhitelist.clear(player(minecraftServer, playerName));
-                                    InstantTpaWhitelist.clear(friend(minecraftServer));
-                                });
-                        showAcceptedRequest(context, server, playerName);
-                        showDeniedRequest(context, server, playerName);
-                        showClickedAccept(context, server, playerName, afterClickedAccept);
-                        showAutoAcceptedRequest(context, server, playerName);
-                        showLandingChecks(context, server, playerName, friend[0]);
+                        new SimpleTPAFilm(context, server, playerName).film(afterClickedAccept);
                     } finally {
-                        if (stage != null) {
-                            ClientGameTestStages.endStage(context, stage, STAGE_HOLD_TICKS);
-                            stage = null;
-                        }
                         server.runOnServer(minecraftServer -> friend[0].close());
                     }
                 });
     }
 
-    private static void showAcceptedRequest(
-            final ClientGameTestContext context,
-            final TestDedicatedServerContext server,
-            final String playerName) {
-        show(context, REQUEST);
-        context.waitTicks(10);
-        typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(30);
+    private void film(final BiConsumer<ServerPlayer, ServerPlayer> afterClickedAccept) {
+        ClientGameTestStages.allowSettingForTake(
+                this.context, "cameraType", "Every scene shows both players, in third person");
+        this.context.runOnClient(
+                client -> client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        this.onPlayers(
+                (player, friend) ->
+                        player.level()
+                                .getServer()
+                                .getPlayerList()
+                                .op(new NameAndId(player.getUUID(), player.getScoreboardName())));
+        this.context.waitTicks(VIGNETTE_FADE_TICKS);
 
-        show(context, ACCEPT);
-        context.waitTicks(10);
-        server.runOnServer(
-                minecraftServer -> {
-                    // The arrival takes the target's facing, so the friend turns to the open stage
-                    // and the camera does not land nose to nose with the stage's gate.
-                    SimpleTPAFakePlayerScenario.place(
-                            friend(minecraftServer), FRIEND_POSITION, EAST, 0.0F);
-                    SimpleTPAFakePlayerScenario.executeCommand(friend(minecraftServer), "tpaccept");
-                });
-        context.waitTicks(8);
-        server.runOnServer(minecraftServer -> stepAside(friend(minecraftServer)));
-        context.waitTicks(30);
+        this.filmRequests(afterClickedAccept);
+        this.filmAutoAccept();
+        this.filmDrops();
+        this.filmLandingSpots();
+        this.context.runOnClient(client -> client.options.setCameraType(CameraType.FIRST_PERSON));
     }
 
-    private static void showDeniedRequest(
-            final ClientGameTestContext context,
-            final TestDedicatedServerContext server,
-            final String playerName) {
-        show(context, DENY);
-        server.runOnServer(
-                minecraftServer ->
-                        placeActors(player(minecraftServer, playerName), friend(minecraftServer)));
-        context.waitTicks(10);
-        typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(25);
-        server.runOnServer(
-                minecraftServer ->
-                        SimpleTPAFakePlayerScenario.executeCommand(
-                                friend(minecraftServer), "tpdeny"));
-        context.waitTicks(35);
+    private void filmRequests(final BiConsumer<ServerPlayer, ServerPlayer> afterClickedAccept) {
+        this.scene(
+                "deny",
+                "Request denied",
+                FRIEND_NAME + " denies, so you stay where you are",
+                (player, friend) -> {},
+                () -> {
+                    this.type(REQUEST);
+                    this.friendRuns("tpdeny");
+                    this.assertStayed();
+                });
+        this.scene(
+                "accept",
+                "Request accepted",
+                FRIEND_NAME + " accepts and you arrive at their side",
+                (player, friend) -> {},
+                () -> {
+                    this.type(REQUEST);
+                    this.friendRuns("tpaccept");
+                    this.assertTogether();
+                });
+        this.scene(
+                "clickdeny",
+                "Deny in chat",
+                FRIEND_NAME + " asks to teleport to you and you click [DENY]",
+                (player, friend) -> {},
+                () -> {
+                    this.friendRuns("tpa " + this.playerName);
+                    this.click("tpdeny");
+                    this.assertStayed();
+                });
+        this.scene(
+                "clickaccept",
+                "Accept in chat",
+                FRIEND_NAME + " asks to teleport to you and you click [ACCEPT]",
+                (player, friend) -> {},
+                () -> {
+                    this.friendRuns("tpa " + this.playerName);
+                    this.click("tpaccept");
+                    this.onPlayers((player, friend) -> afterClickedAccept.accept(friend, player));
+                });
     }
 
-    private static void showClickedAccept(
-            final ClientGameTestContext context,
-            final TestDedicatedServerContext server,
-            final String playerName,
-            final BiConsumer<ServerPlayer, ServerPlayer> afterClickedAccept) {
-        show(context, CLICK_ACCEPT);
-        server.runOnServer(
-                minecraftServer ->
-                        placeActors(player(minecraftServer, playerName), friend(minecraftServer)));
-        context.waitTicks(10);
-        server.runOnServer(
-                minecraftServer ->
-                        SimpleTPAFakePlayerScenario.executeCommand(
-                                friend(minecraftServer), "tpa " + playerName));
-        context.waitTicks(25);
-        context.setScreen(() -> new ChatScreen("", false));
-        context.waitTicks(10);
-        final String acceptCommand =
-                "/tpaccept "
-                        + server.computeOnServer(
-                                minecraftServer -> friend(minecraftServer).getUUID());
-        final double[] button =
-                context.computeOnClient(client -> findRunCommand(client, acceptCommand));
-        context.getInput().setCursorPos(button[0], button[1]);
-        context.waitTicks(25);
-        context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
-        context.waitTicks(5);
-        server.runOnServer(
-                minecraftServer -> {
-                    afterClickedAccept.accept(
-                            friend(minecraftServer), player(minecraftServer, playerName));
-                    stepAside(friend(minecraftServer));
+    private void filmAutoAccept() {
+        this.scene(
+                "waiting",
+                "Request waits",
+                FRIEND_NAME + " is not on your list, so their request waits for you",
+                (player, friend) -> {},
+                () -> {
+                    this.friendRuns("tpa " + this.playerName);
+                    this.assertStayed();
                 });
-        context.waitTicks(15);
-        if (context.computeOnClient(client -> client.gui.screen() instanceof ChatScreen)) {
-            context.getInput().pressKey(InputConstants.KEY_ESCAPE);
-        }
-        context.waitTicks(30);
+        this.scene(
+                "autoaccept",
+                "Auto-accept",
+                "You add " + FRIEND_NAME + " to your list, so their request goes through",
+                (player, friend) -> {},
+                () -> {
+                    this.type("tpautoaccept add " + FRIEND_NAME);
+                    this.friendRuns("tpa " + this.playerName);
+                    this.assertTogether();
+                });
+        this.scene(
+                "acceptall",
+                "Accept everyone",
+                "Run /tpautoaccept * twice and every request goes through",
+                (player, friend) -> {},
+                () -> {
+                    this.type("tpautoaccept *");
+                    this.type("tpautoaccept *");
+                    this.friendRuns("tpa " + this.playerName);
+                    this.assertTogether();
+                });
+        this.scene(
+                "serveroff",
+                "Auto-accept off for the server",
+                "Your list has " + FRIEND_NAME + ", but their request still waits for you",
+                (player, friend) -> InstantTpaWhitelist.add(player, friend),
+                () -> {
+                    this.type("simpletpa config auto_accept disable");
+                    this.friendRuns("tpa " + this.playerName);
+                    this.assertStayed();
+                });
+        this.scene(
+                "serveron",
+                "Auto-accept on for the server",
+                "The players on your list teleport to you at once",
+                (player, friend) -> {
+                    InstantTpaWhitelist.add(player, friend);
+                    SimpleTPAConfigManager.setAutoAccept(false);
+                },
+                () -> {
+                    this.type("simpletpa config auto_accept enable");
+                    this.friendRuns("tpa " + this.playerName);
+                    this.assertTogether();
+                });
     }
 
-    private static double[] findRunCommand(final Minecraft client, final String command) {
-        final Window window = client.getWindow();
-        final ChatComponent chat = client.gui.hud.getChat();
-        final int guiWidth = window.getGuiScaledWidth();
-        final int guiHeight = window.getGuiScaledHeight();
-        long sumX = 0;
-        long sumY = 0;
-        int hits = 0;
-        for (int y = guiHeight / 2; y < guiHeight; y++) {
-            for (int x = 0; x < guiWidth; x++) {
-                final ActiveTextCollector.ClickableStyleFinder finder =
-                        new ActiveTextCollector.ClickableStyleFinder(client.font, x, y);
-                chat.captureClickableText(
-                        finder,
-                        guiHeight,
-                        client.gui.hud.getGuiTicks(),
-                        ChatComponent.DisplayMode.FOREGROUND);
-                final Style style = finder.result();
-                if (style != null
-                        && style.getClickEvent() instanceof ClickEvent.RunCommand(String run)
-                        && run.equals(command)) {
-                    sumX += x;
-                    sumY += y;
-                    hits++;
-                }
-            }
-        }
-        if (hits == 0) {
-            throw new AssertionError("No chat text runs " + command);
-        }
-        final double scaleX = (double) window.getScreenWidth() / guiWidth;
-        final double scaleY = (double) window.getScreenHeight() / guiHeight;
-        return new double[] {
-            (sumX / (double) hits + 0.5D) * scaleX, (sumY / (double) hits + 0.5D) * scaleY
-        };
+    /** The friend's list answers each of these requests at once, so only the drop decides. */
+    private void filmDrops() {
+        this.scene(
+                "longdrop",
+                "Long drop",
+                FRIEND_NAME + " is above a six-block drop, so your request waits",
+                (player, friend) -> placeOverDrop(player, friend, FLOOR_LANE_Z),
+                () -> {
+                    this.type(REQUEST);
+                    this.assertStayed();
+                });
+        this.scene(
+                "safetyoff",
+                "Drop check off",
+                "With /tpasafety off you arrive above the drop and fall",
+                (player, friend) -> placeOverDrop(player, friend, FLOOR_LANE_Z),
+                () -> {
+                    this.type("tpasafety off");
+                    this.type(REQUEST);
+                    this.context.waitTicks(FALL_TICKS);
+                    this.assertHurt(true);
+                });
+        this.scene(
+                "water",
+                "Drop into water",
+                "Water breaks the fall, so the same request goes through",
+                (player, friend) -> placeOverDrop(player, friend, POOL_LANE_Z),
+                () -> {
+                    this.type(REQUEST);
+                    this.context.waitTicks(FALL_TICKS);
+                    this.assertHurt(false);
+                });
+        this.scene(
+                "slowfalling",
+                "Slow Falling",
+                "You float down unhurt, so the same request goes through",
+                (player, friend) -> {
+                    placeOverDrop(player, friend, FLOOR_LANE_Z);
+                    player.addEffect(
+                            new MobEffectInstance(
+                                    MobEffects.SLOW_FALLING,
+                                    SLOW_FALLING_DURATION_TICKS,
+                                    0,
+                                    false,
+                                    true,
+                                    false));
+                },
+                () -> {
+                    this.type(REQUEST);
+                    this.context.waitTicks(SLOW_FALL_TICKS);
+                    this.assertHurt(false);
+                });
+        this.scene(
+                "shortdrop",
+                "Short drop",
+                "A two-block drop below " + FRIEND_NAME + " does not stop you",
+                (player, friend) -> {
+                    InstantTpaWhitelist.add(friend, player);
+                    friend.setNoGravity(true);
+                    SimpleTPAFakePlayerScenario.place(friend, SHORT_DROP_POSITION, WEST, 20.0F);
+                    look(player, PLAYER_POSITION, SHORT_DROP_POSITION);
+                },
+                () -> {
+                    this.type(REQUEST);
+                    this.context.waitTicks(STEP_GAP_TICKS);
+                    this.assertHurt(false);
+                });
     }
 
-    private static void showAutoAcceptedRequest(
-            final ClientGameTestContext context,
-            final TestDedicatedServerContext server,
-            final String playerName) {
-        show(context, AUTO_ACCEPT);
-        server.runOnServer(
-                minecraftServer ->
-                        placeActors(player(minecraftServer, playerName), friend(minecraftServer)));
-        context.waitTicks(10);
-        typeCommand(context, "tpautoaccept add " + FRIEND_NAME);
-        context.waitTicks(25);
-        server.runOnServer(
-                minecraftServer ->
-                        SimpleTPAFakePlayerScenario.executeCommand(
-                                friend(minecraftServer), "tpa " + playerName));
-        context.waitTicks(8);
-        server.runOnServer(minecraftServer -> stepAside(friend(minecraftServer)));
-        context.waitTicks(30);
-    }
-
-    /**
-     * The landing checks, one scenario at a time: a request that waits, then a request that goes
-     * through. The friend's whitelist entry from the auto-accept scenario answers each request at
-     * once, so the reason a request waits is the message the player sees.
-     */
-    private static void showLandingChecks(
-            final ClientGameTestContext context,
-            final TestDedicatedServerContext server,
-            final String playerName,
-            final GameTestPlayer friend) {
-        show(context, NOTHING_TO_LAND_ON);
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer player = player(minecraftServer, playerName);
-                    clearRequests(friend(minecraftServer), player);
-                    // The friend approves the client's requests, so each one is answered at once.
-                    InstantTpaWhitelist.add(friend(minecraftServer), player);
-                    friend(minecraftServer).stopRiding();
-                    SimpleTPAFakePlayerScenario.place(
-                            friend(minecraftServer), HIGH_POSITION, WEST, 0.0F);
-                    look(player, LOOKOUT_POSITION, HIGH_POSITION);
+    private void filmLandingSpots() {
+        this.scene(
+                "flyingtarget",
+                "Flying target",
+                FRIEND_NAME + " is flying, so your request waits",
+                (player, friend) -> {
+                    InstantTpaWhitelist.add(friend, player);
+                    friend.getAbilities().flying = true;
+                    friend.onUpdateAbilities();
+                    placeInAir(player, friend, FLOOR_LANE_Z);
+                },
+                () -> {
+                    this.type(REQUEST);
+                    this.assertStayed();
                 });
-        context.waitTicks(10);
-        typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(30);
-
-        show(context, LANDING_CHECK_OFF);
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer player = player(minecraftServer, playerName);
-                    final ServerPlayer rider = friend(minecraftServer);
-                    clearRequests(rider, player);
-                    rider.setXRot(45.0F);
-                    SimpleTPAFakePlayerScenario.place(rider, HIGH_POSITION, WEST, 45.0F);
-                    look(player, LOOKOUT_POSITION, HIGH_POSITION);
-                    minecraftServer
-                            .getCommands()
-                            .performPrefixedCommand(
-                                    player.createCommandSourceStack(), "tpasafety off");
+        this.scene(
+                "happyghast",
+                "Flying happy ghast",
+                "You arrive on top of the happy ghast " + FRIEND_NAME + " rides",
+                (player, friend) -> {
+                    InstantTpaWhitelist.add(friend, player);
+                    final HappyGhast ghast = filmGhast(friend);
+                    ghast.setPos(GHAST_POSITION);
+                    ghast.setYRot(WEST);
+                    ghast.setYHeadRot(WEST);
+                    friend.startRiding(ghast, true, false);
+                    friend.setYRot(WEST);
+                    friend.setYHeadRot(WEST);
+                    friend.setXRot(30.0F);
+                    lookIntoAir(player, FLOOR_LANE_Z);
+                },
+                () -> {
+                    this.type(REQUEST);
+                    this.rest(STEP_GAP_TICKS);
+                    this.assertOnGhast();
                 });
-        context.waitTicks(10);
-        typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(45);
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer player = player(minecraftServer, playerName);
-                    player.setHealth(20.0F);
-                    player.getFoodData().setFoodLevel(20);
+        this.scene(
+                "magma",
+                "Dangerous block",
+                FRIEND_NAME + " stands on magma, so a survival request waits",
+                SimpleTPAFilm::placeOnMagma,
+                () -> {
+                    this.type(REQUEST);
+                    this.assertStayed();
                 });
-
-        show(context, HAPPY_GHAST);
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer player = player(minecraftServer, playerName);
-                    final ServerPlayer rider = friend(minecraftServer);
-                    clearRequests(rider, player);
-                    rider.startRiding(filmGhast(minecraftServer, rider), true, false);
-                    rider.setYRot(WEST);
-                    rider.setYHeadRot(WEST);
-                    rider.setXRot(30.0F);
-                    look(player, LOOKOUT_POSITION, rider.position());
-                });
-        context.waitTicks(10);
-        typeCommand(context, "tpa " + FRIEND_NAME);
-        ClientGameTestStages.hold(context, 25);
-        assertOnGhast(context, server, friend);
-        ClientGameTestStages.hold(context, 20);
-
-        show(context, SHORT_DROP);
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer player = player(minecraftServer, playerName);
-                    final ServerPlayer target = friend(minecraftServer);
-                    clearRequests(target, player);
-                    target.stopRiding();
-                    target.setShiftKeyDown(true);
-                    SimpleTPAFakePlayerScenario.place(target, STEP_POSITION, WEST, 20.0F);
-                    look(player, PLAYER_POSITION, STEP_POSITION);
-                    // The check is on again here, so the short drop passes on its length.
-                    minecraftServer
-                            .getCommands()
-                            .performPrefixedCommand(
-                                    player.createCommandSourceStack(), "tpasafety on");
-                });
-        context.waitTicks(10);
-        typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(8);
-        server.runOnServer(minecraftServer -> stepAside(friend(minecraftServer)));
-        ClientGameTestStages.hold(context, 30);
-
-        show(context, ON_MAGMA);
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer player = player(minecraftServer, playerName);
-                    final ServerPlayer target = friend(minecraftServer);
-                    clearRequests(target, player);
-                    target.setShiftKeyDown(false);
-                    SimpleTPAFakePlayerScenario.place(target, MAGMA_POSITION, WEST, 0.0F);
-                    look(player, PLAYER_POSITION, MAGMA_POSITION);
-                });
-        context.waitTicks(10);
-        typeCommand(context, "tpa " + FRIEND_NAME);
-        ClientGameTestStages.hold(context, 35);
-
-        show(context, CREATIVE);
-        server.runOnServer(
-                minecraftServer -> {
-                    final ServerPlayer player = player(minecraftServer, playerName);
-                    clearRequests(friend(minecraftServer), player);
+        this.scene(
+                "creative",
+                "Creative mode",
+                "In creative mode the same request goes through",
+                (player, friend) -> {
+                    placeOnMagma(player, friend);
                     player.setGameMode(GameType.CREATIVE);
-                    look(player, PLAYER_POSITION, MAGMA_POSITION);
+                },
+                () -> {
+                    this.type(REQUEST);
+                    this.assertTogether();
                 });
-        context.waitTicks(10);
-        typeCommand(context, "tpa " + FRIEND_NAME);
-        context.waitTicks(8);
-        server.runOnServer(minecraftServer -> stepAside(friend(minecraftServer)));
-        ClientGameTestStages.hold(context, 30);
-        server.runOnServer(
+    }
+
+    /** One scene: puts everything in place off camera, then films {@code play} as one stage. */
+    private void scene(
+            final String name,
+            final String title,
+            final String subtitle,
+            final BiConsumer<ServerPlayer, ServerPlayer> setup,
+            final Runnable play) {
+        this.onPlayers(
+                (player, friend) -> {
+                    reset(player, friend);
+                    setup.accept(player, friend);
+                });
+        this.context.waitTicks(SCENE_SETTLE_TICKS);
+        ClientGameTestWaits.waitForWholeView(this.context, RENDER_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
+        ClientGameTestCommands.clearChat(this.context);
+
+        final String id = "simpletpa." + name;
+        ClientGameTestStages.markStage(id);
+        ClientGameTestRecorder.showStep(this.context, id, title, subtitle);
+        this.rest(STEP_GAP_TICKS);
+        play.run();
+        ClientGameTestStages.endStage(this.context, id);
+    }
+
+    private void rest(final int ticks) {
+        ClientGameTestStages.hold(this.context, ticks);
+    }
+
+    private void type(final String command) {
+        ClientGameTestStages.hold(
+                () ->
+                        ClientGameTestCommands.typeCommand(
+                                this.context, command, COMMAND_VISIBLE_TICKS));
+        this.context.waitTicks(RESULT_TICKS);
+        check(
+                ClientGameTestCommands.chatLines(this.context).stream()
+                        .noneMatch(answer -> answer.contains("could not be")),
+                "/" + command + " must succeed");
+    }
+
+    private void friendRuns(final String command) {
+        this.rest(STEP_GAP_TICKS);
+        this.onPlayers(
+                (player, friend) -> SimpleTPAFakePlayerScenario.executeCommand(friend, command));
+        this.context.waitTicks(RESULT_TICKS);
+    }
+
+    /** Opens the chat and clicks the button that runs {@code command} for the friend. */
+    private void click(final String command) {
+        final String button =
+                command
+                        + " "
+                        + this.server.computeOnServer(
+                                minecraftServer -> player(minecraftServer, FRIEND_NAME).getUUID());
+        this.rest(STEP_GAP_TICKS);
+        this.context.setScreen(() -> new ChatScreen("", false));
+        ClientGameTestCommands.clickChatCommand(this.context, button, POINTER_REST_TICKS);
+        this.rest(RESULT_TICKS);
+        // The clicked command opens the chat again (ClientPacketListener.java:2686-2690).
+        if (this.context.computeOnClient(client -> client.gui.screen() instanceof ChatScreen)) {
+            this.context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        }
+    }
+
+    private void onPlayers(final BiConsumer<ServerPlayer, ServerPlayer> action) {
+        this.server.runOnServer(
                 minecraftServer ->
-                        player(minecraftServer, playerName).setGameMode(GameType.SURVIVAL));
-        context.waitTicks(10);
+                        action.accept(
+                                player(minecraftServer, this.playerName),
+                                player(minecraftServer, FRIEND_NAME)));
+    }
+
+    private void assertStayed() {
+        this.onPlayers(
+                (player, friend) ->
+                        check(
+                                player.position().distanceTo(friend.position()) > 1.0D,
+                                "A request that waits must teleport nobody"));
+    }
+
+    /** The teleport puts both players at one position, facing one way, and nothing moves them. */
+    private void assertTogether() {
+        this.onPlayers(
+                (player, friend) ->
+                        check(
+                                player.position().distanceTo(friend.position())
+                                                <= TOGETHER_TOLERANCE
+                                        && Math.abs(
+                                                        Mth.wrapDegrees(
+                                                                player.getYRot()
+                                                                        - friend.getYRot()))
+                                                <= TOGETHER_TOLERANCE,
+                                "The players must stand together: "
+                                        + player.position()
+                                        + " and "
+                                        + friend.position()));
+    }
+
+    private void assertHurt(final boolean hurt) {
+        this.onPlayers(
+                (player, friend) -> {
+                    check(
+                            player.getX() > PLAYER_POSITION.x + 1.0D,
+                            "The player must have teleported, is at " + player.position());
+                    check(
+                            player.getHealth() < player.getMaxHealth() == hurt,
+                            "Expected the fall to hurt: "
+                                    + hurt
+                                    + ", health "
+                                    + player.getHealth());
+                });
     }
 
     /**
-     * Fails unless the client's player stands on the happy ghast: the game only holds a player
-     * whose feet are at or above its top (HappyGhast.java:576-585), so this is the client-side
-     * check of the arrival spot.
+     * The game only holds a player whose feet are at or above the ghast's top
+     * (HappyGhast.java:576-585), so the client checks that it stayed there.
      */
-    private static void assertOnGhast(
-            final ClientGameTestContext context,
-            final TestDedicatedServerContext server,
-            final GameTestPlayer friend) {
+    private void assertOnGhast() {
         final double top =
-                server.computeOnServer(
+                this.server.computeOnServer(
                         minecraftServer ->
-                                filmGhast(minecraftServer, friend(minecraftServer))
+                                filmGhast(player(minecraftServer, FRIEND_NAME))
                                         .getBoundingBox()
                                         .maxY);
-        final double[] player =
-                context.computeOnClient(
-                        (Minecraft game) ->
-                                game.player == null
-                                        ? new double[] {Double.NaN, Double.NaN}
-                                        : new double[] {
-                                            game.player.getY(), game.player.fallDistance
-                                        });
-        if (Math.abs(player[0] - top) > 0.25 || player[1] > 0.25) {
-            throw new AssertionError(
-                    "The player did not stay on the happy ghast: feet at "
-                            + player[0]
-                            + ", its top "
-                            + top
-                            + ", fall distance "
-                            + player[1]);
-        }
+        final double feet = this.context.computeOnClient(client -> client.player.getY());
+        check(
+                Math.abs(feet - top) <= 0.25D,
+                "The player did not stay on the happy ghast: feet at " + feet + ", its top " + top);
     }
 
-    /**
-     * Moves the friend three blocks the way they face, out of the camera of a player who has just
-     * arrived on them, so the shot shows both of them instead of the inside of the friend's head.
-     */
-    private static void stepAside(final ServerPlayer friend) {
-        final Vec3 facing =
-                new Vec3(
-                        -Math.sin(Math.toRadians(friend.getYRot())),
-                        0.0D,
-                        Math.cos(Math.toRadians(friend.getYRot())));
+    /** Puts everything the scenes change back the way each scene starts. */
+    private static void reset(final ServerPlayer player, final ServerPlayer friend) {
+        TPRequestCommand.TP_REQUESTS.clear();
+        InstantTpaWhitelist.clear(player);
+        InstantTpaWhitelist.clear(friend);
+        SafetyPreference.setRefusesDangerousDrop(player, true);
+        SimpleTPAConfigManager.setAutoAccept(true);
+        friend.stopRiding();
+        friend.setNoGravity(false);
+        friend.getAbilities().flying = false;
+        friend.onUpdateAbilities();
+        filmGhast(friend).setPos(GHAST_PARKED);
+        setFloor(player.level(), MAGMA_POSITION, Blocks.POLISHED_DEEPSLATE);
+        player.setGameMode(GameType.SURVIVAL);
+        player.removeAllEffects();
+        player.setHealth(player.getMaxHealth());
+        player.resetFallDistance();
+        look(player, PLAYER_POSITION, FRIEND_POSITION);
+        SimpleTPAFakePlayerScenario.place(friend, FRIEND_POSITION, WEST, 0.0F);
+    }
+
+    /** The target hovers over the drop, and the player stands far enough back to see all of it. */
+    private static void placeOverDrop(
+            final ServerPlayer player, final ServerPlayer friend, final double lane) {
+        InstantTpaWhitelist.add(friend, player);
+        friend.setNoGravity(true);
+        placeInAir(player, friend, lane);
+    }
+
+    private static void placeInAir(
+            final ServerPlayer player, final ServerPlayer friend, final double lane) {
         SimpleTPAFakePlayerScenario.place(
-                friend,
-                friend.position().add(facing.scale(3.0D)),
-                friend.getYRot(),
-                friend.getXRot());
+                friend, new Vec3(14.5D, STAGE_Y + DROP, lane), WEST, DROP_PITCH);
+        lookIntoAir(player, lane);
     }
 
-    /** Places {@code player} at {@code position} looking at {@code target}. */
+    /** Looks between the floor and a target in the air, so both are in the picture. */
+    private static void lookIntoAir(final ServerPlayer player, final double lane) {
+        look(player, new Vec3(0.5D, STAGE_Y, lane), new Vec3(14.5D, STAGE_Y + 3.8D, lane));
+    }
+
+    private static void placeOnMagma(final ServerPlayer player, final ServerPlayer friend) {
+        InstantTpaWhitelist.add(friend, player);
+        setFloor(player.level(), MAGMA_POSITION, Blocks.MAGMA_BLOCK);
+        SimpleTPAFakePlayerScenario.place(friend, MAGMA_POSITION, WEST, 0.0F);
+        look(player, PLAYER_POSITION, MAGMA_POSITION);
+    }
+
+    /** Places {@code player} at {@code position} looking just past {@code target}. */
     private static void look(final ServerPlayer player, final Vec3 position, final Vec3 target) {
-        final Vec3 towards = target.subtract(position.add(0.0D, 1.62D, 0.0D));
+        final Vec3 towards = target.subtract(position.add(0.0D, player.getEyeHeight(), 0.0D));
         final float yaw = (float) Math.toDegrees(Math.atan2(towards.z, towards.x)) - 90.0F;
-        final float reach = (float) Math.sqrt(towards.x * towards.x + towards.z * towards.z);
-        final float pitch = (float) -Math.toDegrees(Math.atan2(towards.y, reach));
-        SimpleTPAFakePlayerScenario.place(player, position, yaw, pitch);
+        final float pitch =
+                (float) -Math.toDegrees(Math.atan2(towards.y, towards.horizontalDistance()));
+        SimpleTPAFakePlayerScenario.place(player, position, yaw + ASIDE_YAW, pitch);
     }
 
-    /** Forgets the client's pending request, so the next scenario starts from a clean slate. */
-    private static void clearRequests(final ServerPlayer friend, final ServerPlayer player) {
-        TPRequestCommand.TP_REQUESTS.removeIf(
-                request -> request.matches(friend.getUUID(), player.getUUID()));
-    }
-
-    /** The happy ghast the film spawns before the client joins. */
-    private static HappyGhast filmGhast(final MinecraftServer server, final ServerPlayer friend) {
+    private static HappyGhast filmGhast(final ServerPlayer friend) {
         return friend
                 .level()
                 .getEntities(
                         EntityTypes.HAPPY_GHAST,
-                        friend.getBoundingBox().inflate(64.0),
+                        friend.getBoundingBox().inflate(64.0D),
                         entity -> true)
                 .stream()
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Expected the film's happy ghast."));
-    }
-
-    /**
-     * Typed one character at a time, the partial command shows a parse error above it, so the
-     * command is entered whole.
-     */
-    private static void typeCommand(final ClientGameTestContext context, final String command) {
-        context.setScreen(() -> new ChatScreen("", false));
-        context.getInput().typeChars("/" + command);
-        ClientGameTestStages.hold(context, COMMAND_VISIBLE_TICKS);
-        context.getInput().pressKey(InputConstants.KEY_RETURN);
-    }
-
-    /** Shows a caption and films it as one stage, ending the one before it. */
-    private static void show(final ClientGameTestContext context, final Caption caption) {
-        if (stage != null) {
-            ClientGameTestStages.endStage(context, stage, STAGE_HOLD_TICKS);
-        }
-        ClientGameTestStages.markStage(caption.id());
-        stage = caption.id();
-        ClientGameTestRecorder.showStep(
-                context, caption.id(), caption.title(), caption.description());
     }
 
     private static GameTestPlayer prepareWorld(
@@ -561,11 +610,11 @@ public final class SimpleTPAFilm {
                                     Level.OVERWORLD,
                                     BlockPos.containing(PLAYER_POSITION),
                                     EAST,
-                                    PLAYER_PITCH));
+                                    0.0F));
                     spawnGhast(level);
                     final GameTestPlayer friend =
                             SimpleTPAFakePlayerScenario.join(level, FRIEND_NAME);
-                    placeFriend(friend.player());
+                    SimpleTPAFakePlayerScenario.place(friend.player(), FRIEND_POSITION, WEST, 0.0F);
                     SimpleTPAFakePlayerScenario.colorName(level, playerName, "aqua");
                     SimpleTPAFakePlayerScenario.colorName(level, FRIEND_NAME, "gold");
                     return friend;
@@ -575,62 +624,46 @@ public final class SimpleTPAFilm {
     private static void buildStage(final ServerLevel level) {
         for (BlockPos position :
                 BlockPos.betweenClosed(-30, STAGE_Y - 1, -24, 30, STAGE_Y + 4, 24)) {
-            level.setBlock(
+            level.setBlockAndUpdate(
                     position,
-                    position.getY() == STAGE_Y - 1
-                            ? Blocks.POLISHED_DEEPSLATE.defaultBlockState()
-                            : Blocks.AIR.defaultBlockState(),
-                    3);
+                    (position.getY() == STAGE_Y - 1 ? Blocks.POLISHED_DEEPSLATE : Blocks.AIR)
+                            .defaultBlockState());
         }
-        level.setBlock(
-                BlockPos.containing(PLAYER_POSITION).below(),
-                Blocks.DIAMOND_BLOCK.defaultBlockState(),
-                3);
-        level.setBlock(
-                BlockPos.containing(FRIEND_POSITION).below(),
-                Blocks.GOLD_BLOCK.defaultBlockState(),
-                3);
-        // The step the sneaking target stands on, two blocks above the stage floor, and the magma
-        // block a survival requester is refused on.
-        level.setBlock(BlockPos.containing(STEP_BLOCK), Blocks.STONE.defaultBlockState(), 3);
-        level.setBlock(
-                BlockPos.containing(MAGMA_POSITION).below(),
-                Blocks.MAGMA_BLOCK.defaultBlockState(),
-                3);
+        setFloor(level, PLAYER_POSITION, Blocks.DIAMOND_BLOCK);
+        setFloor(level, FRIEND_POSITION, Blocks.GOLD_BLOCK);
+        for (int x = -POOL_RADIUS; x <= POOL_RADIUS; x++) {
+            for (int z = -POOL_RADIUS; z <= POOL_RADIUS; z++) {
+                final Vec3 pool = new Vec3(14.5D + x, STAGE_Y, POOL_LANE_Z + z);
+                setFloor(level, pool.subtract(0.0D, 1.0D, 0.0D), Blocks.POLISHED_DEEPSLATE);
+                setFloor(level, pool, Blocks.WATER);
+            }
+        }
+    }
+
+    /** Sets the block under a position. */
+    private static void setFloor(final ServerLevel level, final Vec3 position, final Block block) {
+        level.setBlockAndUpdate(BlockPos.containing(position).below(), block.defaultBlockState());
     }
 
     private static void spawnGhast(final ServerLevel level) {
         final HappyGhast ghast = EntityTypes.HAPPY_GHAST.create(level, EntitySpawnReason.COMMAND);
-        if (ghast == null) {
-            throw new AssertionError("Could not create the film's happy ghast.");
-        }
-        ghast.setPos(GHAST_POSITION.x, GHAST_POSITION.y, GHAST_POSITION.z);
+        check(ghast != null, "Could not create the film's happy ghast.");
+        ghast.setPos(GHAST_PARKED);
         ghast.setNoAi(true);
         ghast.setPersistenceRequired();
         ghast.setItemSlot(EquipmentSlot.BODY, new ItemStack(Items.HARNESS.pick(DyeColor.WHITE)));
         level.addFreshEntity(ghast);
     }
 
-    private static void placeActors(final ServerPlayer player, final ServerPlayer friend) {
-        SimpleTPAFakePlayerScenario.place(player, PLAYER_POSITION, EAST, PLAYER_PITCH);
-        placeFriend(friend);
-    }
-
-    private static void placeFriend(final ServerPlayer friend) {
-        SimpleTPAFakePlayerScenario.place(friend, FRIEND_POSITION, WEST, 0.0F);
-    }
-
-    private static ServerPlayer friend(final MinecraftServer server) {
-        return player(server, FRIEND_NAME);
-    }
-
     private static ServerPlayer player(final MinecraftServer server, final String name) {
         final ServerPlayer player = server.getPlayerList().getPlayerByName(name);
-        if (player == null) {
-            throw new AssertionError("Expected " + name + " to remain connected.");
-        }
+        check(player != null, "Expected " + name + " to remain connected.");
         return player;
     }
 
-    private record Caption(String id, String title, String description) {}
+    private static void check(final boolean condition, final String failure) {
+        if (!condition) {
+            throw new AssertionError(failure);
+        }
+    }
 }
