@@ -77,8 +77,7 @@ public final class SimpleTPAConfigCommand {
         if (player == null) {
             // A function is compiled without a server, at the level that server.properties gives
             // functions, which can be the console's (ServerFunctionLibrary.java:84).
-            return source.getServer() != null
-                    && Commands.LEVEL_OWNERS.check(source.permissions());
+            return source.getServer() != null && Commands.LEVEL_OWNERS.check(source.permissions());
         }
         return source.withSource(player.commandSource()) == source
                 && (Commands.LEVEL_GAMEMASTERS.check(source.permissions())

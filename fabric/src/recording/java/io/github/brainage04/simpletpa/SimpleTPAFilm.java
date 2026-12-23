@@ -71,8 +71,10 @@ public final class SimpleTPAFilm {
 
     private static final Vec3 PLAYER_POSITION = new Vec3(9.5D, STAGE_Y, 0.5D);
     private static final Vec3 FRIEND_POSITION = new Vec3(14.5D, STAGE_Y, 0.5D);
+
     /** Far enough from the chunk's edges for its outer seats to be in the same chunk. */
     private static final Vec3 GHAST_POSITION = new Vec3(12.5D, STAGE_Y + 6, 4.5D);
+
     private static final Vec3 SHORT_DROP_POSITION = new Vec3(14.5D, STAGE_Y + 2, 0.5D);
     private static final Vec3 MAGMA_POSITION = new Vec3(14.5D, STAGE_Y, 4.5D);
 

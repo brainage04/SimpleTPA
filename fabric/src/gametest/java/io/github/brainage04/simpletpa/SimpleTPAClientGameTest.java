@@ -53,20 +53,27 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
         checkConfig(server, guest.createCommandSourceStack(), false, "LAN guest");
         checkConfig(server, block, false, "command block");
         checkConfig(server, block.withEntity(owner), false, "command block executing as owner");
-        checkConfig(server, server.getFunctions().getGameLoopSender().withEntity(owner), false, "function");
         checkConfig(
-                server, FunctionCommand.modifySenderForExecution(owner.createCommandSourceStack()),
+                server,
+                server.getFunctions().getGameLoopSender().withEntity(owner),
+                false,
+                "function");
+        checkConfig(
+                server,
+                FunctionCommand.modifySenderForExecution(owner.createCommandSourceStack()),
                 false,
                 "function called by owner");
         final CommandSourceStack operator =
                 guest.createCommandSourceStack().withPermission(LevelBasedPermissionSet.GAMEMASTER);
         checkConfig(server, operator, true, "level 2 operator");
         checkConfig(
-                server, guest.createCommandSourceStack().withPermission(LevelBasedPermissionSet.MODERATOR),
+                server,
+                guest.createCommandSourceStack().withPermission(LevelBasedPermissionSet.MODERATOR),
                 false,
                 "level 1 operator");
         checkConfig(
-                server, FunctionCommand.modifySenderForExecution(operator),
+                server,
+                FunctionCommand.modifySenderForExecution(operator),
                 false,
                 "function called by operator");
         checkConfig(server, server.createCommandSourceStack(), true, "console");
@@ -131,42 +138,45 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
                         .computeOnServer(
                                 server ->
                                         server.overworld()
-                                                .isPositionEntityTicking(
-                                                        BlockPos.containing(far)));
+                                                .isPositionEntityTicking(BlockPos.containing(far)));
                 tick++) {
             if (tick > 600) {
                 throw new AssertionError("The far chunk never became active.");
             }
             context.waitTick();
         }
-        final HappyGhast farGhast = world.getServer()
-                .computeOnServer(
-                        server -> {
-                            final HappyGhast ghast =
-                                    EntityTypes.HAPPY_GHAST.create(
-                                            server.overworld(), EntitySpawnReason.COMMAND);
-                            ghast.setNoAi(true);
-                            ghast.setPos(far);
-                            // Without a harness the ghast throws its riders off.
-                            ghast.setItemSlot(
-                                    EquipmentSlot.BODY,
-                                    new ItemStack(Items.HARNESS.pick(DyeColor.WHITE)));
-                            server.overworld().addFreshEntity(ghast);
-                            friend.player().startRiding(ghast, true, false);
-                            final ServerPlayer owner =
-                                    server.getPlayerList().getPlayers().getFirst();
-                            InstantTpaWhitelist.add(friend.player(), owner);
-                            server.getCommands()
-                                    .performPrefixedCommand(
-                                            owner.createCommandSourceStack(), "tpa farFriend");
-                            return ghast;
-                        });
+        final HappyGhast farGhast =
+                world.getServer()
+                        .computeOnServer(
+                                server -> {
+                                    final HappyGhast ghast =
+                                            EntityTypes.HAPPY_GHAST.create(
+                                                    server.overworld(), EntitySpawnReason.COMMAND);
+                                    ghast.setNoAi(true);
+                                    ghast.setPos(far);
+                                    // Without a harness the ghast throws its riders off.
+                                    ghast.setItemSlot(
+                                            EquipmentSlot.BODY,
+                                            new ItemStack(Items.HARNESS.pick(DyeColor.WHITE)));
+                                    server.overworld().addFreshEntity(ghast);
+                                    friend.player().startRiding(ghast, true, false);
+                                    final ServerPlayer owner =
+                                            server.getPlayerList().getPlayers().getFirst();
+                                    InstantTpaWhitelist.add(friend.player(), owner);
+                                    server.getCommands()
+                                            .performPrefixedCommand(
+                                                    owner.createCommandSourceStack(),
+                                                    "tpa farFriend");
+                                    return ghast;
+                                });
         context.waitFor(client -> client.player.getVehicle() instanceof HappyGhast, 200);
         context.waitTicks(20);
         context.runOnClient(
                 client -> {
                     if (!(client.player.getVehicle() instanceof HappyGhast)) {
-                        throw new AssertionError("The client fell off the ghast's free seat, ghast removed: " + farGhast.getRemovalReason());
+                        throw new AssertionError(
+                                "The client fell off the ghast's free seat, ghast removed: "
+                                        + farGhast.getRemovalReason());
                     }
                 });
         world.getServer().runOnServer(server -> friend.close());
