@@ -3,6 +3,7 @@ package io.github.brainage04.simpletpa;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestPlayerActions;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
@@ -20,6 +21,7 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -118,6 +120,7 @@ public final class SimpleTPAFilm {
     /** With the ticks an answer takes to arrive, half a second. */
     private static final int RESULT_VISIBLE_TICKS = 3;
 
+    private static final int LOOK_ACROSS_TICKS = 12;
     private static final int FALL_TICKS = 12;
     private static final int STAY_ON_GHAST_TICKS = 25;
     private static final int SHORT_FALL_TICKS = 6;
@@ -389,6 +392,9 @@ public final class SimpleTPAFilm {
                 (player, friend) -> placeInBoat(player, friend, 0),
                 () -> {
                     this.type(REQUEST);
+                    // From straight behind, the player hides the friend in front.
+                    ClientGameTestPlayerActions.turnTowards(
+                            this.context, BOAT_POSITION.add(-3.0D, 0.0D, 4.0D), LOOK_ACROSS_TICKS);
                     this.assertRiding(true);
                 });
         this.scene(
@@ -478,6 +484,9 @@ public final class SimpleTPAFilm {
         this.context.waitTicks(SCENE_SETTLE_TICKS);
         ClientGameTestWaits.waitForWholeView(this.context, RENDER_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
         ClientGameTestCommands.clearChat(this.context);
+        // The hint on how to dismount outlasts the scene with the ride (Hud.java:1226).
+        this.context.runOnClient(
+                client -> client.gui.hud.setOverlayMessage(Component.empty(), false));
 
         final String id = "simpletpa." + name;
         ClientGameTestStages.markStage(id);
