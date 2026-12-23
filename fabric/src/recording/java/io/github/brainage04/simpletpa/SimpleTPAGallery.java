@@ -34,12 +34,10 @@ import net.minecraft.world.phys.Vec3;
 @SuppressWarnings("UnstableApiUsage") // Fabric marks its client GameTest API experimental
 public final class SimpleTPAGallery implements FabricClientGameTest {
     // The places are picked for the clearing-frozen-peak-ring world in gallery-worlds.json.
-    private static final GalleryView PLAINS =
-            new GalleryView(104.5D, 93.0D, 0.5D, -16.0F, 7.0F);
+    private static final GalleryView PLAINS = new GalleryView(104.5D, 93.0D, 0.5D, -16.0F, 7.0F);
     private static final GalleryView PLAINS_FRIEND =
             new GalleryView(104.5D, 92.0D, 7.5D, -180.0F, 0.0F);
-    private static final GalleryView TAIGA =
-            new GalleryView(512.5D, 71.0D, 920.5D, 74.0F, 7.0F);
+    private static final GalleryView TAIGA = new GalleryView(512.5D, 71.0D, 920.5D, 74.0F, 7.0F);
     private static final GalleryView TAIGA_FRIEND =
             new GalleryView(506.5D, 72.0D, 920.5D, -90.0F, 0.0F);
     private static final GalleryView BADLANDS =
@@ -103,7 +101,13 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     private void takePictures(final NaturalGallery session) {
         gallery = session;
         if (gallery.wants("01-tpa-request")) {
-            visit("Deluxe_Dave", PLAINS, PLAINS_FRIEND, plainsKit(), Kits.PLAINS_FRIEND_KIT, this::accept);
+            visit(
+                    "Deluxe_Dave",
+                    PLAINS,
+                    PLAINS_FRIEND,
+                    plainsKit(),
+                    Kits.PLAINS_FRIEND_KIT,
+                    this::accept);
         }
         if (gallery.wants("03-tpdeny-declined")) {
             gallery.onServer(viewer -> clearTrees(viewer.level()));
