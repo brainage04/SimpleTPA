@@ -868,9 +868,10 @@ public final class SimpleTPAGameTests {
                                         fail(helper, "the seats are not apart");
                                         return;
                                     }
+                                    final BlockPos ownEyes =
+                                            BlockPos.containing(from.getEyePosition());
                                     from.stopRiding();
                                     from.setPos(start);
-                                    pig.setPos(start);
                                     from.startRiding(pig, true, false);
                                     // Lava at the feet or stone at the eyes of the own seat hurts;
                                     // stone at the feet or in the target's seat does not.
@@ -878,11 +879,12 @@ public final class SimpleTPAGameTests {
                                             List.of(
                                                     new Obstacle(Blocks.LAVA, ownSeat, true),
                                                     new Obstacle(
-                                                            Blocks.STONE, ownSeat.above(), true),
+                                                            Blocks.STONE, ownEyes, true),
                                                     new Obstacle(Blocks.STONE, ownSeat, false),
                                                     new Obstacle(
                                                             Blocks.STONE,
-                                                            to.blockPosition().above(),
+                                                            BlockPos.containing(
+                                                                    to.getEyePosition()),
                                                             false))) {
                                         final ServerLevel level = helper.getLevel();
                                         level.setBlockAndUpdate(
