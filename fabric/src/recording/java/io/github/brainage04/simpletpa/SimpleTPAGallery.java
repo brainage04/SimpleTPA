@@ -99,9 +99,9 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
     }
 
     private void takePictures(final NaturalGallery session) {
-        gallery = session;
-        if (gallery.wants("01-tpa-request")) {
-            visit(
+        this.gallery = session;
+        if (this.gallery.wants("01-tpa-request")) {
+            this.visit(
                     "Deluxe_Dave",
                     PLAINS,
                     PLAINS_FRIEND,
@@ -109,12 +109,18 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     Kits.PLAINS_FRIEND_KIT,
                     this::accept);
         }
-        if (gallery.wants("03-tpdeny-declined")) {
-            gallery.onServer(viewer -> clearTrees(viewer.level()));
-            visit("Hyeoni777", TAIGA, TAIGA_FRIEND, taigaKit(), Kits.TAIGA_FRIEND_KIT, this::deny);
+        if (this.gallery.wants("03-tpdeny-declined")) {
+            this.gallery.onServer(viewer -> clearTrees(viewer.level()));
+            this.visit(
+                    "Hyeoni777",
+                    TAIGA,
+                    TAIGA_FRIEND,
+                    taigaKit(),
+                    Kits.TAIGA_FRIEND_KIT,
+                    this::deny);
         }
-        if (gallery.wants("04-auto-accept-whitelist")) {
-            visit(
+        if (this.gallery.wants("04-auto-accept-whitelist")) {
+            this.visit(
                     "NineTailDemonFox",
                     BADLANDS,
                     BADLANDS_FRIEND,
@@ -122,8 +128,8 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     Kits.BADLANDS_FRIEND_KIT,
                     this::autoAccept);
         }
-        if (gallery.wants("05-landing-safety-blocked")) {
-            visit(
+        if (this.gallery.wants("05-landing-safety-blocked")) {
+            this.visit(
                     "GodsBoomm",
                     LAVA_LAKE,
                     LAVA_LAKE_FRIEND,
@@ -154,69 +160,72 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
             final GalleryKit friendKit,
             final Consumer<ServerPlayer> pictures) {
         final ServerPlayer friend =
-                gallery.join(List.of(gallery.roster().friend(friendName))).getFirst().player();
-        gallery.onServer(
+                this.gallery
+                        .join(List.of(this.gallery.roster().friend(friendName)))
+                        .getFirst()
+                        .player();
+        this.gallery.onServer(
                 viewer -> {
                     kit.equip(viewer);
                     view.place(viewer);
                     friendKit.equip(friend);
                     friendView.place(friend);
                 });
-        gallery.look(view, CameraType.THIRD_PERSON_BACK);
-        gallery.waitForHands();
-        gallery.settle();
-        gallery.context().waitTicks(ITEM_NAME_TICKS);
-        ClientGameTestCommands.clearChat(gallery.context());
+        this.gallery.look(view, CameraType.THIRD_PERSON_BACK);
+        this.gallery.waitForHands();
+        this.gallery.settle();
+        this.gallery.context().waitTicks(ITEM_NAME_TICKS);
+        ClientGameTestCommands.clearChat(this.gallery.context());
         try {
             pictures.accept(friend);
         } finally {
-            gallery.onServer(
+            this.gallery.onServer(
                     viewer -> {
                         InstantTpaWhitelist.clear(viewer);
                         InstantTpaWhitelist.clear(friend);
                         TPRequestCommand.TP_REQUESTS.clear();
                     });
-            gallery.dismissBots();
+            this.gallery.dismissBots();
         }
     }
 
     private void accept(final ServerPlayer friend) {
-        request(friend);
-        gallery.capture("01-tpa-request");
-        answer(friend, "/tpaccept ", "You accepted ");
-        waitForArrival(friend);
-        gallery.capture("02-click-accept-arrival");
+        this.request(friend);
+        this.gallery.capture("01-tpa-request");
+        this.answer(friend, "/tpaccept ", "You accepted ");
+        this.waitForArrival(friend);
+        this.gallery.capture("02-click-accept-arrival");
     }
 
     private void deny(final ServerPlayer friend) {
         final Vec3 before = friend.position();
-        request(friend);
-        answer(friend, "/tpdeny ", "You denied ");
-        gallery.context().waitTicks(CLOSE_TICKS);
+        this.request(friend);
+        this.answer(friend, "/tpdeny ", "You denied ");
+        this.gallery.context().waitTicks(CLOSE_TICKS);
         requireStill(friend, before);
-        gallery.capture("03-tpdeny-declined");
+        this.gallery.capture("03-tpdeny-declined");
     }
 
     private void autoAccept(final ServerPlayer friend) {
         final String name = friend.getScoreboardName();
-        gallery.onServer(
+        this.gallery.onServer(
                 viewer -> {
                     InstantTpaWhitelist.clear(viewer);
                     run(viewer, "tpautoaccept add " + name);
                     run(friend, "tpa " + viewer.getScoreboardName());
                 });
         ClientGameTestCommands.awaitChat(
-                gallery.context(),
+                this.gallery.context(),
                 name + " can now instantly teleport to you",
                 name + " has teleported to you.");
-        waitForArrival(friend);
-        gallery.capture("04-auto-accept-whitelist");
+        this.waitForArrival(friend);
+        this.gallery.capture("04-auto-accept-whitelist");
     }
 
     /** The friend stands in lava, so the landing check keeps the viewer where they are. */
     private void block(final ServerPlayer friend) {
         final String name = friend.getScoreboardName();
-        gallery.onServer(
+        this.gallery.onServer(
                 viewer -> {
                     friend.addEffect(
                             new MobEffectInstance(
@@ -231,23 +240,24 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                     friend.setSharedFlagOnFire(true);
                 });
         ClientGameTestCommands.awaitChat(
-                gallery.context(),
+                this.gallery.context(),
                 name + " is somewhere unsafe",
                 "You have sent " + name + " a TP request.");
-        gallery.onServer(viewer -> requireStill(viewer, LAVA_LAKE.position()));
+        this.gallery.onServer(viewer -> requireStill(viewer, LAVA_LAKE.position()));
         final int id = friend.getId();
-        gallery.context()
+        this.gallery
+                .context()
                 .waitFor(
                         client -> client.level.getEntity(id).displayFireAnimation(),
                         ARRIVAL_TIMEOUT_TICKS);
-        gallery.context().waitTicks(CLOSE_TICKS);
-        gallery.capture("05-landing-safety-blocked");
+        this.gallery.context().waitTicks(CLOSE_TICKS);
+        this.gallery.capture("05-landing-safety-blocked");
     }
 
     private void request(final ServerPlayer friend) {
-        gallery.onServer(viewer -> run(friend, "tpa " + viewer.getScoreboardName()));
+        this.gallery.onServer(viewer -> run(friend, "tpa " + viewer.getScoreboardName()));
         ClientGameTestCommands.awaitChat(
-                gallery.context(),
+                this.gallery.context(),
                 friend.getScoreboardName() + " has sent you a TP request.",
                 "[ACCEPT]",
                 "[DENY]");
@@ -255,7 +265,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
 
     /** Clicks a button of the request in the open chat, as a player does. */
     private void answer(final ServerPlayer friend, final String button, final String reply) {
-        final ClientGameTestContext context = gallery.context();
+        final ClientGameTestContext context = this.gallery.context();
         context.setScreen(() -> new ChatScreen("", false));
         context.waitTicks(CHAT_OPEN_TICKS);
         ClientGameTestCommands.clickChatCommand(context, button + friend.getUUID(), HOVER_TICKS);
@@ -268,7 +278,8 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
 
     private void waitForArrival(final ServerPlayer friend) {
         final int id = friend.getId();
-        gallery.context()
+        this.gallery
+                .context()
                 .waitFor(
                         client ->
                                 client.level
@@ -277,8 +288,8 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                                                 .distanceTo(client.player.position())
                                         <= ARRIVAL_DISTANCE,
                         ARRIVAL_TIMEOUT_TICKS);
-        gallery.context().waitTicks(CLOSE_TICKS);
-        gallery.onServer(
+        this.gallery.context().waitTicks(CLOSE_TICKS);
+        this.gallery.onServer(
                 viewer -> {
                     requireStill(friend, viewer.position());
                     ClientGameTestScenes.require(

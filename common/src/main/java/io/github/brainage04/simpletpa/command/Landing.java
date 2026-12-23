@@ -56,6 +56,7 @@ public final class Landing {
     private static final float SOFT_BLOCK_FALL_DAMAGE_MODIFIER = 0.2F;
 
     private static final int CAMEL_SEATS = 2;
+
     /** How far from the vehicle to look for ground, nearest first. */
     private static final double[] VEHICLE_GAPS = {0.05, 0.5, 1.0};
 
@@ -103,9 +104,9 @@ public final class Landing {
     }
 
     /**
-     * The first safe place to stand beside {@code vehicle}, up to a block above its top or
-     * below its bottom. The game's own search for a dismounting player answers the roof of a boat
-     * that floats just below the edge of its bank (AbstractBoat.java:657-685).
+     * The first safe place to stand beside {@code vehicle}, up to a block above its top or below
+     * its bottom. The game's own search for a dismounting player answers the roof of a boat that
+     * floats just below the edge of its bank (AbstractBoat.java:657-685).
      */
     private static Optional<Vec3> besideVehicle(
             final ServerLevel level, final ServerPlayer from, final Entity vehicle) {
@@ -125,8 +126,7 @@ public final class Landing {
                     final Vec3 spot = new Vec3(x, y + floor, z);
                     if (isSafeSpot(level, from, spot)
                             && !level.isWaterAt(
-                                    BlockPos.containing(
-                                            spot.add(0.0, from.getEyeHeight(), 0.0)))) {
+                                    BlockPos.containing(spot.add(0.0, from.getEyeHeight(), 0.0)))) {
                         return Optional.of(spot);
                     }
                 }

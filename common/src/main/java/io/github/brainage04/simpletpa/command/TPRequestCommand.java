@@ -145,8 +145,8 @@ public class TPRequestCommand {
      * spot in INVALID_SPAWN_INSIDE blocks (:105-107), which are the End portal and End gateway
      * (VanillaBlockTagsProvider.java:1178).
      *
-     * <p>A requester who gets a seat beside the target does not fall, so only the seat has to be safe,
-     * which {@link #teleport} checks.
+     * <p>A requester who gets a seat beside the target does not fall, so only the seat has to be
+     * safe, which {@link #teleport} checks.
      *
      * <p>A creative or spectator requester skips the spot checks and the drop check: the game makes
      * them invulnerable and unable to be hurt (GameType.java:68-84, Player.java:677). A requester

@@ -824,8 +824,8 @@ public final class SimpleTPAGameTests {
 
     /**
      * A free seat needs no ground below it, a requester leaves their own vehicle for it, asking
-     * again from the same vehicle changes nothing, and a requester whose own seat would hurt
-     * them stays where they are, in the vehicle they had.
+     * again from the same vehicle changes nothing, and a requester whose own seat would hurt them
+     * stays where they are, in the vehicle they had.
      */
     public static void aFreeSeatNeedsNoGround(final GameTestHelper helper) {
         pair(
@@ -878,8 +878,7 @@ public final class SimpleTPAGameTests {
                                     for (Obstacle obstacle :
                                             List.of(
                                                     new Obstacle(Blocks.LAVA, ownSeat, true),
-                                                    new Obstacle(
-                                                            Blocks.STONE, ownEyes, true),
+                                                    new Obstacle(Blocks.STONE, ownEyes, true),
                                                     new Obstacle(Blocks.STONE, ownSeat, false),
                                                     new Obstacle(
                                                             Blocks.STONE,
