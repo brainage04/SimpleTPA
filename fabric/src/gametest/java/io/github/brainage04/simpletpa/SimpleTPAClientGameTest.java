@@ -2,6 +2,8 @@ package io.github.brainage04.simpletpa;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
+import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -13,8 +15,12 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.commands.FunctionCommand;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Runs the showcase film and checks that clicking [ACCEPT] in a real client's chat teleports. The
@@ -75,8 +81,54 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
     public void runTest(final ClientGameTestContext context) {
         try (final TestSingleplayerContext world = context.worldBuilder().create()) {
             world.getServer().runOnServer(SimpleTPAClientGameTest::checkConfigAccess);
+            checkSeatFarAway(context, world);
         }
         SimpleTPAFilm.run(context, SimpleTPAClientGameTest::assertLandedOn);
+    }
+
+    /** The client sees itself in a seat on a ghast that it had not loaded before the teleport. */
+    private static void checkSeatFarAway(
+            final ClientGameTestContext context, final TestSingleplayerContext world) {
+        final Vec3 far = new Vec3(1000.5D, 150.0D, 1000.5D);
+        final GameTestPlayer friend =
+                world.getServer()
+                        .computeOnServer(
+                                server -> {
+                                    final GameTestPlayer joined =
+                                            SimpleTPAFakePlayerScenario.join(
+                                                    server.overworld(), "farFriend");
+                                    joined.player().setNoGravity(true);
+                                    SimpleTPAFakePlayerScenario.place(
+                                            joined.player(), far, 0.0F, 0.0F);
+                                    return joined;
+                                });
+        context.waitTicks(40);
+        world.getServer()
+                .runOnServer(
+                        server -> {
+                            final HappyGhast ghast =
+                                    EntityTypes.HAPPY_GHAST.create(
+                                            server.overworld(), EntitySpawnReason.COMMAND);
+                            ghast.setNoAi(true);
+                            ghast.setPos(far);
+                            server.overworld().addFreshEntity(ghast);
+                            friend.player().startRiding(ghast, true, false);
+                            final ServerPlayer owner =
+                                    server.getPlayerList().getPlayers().getFirst();
+                            InstantTpaWhitelist.add(friend.player(), owner);
+                            server.getCommands()
+                                    .performPrefixedCommand(
+                                            owner.createCommandSourceStack(), "tpa farFriend");
+                        });
+        context.waitFor(client -> client.player.getVehicle() instanceof HappyGhast, 200);
+        context.waitTicks(20);
+        context.runOnClient(
+                client -> {
+                    if (!(client.player.getVehicle() instanceof HappyGhast)) {
+                        throw new AssertionError("The client fell off the ghast's free seat.");
+                    }
+                });
+        world.getServer().runOnServer(server -> friend.close());
     }
 
     private static void assertLandedOn(final ServerPlayer friend, final ServerPlayer player) {

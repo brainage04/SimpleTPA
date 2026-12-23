@@ -25,10 +25,14 @@ import net.minecraft.server.players.NameAndId;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
+import net.minecraft.world.entity.vehicle.boat.Boat;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -77,7 +81,7 @@ public final class SimpleTPAFilm {
     /** Under the stage floor, where no camera sees it. */
     private static final Vec3 GHAST_PARKED = new Vec3(-8.0D, 20.0D, 0.5D);
 
-    private static final int POOL_RADIUS = 2;
+    private static final int POOL_RADIUS = 3;
 
     // The vignette starts fully dark on joining and fades by 1% a tick (Hud.java:1057).
     private static final int VIGNETTE_FADE_TICKS = 300;
@@ -94,7 +98,10 @@ public final class SimpleTPAFilm {
     /** The server's answer or a teleport reaches the client within these ticks. */
     private static final int RESULT_TICKS = 3;
 
-    private static final int FALL_TICKS = 28;
+    /** With the ticks an answer takes to arrive, half a second. */
+    private static final int RESULT_VISIBLE_TICKS = 7;
+
+    private static final int FALL_TICKS = 18;
     private static final int SLOW_FALL_TICKS = 44;
     private static final int SLOW_FALLING_DURATION_TICKS = 400;
     private static final double TOGETHER_TOLERANCE = 0.01D;
@@ -166,6 +173,7 @@ public final class SimpleTPAFilm {
                 (player, friend) -> {},
                 () -> {
                     this.type(REQUEST);
+                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpdeny");
                     this.assertStayed();
                 });
@@ -176,6 +184,7 @@ public final class SimpleTPAFilm {
                 (player, friend) -> {},
                 () -> {
                     this.type(REQUEST);
+                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpaccept");
                     this.assertTogether();
                 });
@@ -218,6 +227,7 @@ public final class SimpleTPAFilm {
                 (player, friend) -> {},
                 () -> {
                     this.type("tpautoaccept add " + FRIEND_NAME);
+                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
                     this.assertTogether();
                 });
@@ -229,6 +239,7 @@ public final class SimpleTPAFilm {
                 () -> {
                     this.type("tpautoaccept *");
                     this.type("tpautoaccept *");
+                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
                     this.assertTogether();
                 });
@@ -239,6 +250,7 @@ public final class SimpleTPAFilm {
                 (player, friend) -> InstantTpaWhitelist.add(player, friend),
                 () -> {
                     this.type("simpletpa config auto_accept disable");
+                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
                     this.assertStayed();
                 });
@@ -252,6 +264,7 @@ public final class SimpleTPAFilm {
                 },
                 () -> {
                     this.type("simpletpa config auto_accept enable");
+                    this.rest(STEP_GAP_TICKS);
                     this.friendRuns("tpa " + this.playerName);
                     this.assertTogether();
                 });
@@ -342,25 +355,69 @@ public final class SimpleTPAFilm {
                     this.assertStayed();
                 });
         this.scene(
-                "happyghast",
-                "Flying happy ghast",
-                "You arrive on top of the happy ghast " + FRIEND_NAME + " rides",
-                (player, friend) -> {
-                    InstantTpaWhitelist.add(friend, player);
-                    final HappyGhast ghast = filmGhast(friend);
-                    ghast.setPos(GHAST_POSITION);
-                    ghast.setYRot(WEST);
-                    ghast.setYHeadRot(WEST);
-                    friend.startRiding(ghast, true, false);
-                    friend.setYRot(WEST);
-                    friend.setYHeadRot(WEST);
-                    friend.setXRot(30.0F);
-                    lookIntoAir(player, FLOOR_LANE_Z);
-                },
+                "boatseat",
+                "Boat with a free seat",
+                "You get the seat behind " + FRIEND_NAME,
+                (player, friend) -> placeInBoat(player, friend, 0),
                 () -> {
                     this.type(REQUEST);
                     this.rest(STEP_GAP_TICKS);
-                    this.assertOnGhast();
+                    this.assertRiding(true);
+                });
+        this.scene(
+                "boatfull",
+                "Full boat",
+                "Both seats are taken, so you arrive beside the boat",
+                (player, friend) -> placeInBoat(player, friend, 1),
+                () -> {
+                    this.type(REQUEST);
+                    this.rest(STEP_GAP_TICKS);
+                    this.assertRiding(false);
+                    this.assertFeetAt(STAGE_Y);
+                });
+        this.scene(
+                "ghastseat",
+                "Happy ghast with a free seat",
+                "You get a seat on the happy ghast " + FRIEND_NAME + " rides",
+                (player, friend) -> placeOnGhast(player, friend, 0),
+                () -> {
+                    this.type(REQUEST);
+                    this.rest(STEP_GAP_TICKS);
+                    this.assertRiding(true);
+                });
+        this.scene(
+                "ghastfull",
+                "Full happy ghast",
+                "All four seats are taken, so you arrive on top",
+                (player, friend) -> placeOnGhast(player, friend, 3),
+                () -> {
+                    this.type(REQUEST);
+                    this.rest(STEP_GAP_TICKS);
+                    this.assertRiding(false);
+                    this.assertFeetAt(
+                            this.server.computeOnServer(
+                                    minecraftServer ->
+                                            filmGhast(player(minecraftServer, FRIEND_NAME))
+                                                    .getBoundingBox()
+                                                    .maxY));
+                });
+        this.scene(
+                "lava",
+                "Lava below",
+                FRIEND_NAME + " is above a lava lake, so your request waits",
+                (player, friend) -> placeOverPool(player, friend, Blocks.LAVA),
+                () -> {
+                    this.type(REQUEST);
+                    this.assertStayed();
+                });
+        this.scene(
+                "powdersnow",
+                "Powder snow below",
+                "You would sink into the powder snow, so your request waits",
+                (player, friend) -> placeOverPool(player, friend, Blocks.POWDER_SNOW),
+                () -> {
+                    this.type(REQUEST);
+                    this.assertStayed();
                 });
         this.scene(
                 "magma",
@@ -406,7 +463,9 @@ public final class SimpleTPAFilm {
         ClientGameTestRecorder.showStep(this.context, id, title, subtitle);
         this.rest(STEP_GAP_TICKS);
         play.run();
-        ClientGameTestStages.endStage(this.context, id);
+        this.rest(RESULT_VISIBLE_TICKS);
+        ClientGameTestStages.endStage(id);
+        this.context.waitTicks(ClientGameTestStages.STAGE_TAIL_TICKS);
     }
 
     private void rest(final int ticks) {
@@ -426,7 +485,6 @@ public final class SimpleTPAFilm {
     }
 
     private void friendRuns(final String command) {
-        this.rest(STEP_GAP_TICKS);
         this.onPlayers(
                 (player, friend) -> SimpleTPAFakePlayerScenario.executeCommand(friend, command));
         this.context.waitTicks(RESULT_TICKS);
@@ -498,21 +556,31 @@ public final class SimpleTPAFilm {
                 });
     }
 
-    /**
-     * The game only holds a player whose feet are at or above the ghast's top
-     * (HappyGhast.java:576-585), so the client checks that it stayed there.
-     */
-    private void assertOnGhast() {
-        final double top =
+    /** Whether the player shares the friend's vehicle, on the player's own screen too. */
+    private void assertRiding(final boolean riding) {
+        final int vehicle =
                 this.server.computeOnServer(
                         minecraftServer ->
-                                filmGhast(player(minecraftServer, FRIEND_NAME))
-                                        .getBoundingBox()
-                                        .maxY);
+                                player(minecraftServer, FRIEND_NAME).getVehicle().getId());
+        final boolean seated =
+                this.context.computeOnClient(
+                        client ->
+                                client.player.getVehicle() != null
+                                        && client.player.getVehicle().getId() == vehicle);
+        check(seated == riding, "Expected a seat for the player: " + riding);
+        this.onPlayers(
+                (player, friend) ->
+                        check(
+                                player.distanceTo(friend) < 4.0F,
+                                "The player must be with the friend, is at " + player.position()));
+    }
+
+    /** Where the client keeps the player, because it decides the player's own fall. */
+    private void assertFeetAt(final double height) {
         final double feet = this.context.computeOnClient(client -> client.player.getY());
         check(
-                Math.abs(feet - top) <= 0.25D,
-                "The player did not stay on the happy ghast: feet at " + feet + ", its top " + top);
+                Math.abs(feet - height) <= 0.25D,
+                "The player did not stay at " + height + ", but at " + feet);
     }
 
     /** Puts everything the scenes change back the way each scene starts. */
@@ -522,12 +590,24 @@ public final class SimpleTPAFilm {
         InstantTpaWhitelist.clear(friend);
         SafetyPreference.setRefusesDangerousDrop(player, true);
         SimpleTPAConfigManager.setAutoAccept(true);
+        player.stopRiding();
         friend.stopRiding();
+        for (Entity prop :
+                friend.level()
+                        .getEntities(
+                                friend,
+                                friend.getBoundingBox().inflate(64.0D),
+                                entity ->
+                                        entity instanceof AbstractBoat
+                                                || entity instanceof Villager)) {
+            prop.discard();
+        }
         friend.setNoGravity(false);
         friend.getAbilities().flying = false;
         friend.onUpdateAbilities();
         filmGhast(friend).setPos(GHAST_PARKED);
         setFloor(player.level(), MAGMA_POSITION, Blocks.POLISHED_DEEPSLATE);
+        fillPool(player.level(), Blocks.WATER);
         player.setGameMode(GameType.SURVIVAL);
         player.removeAllEffects();
         player.setHealth(player.getMaxHealth());
@@ -554,6 +634,53 @@ public final class SimpleTPAFilm {
     /** Looks between the floor and a target in the air, so both are in the picture. */
     private static void lookIntoAir(final ServerPlayer player, final double lane) {
         look(player, new Vec3(0.5D, STAGE_Y, lane), new Vec3(14.5D, STAGE_Y + 3.8D, lane));
+    }
+
+    private static void placeInBoat(
+            final ServerPlayer player, final ServerPlayer friend, final int others) {
+        InstantTpaWhitelist.add(friend, player);
+        final Boat boat = EntityTypes.OAK_BOAT.create(friend.level(), EntitySpawnReason.COMMAND);
+        boat.snapTo(FRIEND_POSITION, WEST, 0.0F);
+        friend.level().addFreshEntity(boat);
+        board(friend, boat, others);
+        look(player, PLAYER_POSITION, FRIEND_POSITION);
+    }
+
+    private static void placeOnGhast(
+            final ServerPlayer player, final ServerPlayer friend, final int others) {
+        InstantTpaWhitelist.add(friend, player);
+        final HappyGhast ghast = filmGhast(friend);
+        ghast.setPos(GHAST_POSITION);
+        ghast.setYRot(WEST);
+        ghast.setYHeadRot(WEST);
+        board(friend, ghast, others);
+        friend.setXRot(30.0F);
+        lookIntoAir(player, FLOOR_LANE_Z);
+    }
+
+    /** Seats the friend first, then as many villagers as {@code others}. */
+    private static void board(final ServerPlayer friend, final Entity vehicle, final int others) {
+        friend.startRiding(vehicle, true, false);
+        friend.setYRot(WEST);
+        friend.setYHeadRot(WEST);
+        for (int i = 0; i < others; i++) {
+            final Villager villager =
+                    EntityTypes.VILLAGER.create(friend.level(), EntitySpawnReason.COMMAND);
+            villager.setNoAi(true);
+            villager.snapTo(vehicle.position(), WEST, 0.0F);
+            friend.level().addFreshEntity(villager);
+            villager.startRiding(vehicle, true, false);
+        }
+    }
+
+    private static void placeOverPool(
+            final ServerPlayer player, final ServerPlayer friend, final Block filling) {
+        InstantTpaWhitelist.add(friend, player);
+        fillPool(player.level(), filling);
+        friend.setNoGravity(true);
+        final Vec3 above = new Vec3(14.5D, STAGE_Y + 2, POOL_LANE_Z);
+        SimpleTPAFakePlayerScenario.place(friend, above, WEST, DROP_PITCH);
+        look(player, new Vec3(7.5D, STAGE_Y, POOL_LANE_Z), above);
     }
 
     private static void placeOnMagma(final ServerPlayer player, final ServerPlayer friend) {
@@ -631,11 +758,15 @@ public final class SimpleTPAFilm {
         }
         setFloor(level, PLAYER_POSITION, Blocks.DIAMOND_BLOCK);
         setFloor(level, FRIEND_POSITION, Blocks.GOLD_BLOCK);
+        fillPool(level, Blocks.WATER);
+    }
+
+    private static void fillPool(final ServerLevel level, final Block filling) {
         for (int x = -POOL_RADIUS; x <= POOL_RADIUS; x++) {
             for (int z = -POOL_RADIUS; z <= POOL_RADIUS; z++) {
                 final Vec3 pool = new Vec3(14.5D + x, STAGE_Y, POOL_LANE_Z + z);
                 setFloor(level, pool.subtract(0.0D, 1.0D, 0.0D), Blocks.POLISHED_DEEPSLATE);
-                setFloor(level, pool, Blocks.WATER);
+                setFloor(level, pool, filling);
             }
         }
     }
