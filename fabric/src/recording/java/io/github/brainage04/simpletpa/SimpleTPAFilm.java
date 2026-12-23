@@ -116,7 +116,7 @@ public final class SimpleTPAFilm {
     private static final int RESULT_TICKS = 3;
 
     /** With the ticks an answer takes to arrive, half a second. */
-    private static final int RESULT_VISIBLE_TICKS = 6;
+    private static final int RESULT_VISIBLE_TICKS = 3;
 
     private static final int FALL_TICKS = 12;
     private static final int STAY_ON_GHAST_TICKS = 25;
