@@ -15,6 +15,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.level.block.Block;
@@ -55,24 +56,29 @@ public final class Landing {
 
     private Landing() {}
 
+    /** Whether {@code from} arrives in the seat next to {@code to}, or already sits there. */
+    public static boolean hasSeat(final ServerPlayer from, final ServerPlayer to) {
+        final Entity vehicle = to.getVehicle();
+        return vehicle != null
+                && !from.isSpectator()
+                && (vehicle == from.getVehicle() || vehicle.canAddPassenger(from));
+    }
+
     /**
-     * Where {@code from} arrives when teleported to {@code to}: {@code to}'s position, or the
-     * middle of the top of the entity they ride when they sit inside it. A player only counts as
-     * standing on a happy ghast while their feet are at or above its top (HappyGhast.java:576-585),
-     * and vanilla puts a player who leaves one there (HappyGhast.java:594-596), so arriving at the
-     * rider's seat would drop them out of it. The middle rather than the seat keeps the two players
-     * from pushing each other off.
+     * Where {@code from} arrives when teleported to {@code to}: {@code to}'s position, or where the
+     * vehicle they ride lets its passengers off when it has no seat left. That is the top of a
+     * happy ghast (HappyGhast.java:594-596) and safe ground beside a boat, minecart or horse.
      */
     public static Vec3 arrival(final ServerPlayer from, final ServerPlayer to) {
         final Entity vehicle = to.getVehicle();
-        if (vehicle == null) {
+        if (vehicle == null || hasSeat(from, to)) {
             return to.position();
         }
-        final AABB box = vehicle.getBoundingBox();
-        if (!standable(from, vehicle) || to.getY() >= box.maxY) {
-            return to.position();
-        }
-        return new Vec3((box.minX + box.maxX) / 2.0, box.maxY, (box.minZ + box.maxZ) / 2.0);
+        // Looking for a spot changes the passenger's pose (AbstractBoat.java:678).
+        final Pose pose = from.getPose();
+        final Vec3 arrival = vehicle.getDismountLocationForPassenger(from);
+        from.setPose(pose);
+        return arrival;
     }
 
     /**

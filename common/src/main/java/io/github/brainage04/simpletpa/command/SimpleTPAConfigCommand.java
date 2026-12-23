@@ -10,6 +10,13 @@ import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import java.util.Map;
+import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -71,55 +78,55 @@ public final class SimpleTPAConfigCommand {
     private static int showAll(final CommandSourceStack source) {
         return SimpleTPA.FEEDBACK.neutral(
                 source,
-                "%s: %s",
-                SimpleTPAConfig.AUTO_ACCEPT_KEY,
-                state(SimpleTPAConfigManager.autoAccept()));
+                SimpleTPAConfig.autoAcceptName()
+                        .append(": " + state(SimpleTPAConfigManager.autoAccept())));
     }
 
     private static int showAutoAccept(final CommandSourceStack source) {
         return SimpleTPA.FEEDBACK.neutral(
                 source,
-                "%s is %s.",
-                SimpleTPAConfig.AUTO_ACCEPT_KEY,
-                state(SimpleTPAConfigManager.autoAccept()));
+                SimpleTPAConfig.autoAcceptName()
+                        .append(" is " + state(SimpleTPAConfigManager.autoAccept()) + "."));
     }
 
     private static int setAutoAccept(final CommandSourceStack source, final boolean enabled) {
+        final MutableComponent name = SimpleTPAConfig.autoAcceptName();
         if (!SimpleTPAConfigManager.setAutoAccept(enabled)) {
             return SimpleTPA.FEEDBACK.failure(
                     source,
-                    "%s is %s for this session, but %s could not be saved.",
-                    SimpleTPAConfig.AUTO_ACCEPT_KEY,
-                    state(enabled),
-                    SimpleTPAConfigManager.FILE_NAME);
+                    name.append(
+                            " is %s for this session, but %s could not be saved."
+                                    .formatted(state(enabled), SimpleTPAConfigManager.FILE_NAME)));
         }
         return SimpleTPA.FEEDBACK.success(
-                source, "%s is now %s.", true, SimpleTPAConfig.AUTO_ACCEPT_KEY, state(enabled));
+                source, name.append(" is now " + state(enabled) + "."), true);
     }
 
     private static int reload(final CommandSourceStack source) {
-        return Math.min(
-                reloaded(source, SimpleTPAConfigManager.FILE_NAME, SimpleTPAConfigManager.reload()),
-                Math.min(
-                        reloaded(source, SafetyPreference.FILE_NAME, SafetyPreference.reload()),
-                        reloaded(
-                                source,
-                                InstantTpaWhitelist.FILE_NAME,
-                                InstantTpaWhitelist.reload())));
+        final Map<String, EnumReloadResult> results = new LinkedHashMap<>();
+        results.put(SimpleTPAConfigManager.FILE_NAME, SimpleTPAConfigManager.reload());
+        results.put(SafetyPreference.FILE_NAME, SafetyPreference.reload());
+        results.put(InstantTpaWhitelist.FILE_NAME, InstantTpaWhitelist.reload());
+        final List<Component> lines = new ArrayList<>();
+        results.forEach((fileName, result) -> lines.add(reloaded(fileName, result)));
+        return results.containsValue(EnumReloadResult.FAILED)
+                ? SimpleTPA.FEEDBACK.failure(source, SimpleTPA.lines(lines))
+                : SimpleTPA.FEEDBACK.success(source, SimpleTPA.lines(lines), false);
     }
 
-    private static int reloaded(
-            final CommandSourceStack source, final String fileName, final EnumReloadResult result) {
+    private static Component reloaded(final String fileName, final EnumReloadResult result) {
         return switch (result) {
-            case LOADED -> SimpleTPA.FEEDBACK.success(source, "Reloaded %s.", false, fileName);
+            case LOADED ->
+                    Component.literal("Reloaded " + fileName + ".")
+                            .withStyle(ChatFormatting.GREEN);
             case RECREATED ->
-                    SimpleTPA.FEEDBACK.success(
-                            source, "%s was missing and has been recreated.", false, fileName);
+                    Component.literal(fileName + " was missing and has been recreated.")
+                            .withStyle(ChatFormatting.GREEN);
             case FAILED ->
-                    SimpleTPA.FEEDBACK.failure(
-                            source,
-                            "Could not reload %s. The current values were kept and the file is not saved until a reload succeeds.",
-                            fileName);
+                    Component.literal(
+                                    "Could not reload %s. The current values were kept and the file is not saved until a reload succeeds."
+                                            .formatted(fileName))
+                            .withStyle(ChatFormatting.RED);
         };
     }
 

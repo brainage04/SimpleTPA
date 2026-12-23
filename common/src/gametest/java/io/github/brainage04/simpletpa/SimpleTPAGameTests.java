@@ -58,6 +58,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -349,11 +350,11 @@ public final class SimpleTPAGameTests {
                                         Stream.of(
                                                         "[SimpleTPA] You have no incoming TP requests!",
                                                         "[SimpleTPA] You have more than 1 incoming TP request, specifically from:",
-                                                        "[SimpleTPA] - "
+                                                        "- "
                                                                 + sender.getScoreboardName(),
-                                                        "[SimpleTPA] - " + secondName,
-                                                        "[SimpleTPA] Please specify which one you wish to accept using /tpaccept <name>.",
-                                                        "[SimpleTPA] Please specify which one you wish to deny using /tpdeny <name>.",
+                                                        "- " + secondName,
+                                                        "Please specify which one you wish to accept using /tpaccept <name>.",
+                                                        "Please specify which one you wish to deny using /tpdeny <name>.",
                                                         "[SimpleTPA] "
                                                                 + secondName
                                                                 + " is not online!")
@@ -675,13 +676,14 @@ public final class SimpleTPAGameTests {
                         final ServerPlayer from = pairs.get(i)[0];
                         final ServerPlayer to = pairs.get(i)[1];
                         cases.get(i).setUp().accept(from, to);
-                        if (from.position().equals(to.position())) {
+                        if (from.position().distanceTo(to.position()) <= 2.0) {
                             fail(helper, cases.get(i).name() + " started on the target");
                             return;
                         }
                         InstantTpaWhitelist.add(to, from);
                         command(from, "tpa " + to.getScoreboardName());
-                        if (!from.position().equals(to.position())) {
+                        // Beside the minecart, which has one seat.
+                        if (from.position().distanceTo(to.position()) > 2.0) {
                             fail(
                                     helper,
                                     cases.get(i).name() + " was not moved, got " + texts(from));
@@ -725,55 +727,174 @@ public final class SimpleTPAGameTests {
                         BlockPos.containing(position).below(), Blocks.STONE.defaultBlockState());
     }
 
+    /** A vehicle the target rides with {@code others} more riders, and if a seat is left. */
+    private record Ride(EntityType<?> vehicle, int others, boolean seat) {}
+
     /**
-     * A survival requester teleported to a player riding a harnessed happy ghast arrives on the
-     * ghast's top rather than in the rider's seat, where the client would not hold them
-     * (HappyGhast.java:576-585), and the long floor below does not refuse the request.
+     * A requester gets a free seat in the target's vehicle. In a full one, they arrive on top of a
+     * happy ghast and beside any other vehicle.
      */
-    public static void teleportsOntoHappyGhast(final GameTestHelper helper) {
+    public static void sharesTheTargetsVehicle(final GameTestHelper helper) {
+        final List<Ride> rides =
+                List.of(
+                        new Ride(EntityTypes.OAK_BOAT, 0, true),
+                        new Ride(EntityTypes.OAK_BOAT, 1, false),
+                        new Ride(EntityTypes.OAK_CHEST_BOAT, 0, false),
+                        new Ride(EntityTypes.MINECART, 0, false),
+                        new Ride(EntityTypes.CAMEL, 0, true),
+                        new Ride(EntityTypes.CAMEL, 1, true),
+                        new Ride(EntityTypes.HORSE, 0, false),
+                        new Ride(EntityTypes.HAPPY_GHAST, 0, true),
+                        new Ride(EntityTypes.HAPPY_GHAST, 1, true),
+                        new Ride(EntityTypes.HAPPY_GHAST, 2, true),
+                        new Ride(EntityTypes.HAPPY_GHAST, 3, false));
+        pair(
+                helper,
+                players ->
+                        at(
+                                helper,
+                                1,
+                                () -> {
+                                    for (int x = -2; x <= 4; x++) {
+                                        for (int z = -2; z <= 4; z++) {
+                                            helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+                                        }
+                                    }
+                                    final List<String> failures = new ArrayList<>();
+                                    rides.forEach(ride -> share(helper, players, ride, failures));
+                                    if (failures.isEmpty()) {
+                                        succeed(helper);
+                                    } else {
+                                        fail(helper, String.join("; ", failures));
+                                    }
+                                }));
+    }
+
+    private static void share(
+            final GameTestHelper helper,
+            final ServerPlayer[] players,
+            final Ride ride,
+            final List<String> failures) {
+        final ServerPlayer from = players[0];
+        final ServerPlayer to = players[1];
+        final Entity vehicle = helper.spawn(ride.vehicle(), new BlockPos(1, 2, 1));
+        from.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(4, 2, 4))));
+        to.startRiding(vehicle, true, false);
+        final List<Entity> others = new ArrayList<>();
+        for (int i = 0; i < ride.others(); i++) {
+            final Entity other = helper.spawn(EntityTypes.PIG, new BlockPos(1, 2, 1));
+            other.startRiding(vehicle, true, false);
+            others.add(other);
+        }
+        final String name = ride.toString();
+        // The vehicle moves on between the request and the answer.
+        command(from, "tpa " + to.getScoreboardName());
+        vehicle.setPos(vehicle.position().add(0.25, 0.0, 0.25));
+        command(to, "tpaccept");
+
+        final AABB box = vehicle.getBoundingBox();
+        final Vec3 at = from.position();
+        if (pending(to, from)) {
+            failures.add(name + " was refused: " + texts(to));
+        } else if (ride.seat() != (from.getVehicle() == vehicle)) {
+            failures.add(name + " left the requester riding " + from.getVehicle());
+        } else if (!ride.seat() && ride.vehicle() == EntityTypes.HAPPY_GHAST) {
+            if (at.distanceToSqr(vehicle.getX(), box.maxY, vehicle.getZ()) > 1.0E-8) {
+                failures.add(name + " put the requester at " + at + ", not on top of " + box);
+            }
+        } else if (!ride.seat()
+                && (from.getBoundingBox().intersects(box)
+                        || at.y != helper.absolutePos(new BlockPos(1, 2, 1)).getY()
+                        || at.distanceTo(vehicle.position()) > 3.0)) {
+            failures.add(name + " put the requester at " + at + ", not on the ground beside it");
+        }
+        from.stopRiding();
+        to.stopRiding();
+        others.forEach(Entity::discard);
+        vehicle.discard();
+    }
+
+    /**
+     * A free seat needs no ground below it, a requester leaves their own vehicle for it, asking
+     * again from the same vehicle changes nothing, and a seat in lava is refused.
+     */
+    public static void aFreeSeatNeedsNoGround(final GameTestHelper helper) {
+        pair(
+                helper,
+                players ->
+                        at(
+                                helper,
+                                1,
+                                () -> {
+                                    final ServerPlayer from = players[0];
+                                    final ServerPlayer to = players[1];
+                                    final HappyGhast ghast =
+                                            happyGhast(helper, new BlockPos(1, 12, 1));
+                                    to.startRiding(ghast, true, false);
+                                    final AABB seat =
+                                            from.getBoundingBox()
+                                                    .move(to.position().subtract(from.position()));
+                                    if (!Landing.dropHurts(to.level(), from, seat)) {
+                                        fail(helper, "the drop below the ghast was too short");
+                                        return;
+                                    }
+                                    from.startRiding(
+                                            helper.spawn(EntityTypes.PIG, new BlockPos(1, 2, 1)),
+                                            true,
+                                            false);
+                                    InstantTpaWhitelist.add(to, from);
+                                    command(from, "tpa " + to.getScoreboardName());
+                                    if (from.getVehicle() != ghast) {
+                                        fail(helper, "no seat on the ghast, got " + texts(from));
+                                        return;
+                                    }
+                                    final List<Entity> riders = ghast.getPassengers();
+                                    command(from, "tpa " + to.getScoreboardName());
+                                    if (!ghast.getPassengers().equals(riders)) {
+                                        fail(helper, "asking again moved the requester");
+                                        return;
+                                    }
+                                    from.stopRiding();
+                                    helper.getLevel()
+                                            .setBlockAndUpdate(
+                                                    to.blockPosition(),
+                                                    Blocks.LAVA.defaultBlockState());
+                                    command(from, "tpa " + to.getScoreboardName());
+                                    if (from.isPassenger() || !pending(to, from)) {
+                                        fail(helper, "a seat in lava was not refused");
+                                        return;
+                                    }
+                                    succeed(helper);
+                                }));
+    }
+
+    /** A command that answers with several lines names the mod on the first one only. */
+    public static void severalLinesNameTheModOnce(final GameTestHelper helper) {
         pair(
                 helper,
                 players -> {
-                    final ServerPlayer from = players[0];
-                    final ServerPlayer to = players[1];
+                    final ServerPlayer owner = players[1];
                     at(
                             helper,
                             1,
                             () -> {
-                                final HappyGhast ghast = happyGhast(helper, new BlockPos(1, 2, 1));
-                                to.startRiding(ghast, true, false);
-                                if (to.getVehicle() != ghast) {
-                                    fail(helper, "the target did not get on the ghast");
-                                    return;
+                                InstantTpaWhitelist.add(owner, players[0]);
+                                fixture(owner).clearMessages();
+                                command(owner, "tpautoaccept list");
+                            });
+                    at(
+                            helper,
+                            2,
+                            () -> {
+                                final List<String> expected =
+                                        List.of(
+                                                "[SimpleTPA] Accept-all is off.\nYour auto-accept whitelist:\n- "
+                                                        + players[0].getScoreboardName());
+                                if (texts(owner).equals(expected)) {
+                                    succeed(helper);
+                                } else {
+                                    fail(helper, "the list was shown as " + texts(owner));
                                 }
-                                final double top = ghast.getBoundingBox().maxY;
-                                final AABB seat =
-                                        from.getBoundingBox()
-                                                .move(to.position().subtract(from.position()));
-                                if (!Landing.dropHurts(to.level(), from, seat)) {
-                                    fail(helper, "the drop from the rider's seat was too short");
-                                    return;
-                                }
-                                InstantTpaWhitelist.add(to, from);
-                                command(from, "tpa " + to.getScoreboardName());
-                                final AABB box = ghast.getBoundingBox();
-                                final Vec3 expected =
-                                        new Vec3(
-                                                (box.minX + box.maxX) / 2.0,
-                                                top,
-                                                (box.minZ + box.maxZ) / 2.0);
-                                if (from.position().distanceToSqr(expected) > 1.0E-8) {
-                                    fail(
-                                            helper,
-                                            "the requester arrived at "
-                                                    + from.position()
-                                                    + " instead of the ghast's top, "
-                                                    + expected
-                                                    + ", got "
-                                                    + texts(from));
-                                    return;
-                                }
-                                succeed(helper);
                             });
                 });
     }
@@ -2209,7 +2330,7 @@ public final class SimpleTPAGameTests {
                                                 "[SimpleTPA] Warning: accept-all lets anyone on the server teleport to you at any time without asking.")
                                         || !received(
                                                 players[1],
-                                                "[SimpleTPA] Run /tpauto again within 30 seconds to turn it on.")) {
+                                                "Run /tpauto again within 30 seconds to turn it on.")) {
                                     fail(helper, "no accept-all warning, got " + texts(players[1]));
                                 } else if (!players[0]
                                         .blockPosition()
@@ -2243,7 +2364,7 @@ public final class SimpleTPAGameTests {
                                     fail(helper, "a run after the window confirmed accept-all");
                                 } else if (!received(
                                         players[1],
-                                        "[SimpleTPA] Run /tpautoaccept * again within 30 seconds to turn it on.")) {
+                                        "Run /tpautoaccept * again within 30 seconds to turn it on.")) {
                                     fail(
                                             helper,
                                             "late run did not warn again, got "
@@ -2354,7 +2475,7 @@ public final class SimpleTPAGameTests {
                                         fail(helper, "accept-all was not turned on");
                                     } else if (!received(
                                             players[1],
-                                            "[SimpleTPA] It has no effect while auto-accept is turned off on this server.")) {
+                                            "It has no effect while auto-accept is turned off on this server.")) {
                                         fail(helper, "no config note, got " + texts(players[1]));
                                     } else if (!players[0]
                                                     .blockPosition()
@@ -2702,7 +2823,15 @@ public final class SimpleTPAGameTests {
                         }
 
                         try {
-                            dispatcher.execute("simpletpa config auto_accept disable", operator);
+                            final List<String> answers = new ArrayList<>();
+                            dispatcher.execute(
+                                    "simpletpa config auto_accept disable",
+                                    operator.withSource(new Listener(answers)));
+                            if (!answers.equals(
+                                    List.of("[SimpleTPA] Auto Accept is now disabled."))) {
+                                fail(helper, "disable answered " + answers);
+                                return;
+                            }
                             if (SimpleTPAConfigManager.autoAccept()
                                     || !Files.readString(file).contains("\"auto_accept\": false")) {
                                 fail(
@@ -2904,12 +3033,36 @@ public final class SimpleTPAGameTests {
         return null;
     }
 
+    /** Keeps what a command answers to a source that is not a player. */
+    private record Listener(List<String> answers) implements CommandSource {
+        @Override
+        public void sendSystemMessage(final Component message) {
+            this.answers.add(message.getString());
+        }
+
+        @Override
+        public boolean acceptsSuccess() {
+            return true;
+        }
+
+        @Override
+        public boolean acceptsFailure() {
+            return true;
+        }
+
+        @Override
+        public boolean shouldInformAdmins() {
+            return false;
+        }
+    }
+
     private static List<Component> messages(final ServerPlayer player) {
         return fixture(player).messages();
     }
 
+    /** Whether {@code text} is a whole line of a message {@code player} got. */
     private static boolean received(final ServerPlayer player, final String text) {
-        return fixture(player).received(text);
+        return texts(player).stream().flatMap(String::lines).anyMatch(text::equals);
     }
 
     private static boolean pending(final ServerPlayer receiver, final ServerPlayer sender) {

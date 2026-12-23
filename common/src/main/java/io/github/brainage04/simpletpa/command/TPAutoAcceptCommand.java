@@ -4,6 +4,9 @@ import io.github.brainage04.brainagelib.confirmation.ConfirmationWindow;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
+import java.util.ArrayList;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,32 +49,40 @@ public class TPAutoAcceptCommand {
                 == ConfirmationWindow.EnumOutcome.REQUESTED) {
             SimpleTPA.FEEDBACK.error(
                     owner,
-                    "Warning: accept-all lets anyone on the server teleport to you at any time without asking.");
-            SimpleTPA.FEEDBACK.neutral(
-                    owner,
-                    "Run %s again within %d seconds to turn it on.",
-                    command,
-                    CONFIRM_WINDOW_TICKS / SharedConstants.TICKS_PER_SECOND);
+                    SimpleTPA.lines(
+                            List.of(
+                                    Component.literal(
+                                            "Warning: accept-all lets anyone on the server teleport to you at any time without asking."),
+                                    Component.literal(
+                                                    "Run %s again within %d seconds to turn it on."
+                                                            .formatted(
+                                                                    command,
+                                                                    CONFIRM_WINDOW_TICKS
+                                                                            / SharedConstants
+                                                                                    .TICKS_PER_SECOND))
+                                            .withStyle(ChatFormatting.YELLOW))));
             return 1;
         }
 
         InstantTpaWhitelist.setAcceptAll(owner, true);
         final boolean saved = InstantTpaWhitelist.save();
-        if (saved) {
-            SimpleTPA.FEEDBACK.success(
-                    owner,
-                    "Accept-all is now on. Anyone on the server can teleport to you without asking. Run %s again to turn it off.",
-                    command);
-        } else {
-            SimpleTPA.FEEDBACK.failure(
-                    source,
-                    "Accept-all is on for this session, but the change could not be saved. Run %s again to turn it off.",
-                    command);
-        }
-
+        final List<Component> answer = new ArrayList<>();
+        answer.add(
+                Component.literal(
+                        (saved
+                                        ? "Accept-all is now on. Anyone on the server can teleport to you without asking. Run %s again to turn it off."
+                                        : "Accept-all is on for this session, but the change could not be saved. Run %s again to turn it off.")
+                                .formatted(command)));
         if (!SimpleTPAConfigManager.autoAccept()) {
-            SimpleTPA.FEEDBACK.neutral(
-                    owner, "It has no effect while auto-accept is turned off on this server.");
+            answer.add(
+                    Component.literal(
+                                    "It has no effect while auto-accept is turned off on this server.")
+                            .withStyle(ChatFormatting.YELLOW));
+        }
+        if (saved) {
+            SimpleTPA.FEEDBACK.success(owner, SimpleTPA.lines(answer));
+        } else {
+            SimpleTPA.FEEDBACK.failure(source, SimpleTPA.lines(answer));
         }
 
         return saved ? 1 : -1;
@@ -83,27 +94,20 @@ public class TPAutoAcceptCommand {
             return -1;
         }
 
-        if (InstantTpaWhitelist.acceptsAll(player)) {
-            SimpleTPA.FEEDBACK.neutral(
-                    player,
-                    "Accept-all is on: anyone on the server can teleport to you without asking.");
-        } else {
-            SimpleTPA.FEEDBACK.neutral(player, "Accept-all is off.");
-        }
-
+        final List<Component> lines = new ArrayList<>();
+        lines.add(
+                Component.literal(
+                        InstantTpaWhitelist.acceptsAll(player)
+                                ? "Accept-all is on: anyone on the server can teleport to you without asking."
+                                : "Accept-all is off."));
         final List<String> allowedPlayers = InstantTpaWhitelist.list(player);
-
-        if (allowedPlayers.isEmpty()) {
-            SimpleTPA.FEEDBACK.neutral(player, "Your auto-accept whitelist is empty.");
-            return 1;
-        }
-
-        SimpleTPA.FEEDBACK.neutral(player, "Your auto-accept whitelist:");
-
-        for (String allowedPlayer : allowedPlayers) {
-            SimpleTPA.FEEDBACK.neutral(player, "- %s", allowedPlayer);
-        }
-
+        lines.add(
+                Component.literal(
+                        allowedPlayers.isEmpty()
+                                ? "Your auto-accept whitelist is empty."
+                                : "Your auto-accept whitelist:"));
+        allowedPlayers.forEach(allowed -> lines.add(Component.literal("- " + allowed)));
+        SimpleTPA.FEEDBACK.neutral(player, SimpleTPA.lines(lines));
         return 1;
     }
 

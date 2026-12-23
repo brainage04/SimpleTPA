@@ -70,8 +70,18 @@ public class SimpleTPAGameTest {
     }
 
     @GameTest(maxTicks = 40)
-    public void teleportsOntoHappyGhast(final GameTestHelper helper) {
-        SimpleTPAGameTests.teleportsOntoHappyGhast(helper);
+    public void sharesTheTargetsVehicle(final GameTestHelper helper) {
+        SimpleTPAGameTests.sharesTheTargetsVehicle(helper);
+    }
+
+    @GameTest(maxTicks = 40)
+    public void aFreeSeatNeedsNoGround(final GameTestHelper helper) {
+        SimpleTPAGameTests.aFreeSeatNeedsNoGround(helper);
+    }
+
+    @GameTest(maxTicks = 40)
+    public void severalLinesNameTheModOnce(final GameTestHelper helper) {
+        SimpleTPAGameTests.severalLinesNameTheModOnce(helper);
     }
 
     @GameTest(maxTicks = 40)

@@ -17,6 +17,7 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -35,6 +36,7 @@ public class TPRequestCommand {
         }
 
         final TPRequest request = TPRequest.create(to, from, source.getLevel().getGameTime());
+        final List<Component> answer = new ArrayList<>();
 
         if (SimpleTPAConfigManager.autoAccept() && InstantTpaWhitelist.allows(to, from)) {
             final Optional<String> blocked =
@@ -55,19 +57,20 @@ public class TPRequestCommand {
                 TP_REQUESTS.removeIf(pending -> pending.matches(to.getUUID(), from.getUUID()));
                 return 1;
             }
-            SimpleTPA.FEEDBACK.neutral(
-                    from,
-                    "%s is %s, so your TP request was not accepted automatically.",
-                    to.getScoreboardName(),
-                    blocked.get());
+            answer.add(
+                    Component.literal(
+                                    "%s is %s, so your TP request was not accepted automatically."
+                                            .formatted(to.getScoreboardName(), blocked.get()))
+                            .withStyle(ChatFormatting.YELLOW));
         }
 
         for (TPRequest prevRequest : TP_REQUESTS) {
             if (prevRequest.matches(request.toId(), request.fromId())) {
-                SimpleTPA.FEEDBACK.failure(
-                        source,
-                        "You have already sent a TP request to %s!",
-                        to.getScoreboardName());
+                answer.add(
+                        Component.literal(
+                                "You have already sent a TP request to %s!"
+                                        .formatted(to.getScoreboardName())));
+                SimpleTPA.FEEDBACK.failure(source, SimpleTPA.lines(answer));
                 return -1;
             }
         }
@@ -75,7 +78,10 @@ public class TPRequestCommand {
         TP_REQUESTS.add(request);
 
         SimpleTPA.FEEDBACK.neutral(to, incomingRequestMessage(from));
-        SimpleTPA.FEEDBACK.neutral(from, "You have sent %s a TP request.", to.getScoreboardName());
+        answer.add(
+                Component.literal(
+                        "You have sent %s a TP request.".formatted(to.getScoreboardName())));
+        SimpleTPA.FEEDBACK.neutral(from, SimpleTPA.lines(answer));
         SimpleTPA.FEEDBACK.click(to);
         return 1;
     }
@@ -135,6 +141,9 @@ public class TPRequestCommand {
      * spot in INVALID_SPAWN_INSIDE blocks (:105-107), which are the End portal and End gateway
      * (VanillaBlockTagsProvider.java:1178).
      *
+     * <p>A requester who gets a seat beside the target does not fall, so only the seat itself has
+     * to be safe.
+     *
      * <p>A creative or spectator requester skips the spot checks and the drop check: the game makes
      * them invulnerable and unable to be hurt (GameType.java:68-84, Player.java:677). A requester
      * who can fly takes no fall damage (Player.java:1437-1441), so the drop check skips them too.
@@ -167,9 +176,16 @@ public class TPRequestCommand {
         final ServerLevel level = to.level();
         final Vec3 destination = Landing.arrival(from, to);
         final AABB arrival = from.getBoundingBox().move(destination.subtract(from.position()));
+        if (Landing.hasSeat(from, to)) {
+            return level.getBlockStates(arrival).anyMatch(from.getType()::isBlockDangerous)
+                            || !level.getWorldBorder().isWithinBounds(arrival)
+                    ? Optional.of("somewhere unsafe")
+                    : Optional.empty();
+        }
         if (!level.noBlockCollision(from, arrival)
                 || level.getBlockStates(arrival).anyMatch(from.getType()::isBlockDangerous)
-                || from.getType().isBlockDangerous(level.getBlockState(to.getOnPos()))
+                || !to.isPassenger()
+                        && from.getType().isBlockDangerous(level.getBlockState(to.getOnPos()))
                 || Landing.fallsOntoDanger(level, from, destination, arrival)
                 || !level.getWorldBorder().isWithinBounds(arrival)) {
             return Optional.of("somewhere unsafe");
@@ -190,11 +206,23 @@ public class TPRequestCommand {
         return !from.isDeadOrDying() && !from.isRemoved();
     }
 
-    /** Puts {@code from} on {@code to}; false when {@code from} cannot be moved. */
+    /**
+     * Puts {@code from} on {@code to}, or in the vehicle {@code to} rides when it has a seat left;
+     * false when {@code from} cannot be moved.
+     */
     public static boolean teleport(final ServerPlayer from, final ServerPlayer to) {
+        if (!canBeMoved(from)) {
+            return false;
+        }
+        final Entity vehicle = to.getVehicle();
+        final boolean seat = Landing.hasSeat(from, to);
+        if (seat && vehicle == from.getVehicle()) {
+            return true;
+        }
         final Vec3 arrival = Landing.arrival(from, to);
-        return canBeMoved(from)
-                && from.teleportTo(
+        // Forced, because a player who just left a vehicle may not board another for three seconds
+        // (Entity.java:2521-2523, 2587).
+        return from.teleportTo(
                         to.level(),
                         arrival.x,
                         arrival.y,
@@ -202,7 +230,8 @@ public class TPRequestCommand {
                         Set.of(),
                         to.getYRot(),
                         to.getXRot(),
-                        true);
+                        true)
+                && (!seat || from.startRiding(vehicle, true, true));
     }
 
     public record TPRequest(UUID toId, String toName, UUID fromId, String fromName, long created) {

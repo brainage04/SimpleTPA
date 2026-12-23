@@ -6,9 +6,10 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 
 - Requests expire after 60 seconds, and denying one expires it at once
 - Accepting a request teleports the requester to the accepting player's position
+- If the accepting player is riding something with a free seat, such as a boat or a happy ghast, the requester gets that seat. If it is full, the requester lands on top of a happy ghast, or beside any other vehicle
 - A request stays open, and an auto-accept waits for `/tpaccept`, while the accepting player is dead, watching the End credits, in spectator mode or in the air by flight or elytra (unless the requester can fly), and an auto-accept from a requester who is dead or watching the End credits fails with a message and queues nothing
 - A request waits while the requester could not land safely: inside blocks, in or on dangerous blocks (fire, lava, lava cauldrons, magma, lit campfires, cactus, sweet berry bushes, wither roses, powder snow), outside the world border, or above a drop that would hurt
-- A player riding or standing on something solid, such as a happy ghast with a harness, is a landing spot, and only the drop below it decides: shorter than the safe fall distance (three blocks by default) is fine, so a player sneaking at a block's edge over a short drop is reachable
+- A free seat is safe at any height. A player standing on something solid, such as a happy ghast, is a landing spot, and otherwise only the drop below decides: shorter than the safe fall distance (three blocks by default) is fine, so a player sneaking at a block's edge over a short drop is reachable
 - Drops into water, or through cobwebs, ladders, vines and other blocks that reset a fall, do not hurt, and a fall below such a block counts again from its bottom
 - Slow Falling covers the part of a fall it lasts through, but the check ignores network delay, so a requester with a high ping may take some fall damage when it runs out mid-fall
 - Landing and flight checks are skipped for a creative or spectator requester
@@ -36,7 +37,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - `/tpauto` - short for `/tpautoaccept`, with all the same subcommands
 - `/tpasafety [on | off]` - `on` makes your requests wait while the player you teleport to is in the air above a long drop and tells you why, `off` lets them through so you fall when you arrive, and without an argument it prints which one is set
 - `/simpletpa config [status]` - shows every setting
-- `/simpletpa config auto_accept [status|enable|disable|toggle]` - shows or changes `auto_accept` and saves the change
+- `/simpletpa config auto_accept [status|enable|disable|toggle]` - shows or changes the Auto Accept setting and saves the change
 - `/simpletpa config reload` - re-reads all three config files and reports each result
 
 In single-player, you can use the `config` commands in your own world with cheats off. On servers, you need permission level 3.
@@ -47,7 +48,7 @@ SimpleTPA also uses the `/brainagelib` commands of [BrainageLib](https://github.
 
 The server setting is stored in `config/simpletpa.json`, each player's drop check choice in `config/simpletpa-safety.json` and each player's auto-accept whitelist in `config/simpletpa-instant-accept-whitelist.json`. All three apply to every world. A file that cannot be read stays untouched, and the current settings stay, or the defaults at startup.
 
-- **auto_accept**: whether whitelisted and accept-all requesters teleport instantly (default `true`)
+- **Auto Accept** (`auto_accept`): whether whitelisted and accept-all requesters teleport instantly (default `true`)
 
 ## Documentation
 

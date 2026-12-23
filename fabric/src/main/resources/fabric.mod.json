@@ -15,6 +15,7 @@
 	"license": "MIT",
 	"icon": "assets/simpletpa/icon.png",
 	"environment": "*",
+	"accessWidener": "simpletpa.accesswidener",
 	"entrypoints": {
 		"main": [
 			"io.github.brainage04.simpletpa.fabric.SimpleTPAFabric"

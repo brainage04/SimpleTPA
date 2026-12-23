@@ -1,9 +1,11 @@
 package io.github.brainage04.simpletpa.command;
 
 import io.github.brainage04.simpletpa.SimpleTPA;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class TPResponseCommand {
@@ -40,16 +42,18 @@ public final class TPResponseCommand {
         }
 
         if (incoming.size() > 1) {
-            SimpleTPA.FEEDBACK.failure(
-                    source, "You have more than 1 incoming TP request, specifically from:");
+            final List<Component> lines = new ArrayList<>();
+            lines.add(
+                    Component.literal(
+                            "You have more than 1 incoming TP request, specifically from:"));
             for (TPRequestCommand.TPRequest request : incoming) {
-                SimpleTPA.FEEDBACK.error(to, "- %s", request.fromName());
+                lines.add(Component.literal("- " + request.fromName()));
             }
-            SimpleTPA.FEEDBACK.failure(
-                    source,
-                    "Please specify which one you wish to %s using /%s <name>.",
-                    response.verb,
-                    response.command());
+            lines.add(
+                    Component.literal(
+                            "Please specify which one you wish to %s using /%s <name>."
+                                    .formatted(response.verb, response.command())));
+            SimpleTPA.FEEDBACK.failure(source, SimpleTPA.lines(lines));
             return -1;
         }
 

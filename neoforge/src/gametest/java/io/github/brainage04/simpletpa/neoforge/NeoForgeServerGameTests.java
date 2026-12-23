@@ -53,7 +53,13 @@ public final class NeoForgeServerGameTests {
                 SimpleTPAGameTests::acceptWaitsForSenderWhoCannotMove);
         register(
                 event, "teleports_when_nobody_falls", SimpleTPAGameTests::teleportsWhenNobodyFalls);
-        register(event, "teleports_onto_happy_ghast", SimpleTPAGameTests::teleportsOntoHappyGhast);
+        register(
+                event, "shares_the_targets_vehicle", SimpleTPAGameTests::sharesTheTargetsVehicle);
+        register(event, "a_free_seat_needs_no_ground", SimpleTPAGameTests::aFreeSeatNeedsNoGround);
+        register(
+                event,
+                "several_lines_name_the_mod_once",
+                SimpleTPAGameTests::severalLinesNameTheModOnce);
         register(event, "refuses_long_drop", SimpleTPAGameTests::refusesLongDrop);
         register(event, "accepts_short_drop", SimpleTPAGameTests::acceptsShortDrop);
         register(
