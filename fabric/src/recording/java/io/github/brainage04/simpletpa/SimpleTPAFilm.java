@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerCon
 import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -175,6 +176,12 @@ public final class SimpleTPAFilm {
                                 .getPlayerList()
                                 .op(new NameAndId(player.getUUID(), player.getScoreboardName())));
         this.context.waitTicks(VIGNETTE_FADE_TICKS);
+        // The client draws a section when it first comes into view, which no scene may wait for.
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            this.context.runOnClient(client -> client.player.setYRot(direction.toYRot()));
+            ClientGameTestWaits.waitForWholeView(
+                    this.context, RENDER_IDLE_TICKS, LOAD_TIMEOUT_TICKS);
+        }
 
         this.filmRequests(afterClickedAccept);
         this.filmAutoAccept();
