@@ -825,7 +825,7 @@ public final class SimpleTPAGameTests {
     /**
      * A free seat needs no ground below it, a requester leaves their own vehicle for it, asking
      * again from the same vehicle changes nothing, and a requester whose own seat would hurt them
-     * stays where they are, in the vehicle they had.
+     * stays where they are, on foot or in the vehicle they had.
      */
     public static void aFreeSeatNeedsNoGround(final GameTestHelper helper) {
         pair(
@@ -908,6 +908,24 @@ public final class SimpleTPAGameTests {
                                         from.stopRiding();
                                         from.setPos(start);
                                         from.startRiding(pig, true, false);
+                                    }
+                                    from.stopRiding();
+                                    from.setPos(start);
+                                    helper.getLevel()
+                                            .setBlockAndUpdate(
+                                                    ownSeat, Blocks.LAVA.defaultBlockState());
+                                    command(from, "tpa " + to.getScoreboardName());
+                                    helper.getLevel()
+                                            .setBlockAndUpdate(
+                                                    ownSeat, Blocks.AIR.defaultBlockState());
+                                    if (from.position().distanceToSqr(start) > 1.0E-8) {
+                                        fail(
+                                                helper,
+                                                "a refused requester on foot ended at "
+                                                        + from.position()
+                                                        + " instead of "
+                                                        + start);
+                                        return;
                                     }
                                     succeed(helper);
                                 }));
