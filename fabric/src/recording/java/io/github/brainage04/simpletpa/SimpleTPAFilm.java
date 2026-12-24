@@ -222,7 +222,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "accept",
                 "Request accepted",
-                FRIEND_NAME + " accepts and you arrive at their side",
+                FRIEND_NAME + " accepts and you teleport to them",
                 (player, friend) -> {},
                 () -> {
                     this.type(REQUEST);
@@ -276,7 +276,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "acceptall",
                 "Accept everyone",
-                "Run /tpautoaccept * again to accept everyone",
+                "/tpautoaccept * twice accepts every request",
                 (player, friend) -> {},
                 () -> {
                     this.type("tpautoaccept remove " + FRIEND_NAME);
@@ -503,9 +503,12 @@ public final class SimpleTPAFilm {
     private void drink() {
         this.context.getInput().holdKey(options -> options.keyUse);
         try {
-            this.context.waitFor(
-                    client -> client.player.hasEffect(MobEffects.SLOW_FALLING),
-                    DRINK_TIMEOUT_TICKS);
+            // Seen from behind, a player who drinks stands still.
+            ClientGameTestStages.hold(
+                    () ->
+                            this.context.waitFor(
+                                    client -> client.player.hasEffect(MobEffects.SLOW_FALLING),
+                                    DRINK_TIMEOUT_TICKS));
         } finally {
             this.context.getInput().releaseKey(options -> options.keyUse);
         }
