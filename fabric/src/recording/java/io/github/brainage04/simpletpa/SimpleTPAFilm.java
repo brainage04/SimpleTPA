@@ -175,10 +175,17 @@ public final class SimpleTPAFilm {
                     InstantTpaWhitelist.clear(friend);
                     SafetyPreference.setRefusesDangerousDrop(player, true);
                     SimpleTPAConfigManager.setAutoAccept(true);
-                    player.level()
-                            .getServer()
-                            .getPlayerList()
-                            .op(new NameAndId(player.getUUID(), player.getScoreboardName()));
+                    // Nothing ticks the friend's connection, so its chat limit never recovers and
+                    // would disconnect it (ServerGamePacketListenerImpl.detectRateSpam). Operators
+                    // have no limit.
+                    for (ServerPlayer operator : List.of(player, friend)) {
+                        player.level()
+                                .getServer()
+                                .getPlayerList()
+                                .op(
+                                        new NameAndId(
+                                                operator.getUUID(), operator.getScoreboardName()));
+                    }
                 });
         this.context.waitTicks(VIGNETTE_FADE_TICKS);
         // The client draws a section when it first comes into view, which no scene may wait for.
