@@ -200,9 +200,11 @@ public final class SimpleTPAFilm {
         }
 
         this.filmRequests(afterClickedAccept);
-        this.filmAutoAccept();
-        this.filmDrops();
-        this.filmLandingSpots();
+        if (System.getenv("FILM_CASE") == null) {
+            this.filmAutoAccept();
+            this.filmDrops();
+            this.filmLandingSpots();
+        }
         this.context.runOnClient(client -> client.options.setCameraType(CameraType.FIRST_PERSON));
     }
 

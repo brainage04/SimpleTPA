@@ -16,3 +16,9 @@ dependencies {
 	gametestImplementation "io.github.brainage04:brainagelib-gametest:${project.brainagelib_version}"
 	productionRuntimeMods "io.github.brainage04:brainagelib-gametest:${project.brainagelib_version}"
 }
+
+tasks.matching { it.name in ['runClientGameTest', 'runProductionClientGameTest'] }.configureEach {
+	if (System.getenv('FILM_CASE') != null) {
+		it.args('--username', 'FilmCase')
+	}
+}
