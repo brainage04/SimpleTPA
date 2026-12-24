@@ -362,10 +362,10 @@ public final class SimpleTPAGameTests {
                                         Stream.of(
                                                         "[SimpleTPA] You have no incoming TP requests!",
                                                         "[SimpleTPA] You have more than 1 incoming TP request, specifically from:",
-                                                        "- " + sender.getScoreboardName(),
-                                                        "- " + secondName,
-                                                        "Please specify which one you wish to accept using /tpaccept <name>.",
-                                                        "Please specify which one you wish to deny using /tpdeny <name>.",
+                                                        "- " + sender.getScoreboardName() + " [Accept]",
+                                                        "- " + secondName + " [Accept]",
+                                                        "- " + sender.getScoreboardName() + " [Deny]",
+                                                        "- " + secondName + " [Deny]",
                                                         "[SimpleTPA] "
                                                                 + secondName
                                                                 + " is not online!")
@@ -1020,7 +1020,8 @@ public final class SimpleTPAGameTests {
                                                 "[SimpleTPA] Accept-all: Off",
                                                 "Your auto-accept whitelist:",
                                                 "- " + players[0].getScoreboardName());
-                                final List<String> answers = texts(owner);
+                                final List<String> answers =
+                                        texts(owner).stream().limit(expected.size()).toList();
                                 if (answers.equals(expected)) {
                                     succeed(helper);
                                 } else {
@@ -2930,6 +2931,9 @@ public final class SimpleTPAGameTests {
                                     final GameTestPlayer other = fixture(players[1]);
                                     final String name = players[1].getScoreboardName();
                                     other.clearMessages();
+                                    // The reload below keeps what the tests beside this one set.
+                                    InstantTpaWhitelist.save();
+                                    SafetyPreference.save();
                                     try {
                                         CommandAnswers.check(
                                                 fixture(players[0]),

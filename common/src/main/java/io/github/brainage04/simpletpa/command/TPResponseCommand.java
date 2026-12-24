@@ -10,15 +10,17 @@ import net.minecraft.server.level.ServerPlayer;
 
 public final class TPResponseCommand {
     public enum EnumResponse {
-        ACCEPT("accept", "accepted"),
-        DENY("deny", "denied");
+        ACCEPT("accept", "accepted", "Accept"),
+        DENY("deny", "denied", "Deny");
 
         private final String verb;
         private final String pastTense;
+        private final String button;
 
-        EnumResponse(final String verb, final String pastTense) {
+        EnumResponse(final String verb, final String pastTense, final String button) {
             this.verb = verb;
             this.pastTense = pastTense;
+            this.button = button;
         }
 
         public String command() {
@@ -46,15 +48,13 @@ public final class TPResponseCommand {
                     source, "You have more than 1 incoming TP request, specifically from:");
             final AnswerRows rows = AnswerRows.create();
             for (TPRequestCommand.TPRequest request : incoming) {
-                rows.entry(Component.literal(request.fromName()));
+                rows.entry(
+                        Component.literal(request.fromName()),
+                        AnswerRows.Link.run(
+                                response.button,
+                                "/" + response.command() + " " + request.fromName()));
             }
-            SimpleTPA.FEEDBACK
-                    .withoutPrefix()
-                    .rows(
-                            source,
-                            rows.text(
-                                    "Please specify which one you wish to %s using /%s <name>."
-                                            .formatted(response.verb, response.command())));
+            SimpleTPA.FEEDBACK.withoutPrefix().rows(source, rows);
             return -1;
         }
 

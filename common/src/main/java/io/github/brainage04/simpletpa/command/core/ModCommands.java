@@ -103,22 +103,32 @@ public final class ModCommands {
         dispatcher.register(literal("simpletpa").then(SimpleTPAConfigCommand.node()));
 
         HelpPage.create(SimpleTPA.FEEDBACK, "simpletpa")
-                .line(
-                        "/tpa <player> - request to teleport to another player (/tprequest also works)")
-                .line("/tpaccept [player] - accept one incoming request")
-                .line("/tpdeny [player] - deny one incoming request")
-                .line(
-                        "/tpautoaccept <list|add|remove|clear> - manage automatic approvals (/tpauto also works)")
-                .line(
-                        "/tpautoaccept [*] - accept requests from everyone (run twice to confirm, again to turn off)")
-                .line(
-                        "/tpasafety [on|off] - show or change whether your TP requests wait while the player you teleport to is in the air above a long drop")
-                .line("/simpletpa config [status] - world owners and operators: show the settings")
-                .line(
-                        // convention: the player types this key as part of the command
-                        "/simpletpa config auto_accept [status|enable|disable|toggle] - world owners and operators: show or change whether whitelisted and accept-all requests teleport instantly")
-                .line(
-                        "/simpletpa config reload - world owners and operators: re-read simpletpa.json and the two player files")
+                .command(
+                        "/tpa <player>",
+                        "ask to teleport to someone",
+                        "/tprequest does the same.")
+                .command("/tpaccept [player]", "accept a request to you")
+                .command("/tpdeny [player]", "deny a request to you")
+                .command(
+                        "/tpautoaccept <list|add|remove|clear>",
+                        "players you trust",
+                        "Requests from these players are accepted at once. /tpauto does the same.")
+                .command(
+                        "/tpautoaccept *",
+                        "accept requests from everyone",
+                        "Run it twice to confirm, and again to turn it off.")
+                .command(
+                        "/tpasafety [on|off]",
+                        "wait when the target is up high",
+                        "Your requests wait while the player you teleport to is in the air above a long drop.")
+                .operatorCommand(
+                        "/simpletpa config",
+                        "show or change the settings",
+                        "auto_accept <enable|disable|toggle>: whether requests that are accepted automatically teleport at once.")
+                .operatorCommand(
+                        "/simpletpa config reload",
+                        "re-read the settings files",
+                        "simpletpa.json and the two files with the players' choices.")
                 .register(dispatcher);
     }
 

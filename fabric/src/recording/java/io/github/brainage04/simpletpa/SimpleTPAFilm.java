@@ -1,6 +1,7 @@
 package io.github.brainage04.simpletpa;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import io.github.brainage04.brainagelib.gametest.ChatFit;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestPlayerActions;
@@ -156,6 +157,11 @@ public final class SimpleTPAFilm {
                 server -> friend[0] = prepareWorld(server, playerName),
                 server -> {
                     try {
+                        final List<String> help =
+                                server.computeOnServer(
+                                        minecraftServer ->
+                                                ChatFit.answer(minecraftServer, "simpletpa help"));
+                        context.runOnClient(_ -> ChatFit.check(help));
                         new SimpleTPAFilm(context, server, playerName).film(afterClickedAccept);
                     } finally {
                         server.runOnServer(minecraftServer -> friend[0].close());
