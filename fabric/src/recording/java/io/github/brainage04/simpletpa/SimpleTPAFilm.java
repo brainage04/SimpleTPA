@@ -27,7 +27,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.util.Mth;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -40,6 +39,8 @@ import net.minecraft.world.entity.vehicle.boat.Boat;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -121,7 +122,7 @@ public final class SimpleTPAFilm {
     private static final int STAY_ON_GHAST_TICKS = 25;
     private static final int SHORT_FALL_TICKS = 6;
     private static final int SLOW_FALL_TICKS = 38;
-    private static final int SLOW_FALLING_DURATION_TICKS = 400;
+    private static final int DRINK_TIMEOUT_TICKS = 100;
     private static final double TOGETHER_TOLERANCE = 0.01D;
 
     private final ClientGameTestContext context;
@@ -170,8 +171,10 @@ public final class SimpleTPAFilm {
                 client -> client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
         this.onPlayers(
                 (player, friend) -> {
+                    InstantTpaWhitelist.clear(player);
                     InstantTpaWhitelist.clear(friend);
                     SafetyPreference.setRefusesDangerousDrop(player, true);
+                    SimpleTPAConfigManager.setAutoAccept(true);
                     player.level()
                             .getServer()
                             .getPlayerList()
@@ -264,6 +267,7 @@ public final class SimpleTPAFilm {
                 "Run /tpautoaccept * again to accept everyone",
                 (player, friend) -> {},
                 () -> {
+                    this.type("tpautoaccept remove " + FRIEND_NAME);
                     this.type("tpautoaccept *");
                     this.type("tpautoaccept *");
                     this.rest(STEP_GAP_TICKS);
@@ -273,8 +277,8 @@ public final class SimpleTPAFilm {
         this.scene(
                 "serveroff",
                 "Auto-accept off for the server",
-                "Your list has " + FRIEND_NAME + ", but their request still waits for you",
-                (player, friend) -> InstantTpaWhitelist.add(player, friend),
+                "You accept everyone, but the request still waits for you",
+                (player, friend) -> {},
                 () -> {
                     this.type("simpletpa config auto_accept disable");
                     this.rest(STEP_GAP_TICKS);
@@ -284,11 +288,8 @@ public final class SimpleTPAFilm {
         this.scene(
                 "serveron",
                 "Auto-accept on for the server",
-                "The players on your list teleport to you at once",
-                (player, friend) -> {
-                    InstantTpaWhitelist.add(player, friend);
-                    SimpleTPAConfigManager.setAutoAccept(false);
-                },
+                "Now the same request goes through at once",
+                (player, friend) -> {},
                 () -> {
                     this.type("simpletpa config auto_accept enable");
                     this.rest(STEP_GAP_TICKS);
@@ -324,7 +325,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "water",
                 "Drop into water",
-                "Water breaks the fall, so the same request goes through",
+                "With the check on, water below lets the request through",
                 (player, friend) -> placeOverDrop(player, friend, POOL_LANE_Z),
                 () -> {
                     this.type("tpasafety on");
@@ -335,19 +336,17 @@ public final class SimpleTPAFilm {
         this.scene(
                 "slowfalling",
                 "Slow Falling",
-                "You float down unhurt, so the same request goes through",
+                "Drink the potion and you float down unhurt",
                 (player, friend) -> {
                     placeOverDrop(player, friend, FLOOR_LANE_Z);
-                    player.addEffect(
-                            new MobEffectInstance(
-                                    MobEffects.SLOW_FALLING,
-                                    SLOW_FALLING_DURATION_TICKS,
-                                    0,
-                                    false,
-                                    true,
-                                    false));
+                    player.getInventory()
+                            .setItem(
+                                    player.getInventory().getSelectedSlot(),
+                                    PotionContents.createItemStack(
+                                            Items.POTION, Potions.SLOW_FALLING));
                 },
                 () -> {
+                    this.drink();
                     this.type(REQUEST);
                     this.context.waitTicks(SLOW_FALL_TICKS);
                     this.assertHurt(false);
@@ -456,11 +455,9 @@ public final class SimpleTPAFilm {
                 "creative",
                 "Creative mode",
                 "In creative mode the same request goes through",
-                (player, friend) -> {
-                    placeOnMagma(player, friend);
-                    player.setGameMode(GameType.CREATIVE);
-                },
+                SimpleTPAFilm::placeOnMagma,
                 () -> {
+                    this.type("gamemode creative");
                     this.type(REQUEST);
                     this.assertTogether();
                 });
@@ -510,6 +507,17 @@ public final class SimpleTPAFilm {
                 !answers.isEmpty()
                         && answers.stream().noneMatch(answer -> answer.contains("could not be")),
                 "/" + command + " must succeed, but answered " + answers);
+    }
+
+    private void drink() {
+        this.context.getInput().holdKey(options -> options.keyUse);
+        try {
+            this.context.waitFor(
+                    client -> client.player.hasEffect(MobEffects.SLOW_FALLING),
+                    DRINK_TIMEOUT_TICKS);
+        } finally {
+            this.context.getInput().releaseKey(options -> options.keyUse);
+        }
     }
 
     private void friendRuns(final String command) {
@@ -630,11 +638,9 @@ public final class SimpleTPAFilm {
                 });
     }
 
-    /** Puts everything the scenes change back the way each scene starts. */
+    /** Puts the players and the place back. The settings stay as the commands left them. */
     private static void reset(final ServerPlayer player, final ServerPlayer friend) {
         TPRequestCommand.TP_REQUESTS.clear();
-        InstantTpaWhitelist.clear(player);
-        SimpleTPAConfigManager.setAutoAccept(true);
         player.stopRiding();
         friend.stopRiding();
         for (Entity prop :
@@ -654,6 +660,7 @@ public final class SimpleTPAFilm {
         setFloor(player.level(), MAGMA_POSITION, Blocks.POLISHED_DEEPSLATE);
         fillPool(player.level(), Blocks.WATER);
         player.setGameMode(GameType.SURVIVAL);
+        player.getInventory().clearContent();
         player.removeAllEffects();
         player.setHealth(player.getMaxHealth());
         player.resetFallDistance();
