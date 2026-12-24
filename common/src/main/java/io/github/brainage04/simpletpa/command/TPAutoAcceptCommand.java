@@ -124,7 +124,7 @@ public class TPAutoAcceptCommand {
                                         ? "Your auto-accept whitelist is empty."
                                         : "Your auto-accept whitelist:");
         allowedPlayers.forEach(allowed -> rows.entry(Component.literal(allowed)));
-        return SimpleTPA.FEEDBACK.rows(source, rows);
+        return SimpleTPA.FEEDBACK.rows(SimpleTPA.answering(source, player), rows);
     }
 
     public static int add(final CommandSourceStack source, final ServerPlayer requester) {

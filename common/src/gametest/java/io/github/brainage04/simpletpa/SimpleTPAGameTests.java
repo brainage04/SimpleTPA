@@ -350,25 +350,15 @@ public final class SimpleTPAGameTests {
                             helper,
                             5,
                             () -> {
-                                final Component entry =
-                                        messages(receiver).stream()
-                                                .filter(
-                                                        line ->
-                                                                line.getString()
-                                                                        .equals(
-                                                                                "- "
-                                                                                        + sender
-                                                                                                .getScoreboardName()
-                                                                                        + " [Deny]"))
-                                                .findFirst()
-                                                .orElseThrow();
-                                if (!(find(entry, "[Deny]").getStyle().getClickEvent()
-                                        instanceof ClickEvent.RunCommand(String run))) {
-                                    fail(helper, "[Deny] runs nothing");
+                                final String accept =
+                                        listedCommand(receiver, secondSender, "[Accept]");
+                                if (!accept.equals("/tpaccept " + secondSender.getUUID())) {
+                                    fail(helper, "[Accept] runs " + accept);
                                     return;
                                 }
+                                final String deny = listedCommand(receiver, sender, "[Deny]");
                                 fixture(secondSender).close();
-                                command(receiver, run.substring(1));
+                                command(receiver, deny.substring(1));
                             });
                     at(helper, 6, () -> command(receiver, "tpaccept"));
                     at(
@@ -1031,7 +1021,7 @@ public final class SimpleTPAGameTests {
                             () -> {
                                 InstantTpaWhitelist.add(owner, players[0]);
                                 fixture(owner).clearMessages();
-                                command(owner, "tpautoaccept list");
+                                runAs(helper, players[0], owner, "tpautoaccept list");
                             });
                     at(
                             helper,
@@ -2469,22 +2459,7 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    // As /execute as does it: the answer goes to the player it is about.
-                    at(
-                            helper,
-                            1,
-                            () ->
-                                    helper.getLevel()
-                                            .getServer()
-                                            .getCommands()
-                                            .performPrefixedCommand(
-                                                    players[0]
-                                                            .createCommandSourceStack()
-                                                            .withPermission(
-                                                                    PermissionSet.ALL_PERMISSIONS),
-                                                    "execute as "
-                                                            + players[1].getScoreboardName()
-                                                            + " run tpauto"));
+                    at(helper, 1, () -> runAs(helper, players[0], players[1], "tpauto"));
                     at(
                             helper,
                             2,
@@ -3295,6 +3270,22 @@ public final class SimpleTPAGameTests {
         return null;
     }
 
+    /** What the button behind the sender's name in the list of requests runs. */
+    private static String listedCommand(
+            final ServerPlayer receiver, final ServerPlayer sender, final String button) {
+        final String line = "- " + sender.getScoreboardName() + " " + button;
+        final Component entry =
+                messages(receiver).stream()
+                        .filter(message -> message.getString().equals(line))
+                        .findFirst()
+                        .orElseThrow();
+        if (find(entry, button).getStyle().getClickEvent()
+                instanceof ClickEvent.RunCommand(String run)) {
+            return run;
+        }
+        throw new IllegalStateException(button + " runs nothing");
+    }
+
     private static Component find(final Component component, final String text) {
         if (component.getSiblings().isEmpty() && component.getString().equals(text)) {
             return component;
@@ -3392,6 +3383,21 @@ public final class SimpleTPAGameTests {
                                             player.getScoreboardName()
                                                     + " is not a joined test player"));
         }
+    }
+
+    /** An operator's /execute as: {@code player} must get the answer. */
+    private static void runAs(
+            final GameTestHelper helper,
+            final ServerPlayer operator,
+            final ServerPlayer player,
+            final String command) {
+        helper.getLevel()
+                .getServer()
+                .getCommands()
+                .performPrefixedCommand(
+                        operator.createCommandSourceStack()
+                                .withPermission(PermissionSet.ALL_PERMISSIONS),
+                        "execute as " + player.getScoreboardName() + " run " + command);
     }
 
     private static void command(final ServerPlayer player, final String command) {
