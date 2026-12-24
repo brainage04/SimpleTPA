@@ -17,6 +17,7 @@ import java.util.Properties;
 import java.util.function.BiConsumer;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.core.BlockPos;
@@ -107,8 +108,8 @@ public final class SimpleTPAFilm {
     private static final int LOAD_TIMEOUT_TICKS = 2400;
     private static final int RENDER_IDLE_TICKS = 5;
 
-    /** A moved entity slides into place over three client ticks, and a boat comes to float. */
-    private static final int SCENE_SETTLE_TICKS = 30;
+    /** The TPS on screen covers the last second, and setting up a scene can take one long tick. */
+    private static final int SCENE_SETTLE_TICKS = SharedConstants.TICKS_PER_SECOND;
 
     private static final int COMMAND_VISIBLE_TICKS = 8;
     private static final int STEP_GAP_TICKS = 8;
