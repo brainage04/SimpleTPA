@@ -52,6 +52,7 @@ public class TPRequestCommand {
                             to.getScoreboardName());
                     SimpleTPA.FEEDBACK.success(
                             to, "%s has teleported to you.", from.getScoreboardName());
+                    SimpleTPA.FEEDBACK.notificationSound(to);
                     TP_REQUESTS.removeIf(pending -> pending.matches(to.getUUID(), from.getUUID()));
                     return 1;
                 }
@@ -80,6 +81,7 @@ public class TPRequestCommand {
         TP_REQUESTS.add(request);
 
         SimpleTPA.FEEDBACK.neutral(to, incomingRequestMessage(from));
+        SimpleTPA.FEEDBACK.notificationSound(to);
         SimpleTPA.FEEDBACK.neutral(
                 from, "You have sent %s a TP request.", to.getScoreboardName());
         showReason(source, notAccepted);

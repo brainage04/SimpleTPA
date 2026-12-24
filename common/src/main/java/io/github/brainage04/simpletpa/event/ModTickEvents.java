@@ -24,6 +24,7 @@ public class ModTickEvents {
                                 to,
                                 "The TP request that %s sent you has expired.",
                                 tpRequest.fromName());
+                        SimpleTPA.FEEDBACK.notificationSound(to);
                     }
 
                     final ServerPlayer from = server.getPlayerList().getPlayer(tpRequest.fromId());
@@ -33,6 +34,7 @@ public class ModTickEvents {
                                 from,
                                 "The TP request that you sent to %s has expired.",
                                 tpRequest.toName());
+                        SimpleTPA.FEEDBACK.notificationSound(from);
                     }
 
                     return true;

@@ -207,6 +207,16 @@ public final class SimpleTPAGameTests {
                                     + old[1].getScoreboardName()
                                     + " has expired.")) {
                         fail(helper, "sender was not told, got " + texts(old[0]));
+                    } else if (fixture(old[0]).clicks() != 2 || fixture(old[1]).clicks() != 2) {
+                        // The sender's own command and the end of the request, and for the
+                        // receiver its arrival and its end.
+                        fail(
+                                helper,
+                                "the request made "
+                                        + fixture(old[0]).clicks()
+                                        + " and "
+                                        + fixture(old[1]).clicks()
+                                        + " sounds");
                     } else {
                         succeed(helper);
                     }
@@ -2905,7 +2915,10 @@ public final class SimpleTPAGameTests {
         }
     }
 
-    /** Every command clicks once for the player who runs it and never for the other one. */
+    /**
+     * Every command clicks once for the player who runs it. The other one hears only that a request
+     * came in or was answered.
+     */
     public static void everyCommandAnswersInTheSharedStyle(final GameTestHelper helper) {
         pair(
                 helper,
@@ -2956,8 +2969,25 @@ public final class SimpleTPAGameTests {
                                                         "simpletpa config auto_accept toggle",
                                                         "simpletpa config auto_accept toggle",
                                                         "simpletpa config reload"));
-                                        if (other.clicks() != 0) {
-                                            fail(helper, "the other player heard a click");
+                                        if (other.clicks() != 1) {
+                                            fail(
+                                                    helper,
+                                                    "one request made "
+                                                            + other.clicks()
+                                                            + " sounds");
+                                            return;
+                                        }
+                                        command(
+                                                players[1],
+                                                "tpa " + players[0].getScoreboardName());
+                                        other.clearMessages();
+                                        command(players[0], "tpdeny " + name);
+                                        if (other.clicks() != 1) {
+                                            fail(
+                                                    helper,
+                                                    "the answer to a request made "
+                                                            + other.clicks()
+                                                            + " sounds");
                                             return;
                                         }
                                     } finally {
