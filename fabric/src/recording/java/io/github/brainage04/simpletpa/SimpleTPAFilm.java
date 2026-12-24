@@ -169,11 +169,14 @@ public final class SimpleTPAFilm {
         this.context.runOnClient(
                 client -> client.options.setCameraType(CameraType.THIRD_PERSON_BACK));
         this.onPlayers(
-                (player, friend) ->
-                        player.level()
-                                .getServer()
-                                .getPlayerList()
-                                .op(new NameAndId(player.getUUID(), player.getScoreboardName())));
+                (player, friend) -> {
+                    InstantTpaWhitelist.clear(friend);
+                    SafetyPreference.setRefusesDangerousDrop(player, true);
+                    player.level()
+                            .getServer()
+                            .getPlayerList()
+                            .op(new NameAndId(player.getUUID(), player.getScoreboardName()));
+                });
         this.context.waitTicks(VIGNETTE_FADE_TICKS);
         // The client draws a section when it first comes into view, which no scene may wait for.
         for (Direction direction : Direction.Plane.HORIZONTAL) {
@@ -294,7 +297,7 @@ public final class SimpleTPAFilm {
                 });
     }
 
-    /** The friend's list answers each of these requests at once, so only the drop decides. */
+    /** The friend lists the player first, so from then on only the landing spot decides. */
     private void filmDrops() {
         this.scene(
                 "longdrop",
@@ -302,6 +305,8 @@ public final class SimpleTPAFilm {
                 FRIEND_NAME + " is high in the air, so your request waits",
                 (player, friend) -> placeOverDrop(player, friend, FLOOR_LANE_Z),
                 () -> {
+                    this.friendRuns("tpautoaccept add " + this.playerName);
+                    this.rest(STEP_GAP_TICKS);
                     this.type(REQUEST);
                     this.assertStayed("above a long drop");
                 });
@@ -322,6 +327,7 @@ public final class SimpleTPAFilm {
                 "Water breaks the fall, so the same request goes through",
                 (player, friend) -> placeOverDrop(player, friend, POOL_LANE_Z),
                 () -> {
+                    this.type("tpasafety on");
                     this.type(REQUEST);
                     this.context.waitTicks(FALL_TICKS);
                     this.assertHurt(false);
@@ -351,7 +357,6 @@ public final class SimpleTPAFilm {
                 "Short drop",
                 "A drop too short to hurt does not stop you",
                 (player, friend) -> {
-                    InstantTpaWhitelist.add(friend, player);
                     friend.setNoGravity(true);
                     SimpleTPAFakePlayerScenario.place(friend, SHORT_DROP_POSITION, WEST, 20.0F);
                     look(player, PLAYER_POSITION, SHORT_DROP_POSITION);
@@ -369,7 +374,6 @@ public final class SimpleTPAFilm {
                 "Flying target",
                 FRIEND_NAME + " is flying, so your request waits",
                 (player, friend) -> {
-                    InstantTpaWhitelist.add(friend, player);
                     friend.getAbilities().flying = true;
                     friend.onUpdateAbilities();
                     placeInAir(player, friend, FLOOR_LANE_Z);
@@ -630,8 +634,6 @@ public final class SimpleTPAFilm {
     private static void reset(final ServerPlayer player, final ServerPlayer friend) {
         TPRequestCommand.TP_REQUESTS.clear();
         InstantTpaWhitelist.clear(player);
-        InstantTpaWhitelist.clear(friend);
-        SafetyPreference.setRefusesDangerousDrop(player, true);
         SimpleTPAConfigManager.setAutoAccept(true);
         player.stopRiding();
         friend.stopRiding();
@@ -662,7 +664,6 @@ public final class SimpleTPAFilm {
     /** The target hovers over the drop, and the player stands far enough back to see all of it. */
     private static void placeOverDrop(
             final ServerPlayer player, final ServerPlayer friend, final double lane) {
-        InstantTpaWhitelist.add(friend, player);
         friend.setNoGravity(true);
         placeInAir(player, friend, lane);
     }
@@ -685,7 +686,6 @@ public final class SimpleTPAFilm {
 
     private static void placeInBoat(
             final ServerPlayer player, final ServerPlayer friend, final int others) {
-        InstantTpaWhitelist.add(friend, player);
         final Boat boat = EntityTypes.OAK_BOAT.create(friend.level(), EntitySpawnReason.COMMAND);
         boat.snapTo(BOAT_POSITION, WEST, 0.0F);
         friend.level().addFreshEntity(boat);
@@ -698,7 +698,6 @@ public final class SimpleTPAFilm {
 
     private static void placeOnGhast(
             final ServerPlayer player, final ServerPlayer friend, final int others) {
-        InstantTpaWhitelist.add(friend, player);
         final HappyGhast ghast = filmGhast(friend);
         ghast.setPos(GHAST_POSITION);
         ghast.setYRot(WEST);
@@ -728,7 +727,6 @@ public final class SimpleTPAFilm {
 
     private static void placeOverPool(
             final ServerPlayer player, final ServerPlayer friend, final Block filling) {
-        InstantTpaWhitelist.add(friend, player);
         fillPool(player.level(), filling);
         friend.setNoGravity(true);
         final Vec3 above = new Vec3(POOL_X, STAGE_Y + 2, POOL_LANE_Z);
@@ -737,7 +735,6 @@ public final class SimpleTPAFilm {
     }
 
     private static void placeOnMagma(final ServerPlayer player, final ServerPlayer friend) {
-        InstantTpaWhitelist.add(friend, player);
         setFloor(player.level(), MAGMA_POSITION, Blocks.MAGMA_BLOCK);
         SimpleTPAFakePlayerScenario.place(friend, MAGMA_POSITION, WEST, 0.0F);
         look(player, PLAYER_POSITION, MAGMA_POSITION);
