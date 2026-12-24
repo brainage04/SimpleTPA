@@ -28,7 +28,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 
 - `/simpletpa help` - prints this list
 - `/tpa <player>`, `/tprequest <player>` - request to teleport to a player
-- `/tpaccept [<player>]` or `/tpdeny [<player>]` - accept or deny a pending request from a player, by name or UUID (`[<player>]` can be left out if only one request is pending)
+- `/tpaccept [<player>]` or `/tpdeny [<player>]` - accept or deny a pending request from a player, by name or UUID (without `[<player>]` it answers the only pending request, or lists several with a button for each)
 - `/tpautoaccept list` - prints your "auto-accept" whitelist of players who can automatically teleport to you without their requests having to be accepted. A name that two entries share is followed by each player's UUID
 - `/tpautoaccept add <player>` - allow a specific player to teleport to you immediately (if `auto_accept` is enabled in the config)
 - `/tpautoaccept remove <player>` - remove a player from your "auto-accept" whitelist, whether they are online or not. `<player>` is an online player's name, a name from `/tpautoaccept list` or the player's UUID. A name that two offline entries share removes neither of them, so remove them by UUID

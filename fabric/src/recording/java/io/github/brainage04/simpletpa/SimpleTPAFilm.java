@@ -276,7 +276,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "acceptall",
                 "Accept everyone",
-                "/tpautoaccept * twice accepts every request",
+                "Repeat /tpautoaccept * to confirm it",
                 (player, friend) -> {},
                 () -> {
                     this.type("tpautoaccept remove " + FRIEND_NAME);
@@ -288,7 +288,7 @@ public final class SimpleTPAFilm {
                 });
         this.scene(
                 "serveroff",
-                "Auto-accept off for the server",
+                "Auto Accept Off for the server",
                 "You accept everyone, but the request waits",
                 (player, friend) -> {},
                 () -> {
@@ -299,7 +299,7 @@ public final class SimpleTPAFilm {
                 });
         this.scene(
                 "serveron",
-                "Auto-accept on for the server",
+                "Auto Accept On for the server",
                 "Now the same request goes through at once",
                 (player, friend) -> {},
                 () -> {

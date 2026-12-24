@@ -57,18 +57,17 @@ public class TPAutoAcceptCommand {
             SimpleTPA.FEEDBACK.error(
                     owner,
                     "Warning: accept-all lets anyone on the server teleport to you at any time without asking.");
-            return SimpleTPA.FEEDBACK
+            SimpleTPA.FEEDBACK
                     .withoutPrefix()
-                    .rows(
-                            source,
-                            AnswerRows.create()
-                                    .text(
-                                            "Run %s again within %d seconds to turn it on."
-                                                    .formatted(
-                                                            command,
-                                                            CONFIRM_WINDOW_TICKS
-                                                                    / SharedConstants
-                                                                            .TICKS_PER_SECOND)));
+                    .neutral(
+                            owner,
+                            SimpleTPA.sentence(
+                                    "Run %s again within %d seconds to turn it on."
+                                            .formatted(
+                                                    command,
+                                                    CONFIRM_WINDOW_TICKS
+                                                            / SharedConstants.TICKS_PER_SECOND)));
+            return 1;
         }
 
         InstantTpaWhitelist.setAcceptAll(owner, true);
@@ -94,11 +93,10 @@ public class TPAutoAcceptCommand {
         if (!SimpleTPAConfigManager.autoAccept()) {
             SimpleTPA.FEEDBACK
                     .withoutPrefix()
-                    .rows(
-                            source,
-                            AnswerRows.create()
-                                    .text(
-                                            "It has no effect while auto-accept is turned off on this server."));
+                    .neutral(
+                            owner,
+                            SimpleTPA.sentence(
+                                    "It has no effect while auto-accept is turned off on this server."));
         }
 
         return saved ? 1 : -1;

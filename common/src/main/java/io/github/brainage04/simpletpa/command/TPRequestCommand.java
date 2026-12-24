@@ -88,13 +88,11 @@ public class TPRequestCommand {
             SimpleTPA.FEEDBACK.neutral(from, sent);
             return 1;
         }
-        return SimpleTPA.FEEDBACK.rows(source, AnswerRows.create().text(notAccepted).text(sent));
+        SimpleTPA.FEEDBACK.neutral(from, SimpleTPA.sentence(notAccepted));
+        SimpleTPA.FEEDBACK.withoutPrefix().neutral(from, SimpleTPA.sentence(sent));
+        return 1;
     }
 
-    /**
-     * Says why the whitelist did not accept the request, when there is a reason, and returns the
-     * feedback for the line after it.
-     */
     private static ModFeedback afterReason(
             final CommandSourceStack source, final @Nullable String reason) {
         if (reason == null) {

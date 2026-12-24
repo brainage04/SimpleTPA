@@ -302,7 +302,7 @@ public final class SimpleTPAGameTests {
                                 if (!players[0].blockPosition().equals(new BlockPos(0, 0, 0))) {
                                     fail(helper, "/tpdeny <name> teleported");
                                 } else if (pending(players[1], players[0])) {
-                                    fail(helper, "/tpdeny <name> left the request pending");
+                                    fail(helper, "[Deny] left the request pending");
                                 } else if (!received(
                                         players[0],
                                         "[SimpleTPA] "
@@ -349,8 +349,25 @@ public final class SimpleTPAGameTests {
                             helper,
                             5,
                             () -> {
+                                final Component entry =
+                                        messages(receiver).stream()
+                                                .filter(
+                                                        line ->
+                                                                line.getString()
+                                                                        .equals(
+                                                                                "- "
+                                                                                        + sender
+                                                                                                .getScoreboardName()
+                                                                                        + " [Deny]"))
+                                                .findFirst()
+                                                .orElseThrow();
+                                if (!(find(entry, "[Deny]").getStyle().getClickEvent()
+                                        instanceof ClickEvent.RunCommand(String run))) {
+                                    fail(helper, "[Deny] runs nothing");
+                                    return;
+                                }
                                 fixture(secondSender).close();
-                                command(receiver, "tpdeny " + sender.getScoreboardName());
+                                command(receiver, run.substring(1));
                             });
                     at(helper, 6, () -> command(receiver, "tpaccept"));
                     at(
@@ -389,7 +406,7 @@ public final class SimpleTPAGameTests {
                                                 + "!")) {
                                     fail(helper, "bystander was not told, got " + texts(bystander));
                                 } else if (pending(receiver, sender)) {
-                                    fail(helper, "/tpdeny <name> left the request pending");
+                                    fail(helper, "[Deny] left the request pending");
                                 } else if (!pending(receiver, secondSender)) {
                                     fail(helper, "a request was answered without its sender");
                                 } else {
@@ -2451,7 +2468,19 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    at(helper, 1, () -> command(players[1], "tpauto"));
+                    // As /execute as does it: the answer goes to the player it is about.
+                    at(
+                            helper,
+                            1,
+                            () ->
+                                    helper.getLevel()
+                                            .getServer()
+                                            .getCommands()
+                                            .performPrefixedCommand(
+                                                    players[0]
+                                                            .createCommandSourceStack()
+                                                            .withEntity(players[1]),
+                                                    "tpauto"));
                     at(
                             helper,
                             2,

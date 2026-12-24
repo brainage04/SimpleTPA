@@ -1,5 +1,6 @@
 package io.github.brainage04.simpletpa;
 
+import io.github.brainage04.brainagelib.feedback.AnswerRows;
 import io.github.brainage04.brainagelib.feedback.ModFeedback;
 import io.github.brainage04.brainagelib.help.ServerModHelpEntry;
 import io.github.brainage04.brainagelib.help.ServerModHelpRegistry;
@@ -12,6 +13,8 @@ import io.github.brainage04.simpletpa.data.SafetyPreference;
 import io.github.brainage04.simpletpa.event.ModTickEvents;
 import io.github.brainage04.simpletpa.platform.IServerPlatform;
 import java.nio.file.Path;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,6 +25,11 @@ public final class SimpleTPA {
     public static final ModFeedback FEEDBACK = ModFeedback.create(MOD_NAME);
 
     private SimpleTPA() {}
+
+    /** One line of an answer of several lines, in the colour of {@link AnswerRows#text}. */
+    public static Component sentence(final String text) {
+        return Component.empty().append(Component.literal(text).withStyle(ChatFormatting.WHITE));
+    }
 
     public static void initialize(final IServerPlatform platform) {
         LOGGER.info("{} initializing on {}...", MOD_NAME, platform.loaderName());
