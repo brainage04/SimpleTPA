@@ -1,6 +1,5 @@
 package io.github.brainage04.simpletpa;
 
-import io.github.brainage04.brainagelib.feedback.AnswerRows;
 import io.github.brainage04.brainagelib.feedback.ModFeedback;
 import io.github.brainage04.brainagelib.help.ServerModHelpEntry;
 import io.github.brainage04.brainagelib.help.ServerModHelpRegistry;
@@ -13,8 +12,8 @@ import io.github.brainage04.simpletpa.data.SafetyPreference;
 import io.github.brainage04.simpletpa.event.ModTickEvents;
 import io.github.brainage04.simpletpa.platform.IServerPlatform;
 import java.nio.file.Path;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,9 +25,15 @@ public final class SimpleTPA {
 
     private SimpleTPA() {}
 
-    /** One line of an answer of several lines, in the colour of {@link AnswerRows#text}. */
-    public static Component sentence(final String text) {
-        return Component.empty().append(Component.literal(text).withStyle(ChatFormatting.WHITE));
+    /**
+     * The source whose answers {@code player} reads, also when someone else runs the command for
+     * them with {@code /execute as}.
+     */
+    public static CommandSourceStack answering(
+            final CommandSourceStack source, final ServerPlayer player) {
+        return source.withSource(player.commandSource()) == source
+                ? source
+                : player.createCommandSourceStack();
     }
 
     public static void initialize(final IServerPlatform platform) {

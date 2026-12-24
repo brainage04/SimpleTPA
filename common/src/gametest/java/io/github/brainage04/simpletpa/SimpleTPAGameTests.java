@@ -55,6 +55,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.permissions.PermissionSet;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -302,7 +303,7 @@ public final class SimpleTPAGameTests {
                                 if (!players[0].blockPosition().equals(new BlockPos(0, 0, 0))) {
                                     fail(helper, "/tpdeny <name> teleported");
                                 } else if (pending(players[1], players[0])) {
-                                    fail(helper, "[Deny] left the request pending");
+                                    fail(helper, "/tpdeny <name> left the request pending");
                                 } else if (!received(
                                         players[0],
                                         "[SimpleTPA] "
@@ -2479,8 +2480,11 @@ public final class SimpleTPAGameTests {
                                             .performPrefixedCommand(
                                                     players[0]
                                                             .createCommandSourceStack()
-                                                            .withEntity(players[1]),
-                                                    "tpauto"));
+                                                            .withPermission(
+                                                                    PermissionSet.ALL_PERMISSIONS),
+                                                    "execute as "
+                                                            + players[1].getScoreboardName()
+                                                            + " run tpauto"));
                     at(
                             helper,
                             2,
@@ -2500,7 +2504,7 @@ public final class SimpleTPAGameTests {
                                                 "[SimpleTPA] Warning: accept-all lets anyone on the server teleport to you at any time without asking.")
                                         || !received(
                                                 players[1],
-                                                "Run /tpauto again within 30 seconds to turn it on.")) {
+                                                "Run /tpautoaccept * again within 30 seconds to turn it on.")) {
                                     fail(helper, "no accept-all warning, got " + texts(players[1]));
                                 } else if (!players[0]
                                         .blockPosition()

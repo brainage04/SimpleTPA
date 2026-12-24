@@ -88,9 +88,9 @@ public class TPRequestCommand {
             SimpleTPA.FEEDBACK.neutral(from, sent);
             return 1;
         }
-        SimpleTPA.FEEDBACK.neutral(from, SimpleTPA.sentence(notAccepted));
-        SimpleTPA.FEEDBACK.withoutPrefix().neutral(from, SimpleTPA.sentence(sent));
-        return 1;
+        return SimpleTPA.FEEDBACK.rows(
+                SimpleTPA.answering(source, from),
+                AnswerRows.create().text(notAccepted).text(sent));
     }
 
     private static ModFeedback afterReason(

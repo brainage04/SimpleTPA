@@ -52,7 +52,7 @@ public final class ModCommands {
         dispatcher.register(literal("tprequest").redirect(tpa));
 
         final Command<CommandSourceStack> acceptAll =
-                context -> TPAutoAcceptCommand.acceptAll(context.getSource(), context.getInput());
+                context -> TPAutoAcceptCommand.acceptAll(context.getSource());
         final LiteralCommandNode<CommandSourceStack> tpautoaccept =
                 dispatcher.register(
                         literal("tpautoaccept")
