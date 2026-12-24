@@ -52,6 +52,7 @@ public final class TPResponseCommand {
                         Component.literal(request.fromName()),
                         AnswerRows.Link.run(
                                 response.button,
+                                "/" + response.command() + " " + request.fromId(),
                                 "/" + response.command() + " " + request.fromName()));
             }
             SimpleTPA.FEEDBACK.withoutPrefix().rows(source, rows);

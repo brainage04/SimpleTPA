@@ -4,20 +4,17 @@ import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.brainage04.brainagelib.feedback.AnswerRows;
+import io.github.brainage04.brainagelib.feedback.ModFeedback;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import io.github.brainage04.simpletpa.config.EnumReloadResult;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfig;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -119,25 +116,22 @@ public final class SimpleTPAConfigCommand {
         results.put(SimpleTPAConfigManager.FILE_NAME, SimpleTPAConfigManager.reload());
         results.put(SafetyPreference.FILE_NAME, SafetyPreference.reload());
         results.put(InstantTpaWhitelist.FILE_NAME, InstantTpaWhitelist.reload());
-        final List<Component> lines = new ArrayList<>();
-        results.forEach((fileName, result) -> lines.add(reloaded(fileName, result)));
-        return results.containsValue(EnumReloadResult.FAILED)
-                ? SimpleTPA.FEEDBACK.failure(source, SimpleTPA.lines(lines))
-                : SimpleTPA.FEEDBACK.success(source, SimpleTPA.lines(lines), false);
-    }
-
-    private static Component reloaded(final String fileName, final EnumReloadResult result) {
-        return switch (result) {
-            case LOADED ->
-                    Component.literal("Reloaded " + fileName + ".").withStyle(ChatFormatting.GREEN);
-            case RECREATED ->
-                    Component.literal(fileName + " was missing and has been recreated.")
-                            .withStyle(ChatFormatting.GREEN);
-            case FAILED ->
-                    Component.literal(
-                                    "Could not reload %s. The current values were kept and the file is not saved until a reload succeeds."
-                                            .formatted(fileName))
-                            .withStyle(ChatFormatting.RED);
-        };
+        ModFeedback line = SimpleTPA.FEEDBACK;
+        for (Map.Entry<String, EnumReloadResult> entry : results.entrySet()) {
+            final String fileName = entry.getKey();
+            switch (entry.getValue()) {
+                case LOADED -> line.success(source, "Reloaded %s.", false, fileName);
+                case RECREATED ->
+                        line.success(
+                                source, "%s was missing and has been recreated.", false, fileName);
+                case FAILED ->
+                        line.failure(
+                                source,
+                                "Could not reload %s. The current values were kept and the file is not saved until a reload succeeds.",
+                                fileName);
+            }
+            line = line.withoutPrefix();
+        }
+        return results.containsValue(EnumReloadResult.FAILED) ? 0 : 1;
     }
 }

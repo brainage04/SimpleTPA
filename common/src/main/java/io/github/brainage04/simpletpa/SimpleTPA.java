@@ -12,9 +12,6 @@ import io.github.brainage04.simpletpa.data.SafetyPreference;
 import io.github.brainage04.simpletpa.event.ModTickEvents;
 import io.github.brainage04.simpletpa.platform.IServerPlatform;
 import java.nio.file.Path;
-import java.util.List;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.ComponentUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -25,11 +22,6 @@ public final class SimpleTPA {
     public static final ModFeedback FEEDBACK = ModFeedback.create(MOD_NAME);
 
     private SimpleTPA() {}
-
-    /** One message of several lines, so chat shows the mod's name on the first line only. */
-    public static Component lines(final List<? extends Component> lines) {
-        return ComponentUtils.formatList(lines, Component.literal("\n"));
-    }
 
     public static void initialize(final IServerPlatform platform) {
         LOGGER.info("{} initializing on {}...", MOD_NAME, platform.loaderName());

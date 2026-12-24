@@ -1022,7 +1022,12 @@ public final class SimpleTPAGameTests {
                                                 "- " + players[0].getScoreboardName());
                                 final List<String> answers =
                                         texts(owner).stream().limit(expected.size()).toList();
-                                if (answers.equals(expected)) {
+                                // Other tests' players join and leave meanwhile.
+                                final long named =
+                                        texts(owner).stream()
+                                                .filter(text -> text.startsWith("[SimpleTPA]"))
+                                                .count();
+                                if (answers.equals(expected) && named == 1) {
                                     succeed(helper);
                                 } else {
                                     fail(helper, "the list was shown as " + answers);

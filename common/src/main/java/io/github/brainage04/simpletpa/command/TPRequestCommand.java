@@ -1,6 +1,7 @@
 package io.github.brainage04.simpletpa.command;
 
 import io.github.brainage04.brainagelib.feedback.AnswerRows;
+import io.github.brainage04.brainagelib.feedback.ModFeedback;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
@@ -69,11 +70,11 @@ public class TPRequestCommand {
 
         for (TPRequest prevRequest : TP_REQUESTS) {
             if (prevRequest.matches(request.toId(), request.fromId())) {
-                SimpleTPA.FEEDBACK.failure(
-                        source,
-                        "You have already sent a TP request to %s!",
-                        to.getScoreboardName());
-                showReason(source, notAccepted);
+                afterReason(source, notAccepted)
+                        .failure(
+                                source,
+                                "You have already sent a TP request to %s!",
+                                to.getScoreboardName());
                 return -1;
             }
         }
@@ -82,20 +83,25 @@ public class TPRequestCommand {
 
         SimpleTPA.FEEDBACK.neutral(to, incomingRequestMessage(from));
         SimpleTPA.FEEDBACK.notificationSound(to);
-        SimpleTPA.FEEDBACK.neutral(
-                from, "You have sent %s a TP request.", to.getScoreboardName());
-        showReason(source, notAccepted);
-        return 1;
+        final String sent = "You have sent %s a TP request.".formatted(to.getScoreboardName());
+        if (notAccepted == null) {
+            SimpleTPA.FEEDBACK.neutral(from, sent);
+            return 1;
+        }
+        return SimpleTPA.FEEDBACK.rows(source, AnswerRows.create().text(notAccepted).text(sent));
     }
 
-    /** Why the whitelist did not accept the request, or null when it was not asked. */
-    private static void showReason(
+    /**
+     * Says why the whitelist did not accept the request, when there is a reason, and returns the
+     * feedback for the line after it.
+     */
+    private static ModFeedback afterReason(
             final CommandSourceStack source, final @Nullable String reason) {
-        if (reason != null) {
-            SimpleTPA.FEEDBACK
-                    .withoutPrefix()
-                    .rows(source, AnswerRows.create().text(reason));
+        if (reason == null) {
+            return SimpleTPA.FEEDBACK;
         }
+        SimpleTPA.FEEDBACK.rows(source, AnswerRows.create().text(reason));
+        return SimpleTPA.FEEDBACK.withoutPrefix();
     }
 
     /**
