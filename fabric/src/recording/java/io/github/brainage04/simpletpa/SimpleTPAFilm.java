@@ -284,7 +284,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "serveroff",
                 "Auto-accept off for the server",
-                "You accept everyone, but the request still waits for you",
+                "You accept everyone, but the request waits",
                 (player, friend) -> {},
                 () -> {
                     this.type("simpletpa config auto_accept disable");
@@ -316,7 +316,7 @@ public final class SimpleTPAFilm {
                     ClientGameTestStages.allowHiddenChange(
                             this.context,
                             "config simpletpa-instant-accept-whitelist.json",
-                            "The friend types it, and the chat shows their command");
+                            "The friend types it, as the chat shows");
                     this.friendRuns("tpautoaccept add " + this.playerName);
                     this.rest(STEP_GAP_TICKS);
                     this.type(REQUEST);
@@ -325,7 +325,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "safetyoff",
                 "Drop check off",
-                "With /tpasafety off you arrive above the drop and fall",
+                "With /tpasafety off you arrive and fall",
                 (player, friend) -> placeOverDrop(player, friend, FLOOR_LANE_Z),
                 () -> {
                     this.type("tpasafety off");
@@ -336,7 +336,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "water",
                 "Drop into water",
-                "With the check on, water below lets the request through",
+                "With the check on, water below is safe",
                 (player, friend) -> placeOverDrop(player, friend, POOL_LANE_Z),
                 () -> {
                     this.type("tpasafety on");
@@ -447,7 +447,7 @@ public final class SimpleTPAFilm {
         this.scene(
                 "powdersnow",
                 "Powder snow below",
-                "You would sink into the powder snow, so your request waits",
+                "You would sink in, so your request waits",
                 (player, friend) -> placeOverPool(player, friend, Blocks.POWDER_SNOW),
                 () -> {
                     this.type(REQUEST);
