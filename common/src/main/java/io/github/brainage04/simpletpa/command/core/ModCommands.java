@@ -103,10 +103,7 @@ public final class ModCommands {
         dispatcher.register(literal("simpletpa").then(SimpleTPAConfigCommand.node()));
 
         HelpPage.create(SimpleTPA.FEEDBACK, "simpletpa")
-                .command(
-                        "/tpa <player>",
-                        "ask to teleport to someone",
-                        "/tprequest does the same.")
+                .command("/tpa <player>", "ask to teleport to someone", "/tprequest does the same.")
                 .command("/tpaccept [player]", "accept a request to you")
                 .command("/tpdeny [player]", "deny a request to you")
                 .command(

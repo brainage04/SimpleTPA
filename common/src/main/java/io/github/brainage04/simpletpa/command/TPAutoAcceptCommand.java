@@ -115,8 +115,7 @@ public class TPAutoAcceptCommand {
                 AnswerRows.create()
                         .row(
                                 AnswerRows.Cell.onOff(
-                                                ACCEPT_ALL,
-                                                InstantTpaWhitelist.acceptsAll(player))
+                                                ACCEPT_ALL, InstantTpaWhitelist.acceptsAll(player))
                                         .hint(
                                                 "While it is on, anyone on the server can teleport to you without asking")
                                         .command("/tpautoaccept *"))

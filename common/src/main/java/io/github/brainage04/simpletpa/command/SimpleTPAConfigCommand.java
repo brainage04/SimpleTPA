@@ -33,10 +33,7 @@ public final class SimpleTPAConfigCommand {
                                 .executes(context -> showAll(context.getSource()))
                                 .then(
                                         literal(STATUS)
-                                                .executes(
-                                                        context ->
-                                                                showAll(
-                                                                        context.getSource())))
+                                                .executes(context -> showAll(context.getSource())))
                                 .then(
                                         literal("enable")
                                                 .executes(
@@ -107,8 +104,7 @@ public final class SimpleTPAConfigCommand {
                                     " for this session, but %s could not be saved."
                                             .formatted(SimpleTPAConfigManager.FILE_NAME)));
         }
-        return SimpleTPA.FEEDBACK.success(
-                source, AnswerRows.nowOnOff(name, enabled), true);
+        return SimpleTPA.FEEDBACK.success(source, AnswerRows.nowOnOff(name, enabled), true);
     }
 
     private static int reload(final CommandSourceStack source) {

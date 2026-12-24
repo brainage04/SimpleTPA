@@ -362,9 +362,13 @@ public final class SimpleTPAGameTests {
                                         Stream.of(
                                                         "[SimpleTPA] You have no incoming TP requests!",
                                                         "[SimpleTPA] You have more than 1 incoming TP request, specifically from:",
-                                                        "- " + sender.getScoreboardName() + " [Accept]",
+                                                        "- "
+                                                                + sender.getScoreboardName()
+                                                                + " [Accept]",
                                                         "- " + secondName + " [Accept]",
-                                                        "- " + sender.getScoreboardName() + " [Deny]",
+                                                        "- "
+                                                                + sender.getScoreboardName()
+                                                                + " [Deny]",
                                                         "- " + secondName + " [Deny]",
                                                         "[SimpleTPA] "
                                                                 + secondName
@@ -3056,8 +3060,7 @@ public final class SimpleTPAGameTests {
                             dispatcher.execute(
                                     "simpletpa config auto_accept disable",
                                     operator.withSource(new Listener(answers)));
-                            if (!answers.equals(
-                                    List.of("[SimpleTPA] Auto Accept is now Off."))) {
+                            if (!answers.equals(List.of("[SimpleTPA] Auto Accept is now Off."))) {
                                 fail(helper, "disable answered " + answers);
                                 return;
                             }
