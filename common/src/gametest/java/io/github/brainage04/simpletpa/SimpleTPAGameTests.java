@@ -2506,6 +2506,8 @@ public final class SimpleTPAGameTests {
                                                 players[1],
                                                 "Run /tpautoaccept * again within 30 seconds to turn it on.")) {
                                     fail(helper, "no accept-all warning, got " + texts(players[1]));
+                                } else if (fixture(players[1]).clicks() != 1) {
+                                    fail(helper, "only the request may click for its receiver");
                                 } else if (!players[0]
                                         .blockPosition()
                                         .equals(new BlockPos(0, 0, 0))) {
@@ -2570,7 +2572,7 @@ public final class SimpleTPAGameTests {
                             () -> {
                                 if (!received(
                                         players[1],
-                                        "[SimpleTPA] Accept-all is now On. Anyone on the server can teleport to you without asking. Run /tpautoaccept again to turn it off.")) {
+                                        "[SimpleTPA] Accept-all is now On. Anyone on the server can teleport to you without asking. Run /tpautoaccept * again to turn it off.")) {
                                     fail(
                                             helper,
                                             "no accept-all confirmation, got " + texts(players[1]));

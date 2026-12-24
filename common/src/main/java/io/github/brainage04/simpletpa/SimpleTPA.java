@@ -12,7 +12,9 @@ import io.github.brainage04.simpletpa.data.SafetyPreference;
 import io.github.brainage04.simpletpa.event.ModTickEvents;
 import io.github.brainage04.simpletpa.platform.IServerPlatform;
 import java.nio.file.Path;
+import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,13 +29,35 @@ public final class SimpleTPA {
 
     /**
      * The source whose answers {@code player} reads, also when someone else runs the command for
-     * them with {@code /execute as}.
+     * them with {@code /execute as}. The click stays with whoever runs it.
      */
     public static CommandSourceStack answering(
             final CommandSourceStack source, final ServerPlayer player) {
         return source.withSource(player.commandSource()) == source
                 ? source
-                : player.createCommandSourceStack();
+                : source.withSource(new Recipient(player));
+    }
+
+    private record Recipient(ServerPlayer player) implements CommandSource {
+        @Override
+        public void sendSystemMessage(final Component message) {
+            this.player.sendSystemMessage(message);
+        }
+
+        @Override
+        public boolean acceptsSuccess() {
+            return true;
+        }
+
+        @Override
+        public boolean acceptsFailure() {
+            return true;
+        }
+
+        @Override
+        public boolean shouldInformAdmins() {
+            return false;
+        }
     }
 
     public static void initialize(final IServerPlatform platform) {
