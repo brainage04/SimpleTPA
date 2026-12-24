@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.brainage04.brainagelib.gametest.ChatFit;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestCommands;
+import io.github.brainage04.minecraftmodconventions.ClientGameTestPlayerActions;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
@@ -118,6 +119,7 @@ public final class SimpleTPAFilm {
     /** The server's answer or a teleport reaches the client within these ticks. */
     private static final int RESULT_TICKS = 3;
 
+    private static final int LOOK_ACROSS_TICKS = 12;
     private static final int FALL_TICKS = 12;
     private static final int STAY_ON_GHAST_TICKS = 25;
     private static final int SHORT_FALL_TICKS = 6;
@@ -394,6 +396,21 @@ public final class SimpleTPAFilm {
                     this.assertStayed("is flying");
                 });
         this.scene(
+                "boatseat",
+                "Boat with a free seat",
+                "You get the seat behind " + FRIEND_NAME,
+                (player, friend) -> placeInBoat(player, friend, 0),
+                () -> {
+                    ClientGameTestStages.allowClosingTurn(
+                            this.context,
+                            "both players in the boat",
+                            "From straight behind, the player hides the friend in front");
+                    this.type(REQUEST);
+                    this.assertRiding(true);
+                    ClientGameTestPlayerActions.turnTowards(
+                            this.context, BOAT_POSITION.add(-3.0D, 0.0D, 4.0D), LOOK_ACROSS_TICKS);
+                });
+        this.scene(
                 "boatfull",
                 "Full boat",
                 "Both seats are taken, so you arrive beside the boat",
@@ -429,6 +446,15 @@ public final class SimpleTPAFilm {
                 "Lava below",
                 FRIEND_NAME + " is above a lava lake, so your request waits",
                 (player, friend) -> placeOverPool(player, friend, Blocks.LAVA),
+                () -> {
+                    this.type(REQUEST);
+                    this.assertStayed("somewhere unsafe");
+                });
+        this.scene(
+                "powdersnow",
+                "Powder snow below",
+                "You would sink in, so your request waits",
+                (player, friend) -> placeOverPool(player, friend, Blocks.POWDER_SNOW),
                 () -> {
                     this.type(REQUEST);
                     this.assertStayed("somewhere unsafe");
