@@ -39,8 +39,8 @@ final class SimpleTPAFakePlayerScenario {
         player.setDeltaMovement(Vec3.ZERO);
     }
 
-    /** Runs {@code command} as {@code player} and shows it in the other players' chat. */
-    static void executeCommand(final ServerPlayer player, final String command) {
+    /** Shows in the other players' chat which command {@code player} is about to run. */
+    static void announceCommand(final ServerPlayer player, final String command) {
         final Component line =
                 Component.literal("<")
                         .append(player.getDisplayName())
@@ -51,6 +51,9 @@ final class SimpleTPAFakePlayerScenario {
                 viewer.sendSystemMessage(line);
             }
         }
+    }
+
+    static void executeCommand(final ServerPlayer player, final String command) {
         player.connection.handleChatCommand(new ServerboundChatCommandPacket(command));
     }
 

@@ -313,10 +313,6 @@ public final class SimpleTPAFilm {
                 FRIEND_NAME + " is high in the air, so your request waits",
                 (player, friend) -> placeOverDrop(player, friend, FLOOR_LANE_Z),
                 () -> {
-                    ClientGameTestStages.allowHiddenChange(
-                            this.context,
-                            "config simpletpa-instant-accept-whitelist.json",
-                            "The friend types it, as the chat shows");
                     this.friendRuns("tpautoaccept add " + this.playerName);
                     this.rest(STEP_GAP_TICKS);
                     this.type(REQUEST);
@@ -532,6 +528,9 @@ public final class SimpleTPAFilm {
     }
 
     private void friendRuns(final String command) {
+        this.onPlayers(
+                (player, friend) -> SimpleTPAFakePlayerScenario.announceCommand(friend, command));
+        this.rest(COMMAND_VISIBLE_TICKS);
         this.onPlayers(
                 (player, friend) -> SimpleTPAFakePlayerScenario.executeCommand(friend, command));
         this.context.waitTicks(RESULT_TICKS);
