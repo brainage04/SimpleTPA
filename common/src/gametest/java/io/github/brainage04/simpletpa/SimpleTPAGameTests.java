@@ -2921,14 +2921,6 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    fixture(players[0]).clearMessages();
-                    command(players[0], "simpletpa help");
-                    final String help = String.join("\n", fixture(players[0]).messageTexts());
-                    if (!help.startsWith("[SimpleTPA] ")
-                            || help.split("\\[SimpleTPA]").length != 2) {
-                        fail(helper, "help must name the mod once: " + help);
-                        return;
-                    }
                     final var dispatcher =
                             helper.getLevel().getServer().getCommands().getDispatcher();
                     final var parse =
@@ -3062,6 +3054,14 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
+                    fixture(players[0]).clearMessages();
+                    command(players[0], "simpletpa help");
+                    final String help = String.join("\n", fixture(players[0]).messageTexts());
+                    if (!help.startsWith("[SimpleTPA] ")
+                            || help.split("\\[SimpleTPA]").length != 2) {
+                        fail(helper, "help must name the mod once: " + help);
+                        return;
+                    }
                     final var server = helper.getLevel().getServer();
                     final var dispatcher = server.getCommands().getDispatcher();
                     final var operator = server.createCommandSourceStack();
