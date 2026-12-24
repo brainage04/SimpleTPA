@@ -5,6 +5,7 @@ n=$1 disp=$2; [ ! -e /etc/gametest-recording-display ] || disp=host; out=$PWD/bu
 rm -rf "$out"; mkdir -p "$out"; T=$out/times.txt
 mark() { echo "$(date +%s.%N | cut -c1-14) $*" >> "$T"; }
 ln -sfn film-mmc ../MinecraftModConventions
+ln -sfn film-bl ../BrainageLib
 echo "host $(hostname) load $(cut -d' ' -f1-3 /proc/loadavg)" >> "$T"; mark start
 (cd ../BrainageLib && ./gradlew --no-daemon --console=plain -q publishAllPublicationsToLocalRepository) > "$out/pub.log" 2>&1 || { tail -30 "$out/pub.log"; exit 90; }
 (cd ../film-mmc && ./gradlew --no-daemon --console=plain -q publishAllPublicationsToLocalRepository) >> "$out/pub.log" 2>&1 || { tail -30 "$out/pub.log"; exit 91; }
