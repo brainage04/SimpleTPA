@@ -2528,7 +2528,7 @@ public final class SimpleTPAGameTests {
                             () -> {
                                 if (!received(
                                         players[1],
-                                        "[SimpleTPA] Accept-all is now on. Anyone on the server can teleport to you without asking. Run /tpautoaccept again to turn it off.")) {
+                                        "[SimpleTPA] Accept-all is now On. Anyone on the server can teleport to you without asking. Run /tpautoaccept again to turn it off.")) {
                                     fail(
                                             helper,
                                             "no accept-all confirmation, got " + texts(players[1]));
@@ -2570,7 +2570,7 @@ public final class SimpleTPAGameTests {
                                     fail(helper, "third run did not turn accept-all off");
                                 } else if (!received(
                                         players[1],
-                                        "[SimpleTPA] Accept-all is now off. Only players on your auto-accept whitelist can teleport to you without asking.")) {
+                                        "[SimpleTPA] Accept-all is now Off. Only players on your auto-accept whitelist can teleport to you without asking.")) {
                                     fail(
                                             helper,
                                             "no accept-all off message, got " + texts(players[1]));
@@ -3052,7 +3052,7 @@ public final class SimpleTPAGameTests {
                                     "simpletpa config auto_accept disable",
                                     operator.withSource(new Listener(answers)));
                             if (!answers.equals(
-                                    List.of("[SimpleTPA] Auto Accept is now disabled."))) {
+                                    List.of("[SimpleTPA] Auto Accept is now Off."))) {
                                 fail(helper, "disable answered " + answers);
                                 return;
                             }

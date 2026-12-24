@@ -20,6 +20,8 @@ public class TPAutoAcceptCommand {
             new ConfirmationWindow<>(
                     CONFIRM_WINDOW_TICKS, ConfirmationWindow.EnumBoundary.INCLUSIVE);
 
+    private static final Component ACCEPT_ALL = Component.literal("Accept-all");
+
     public static int acceptAll(final CommandSourceStack source, final String input) {
         final ServerPlayer owner = SimpleTPA.FEEDBACK.requirePlayer(source);
         if (owner == null) {
@@ -34,12 +36,18 @@ public class TPAutoAcceptCommand {
             if (!InstantTpaWhitelist.save()) {
                 SimpleTPA.FEEDBACK.failure(
                         source,
-                        "Accept-all is off for this session, but the change could not be saved.");
+                        Component.empty()
+                                .append(ACCEPT_ALL)
+                                .append(" is ")
+                                .append(AnswerRows.onOff(false))
+                                .append(" for this session, but the change could not be saved."));
                 return -1;
             }
             SimpleTPA.FEEDBACK.success(
                     owner,
-                    "Accept-all is now off. Only players on your auto-accept whitelist can teleport to you without asking.");
+                    AnswerRows.nowOnOff(ACCEPT_ALL, false)
+                            .append(
+                                    " Only players on your auto-accept whitelist can teleport to you without asking."));
             return 1;
         }
 
@@ -68,13 +76,20 @@ public class TPAutoAcceptCommand {
         if (saved) {
             SimpleTPA.FEEDBACK.success(
                     owner,
-                    "Accept-all is now on. Anyone on the server can teleport to you without asking. Run %s again to turn it off.",
-                    command);
+                    AnswerRows.nowOnOff(ACCEPT_ALL, true)
+                            .append(
+                                    " Anyone on the server can teleport to you without asking. Run %s again to turn it off."
+                                            .formatted(command)));
         } else {
             SimpleTPA.FEEDBACK.failure(
                     source,
-                    "Accept-all is on for this session, but the change could not be saved. Run %s again to turn it off.",
-                    command);
+                    Component.empty()
+                            .append(ACCEPT_ALL)
+                            .append(" is ")
+                            .append(AnswerRows.onOff(true))
+                            .append(
+                                    " for this session, but the change could not be saved. Run %s again to turn it off."
+                                            .formatted(command)));
         }
         if (!SimpleTPAConfigManager.autoAccept()) {
             SimpleTPA.FEEDBACK
@@ -100,7 +115,7 @@ public class TPAutoAcceptCommand {
                 AnswerRows.create()
                         .row(
                                 AnswerRows.Cell.onOff(
-                                                Component.literal("Accept-all"),
+                                                ACCEPT_ALL,
                                                 InstantTpaWhitelist.acceptsAll(player))
                                         .hint(
                                                 "While it is on, anyone on the server can teleport to you without asking")

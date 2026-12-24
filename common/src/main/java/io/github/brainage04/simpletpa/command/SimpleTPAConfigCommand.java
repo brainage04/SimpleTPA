@@ -104,12 +104,14 @@ public final class SimpleTPAConfigCommand {
         if (!SimpleTPAConfigManager.setAutoAccept(enabled)) {
             return SimpleTPA.FEEDBACK.failure(
                     source,
-                    name.append(
-                            " is %s for this session, but %s could not be saved."
-                                    .formatted(state(enabled), SimpleTPAConfigManager.FILE_NAME)));
+                    name.append(" is ")
+                            .append(AnswerRows.onOff(enabled))
+                            .append(
+                                    " for this session, but %s could not be saved."
+                                            .formatted(SimpleTPAConfigManager.FILE_NAME)));
         }
         return SimpleTPA.FEEDBACK.success(
-                source, name.append(" is now " + state(enabled) + "."), true);
+                source, AnswerRows.nowOnOff(name, enabled), true);
     }
 
     private static int reload(final CommandSourceStack source) {
@@ -137,9 +139,5 @@ public final class SimpleTPAConfigCommand {
                                             .formatted(fileName))
                             .withStyle(ChatFormatting.RED);
         };
-    }
-
-    private static String state(final boolean enabled) {
-        return enabled ? "enabled" : "disabled";
     }
 }
