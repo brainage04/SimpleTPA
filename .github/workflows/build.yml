@@ -12,25 +12,36 @@ on:
         required: false
         type: boolean
         default: true
-      record_client_gametests:
-        description: Record client GameTests
-        required: false
-        type: boolean
-        default: false
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
+  config:
+    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-config.yml@v3.12.2
+
   build:
-    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-mod-build.yml@v3.11.0
+    needs: config
+    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-mod-build.yml@v3.12.2
+    with:
+      settings: ${{ needs.config.outputs.settings }}
+      # runAllGameTests in the production-gametests job includes them.
+      skip_fabric_gametests: true
 
   client-gametests:
-    if: ${{ vars.RUN_CLIENT_GAMETESTS != 'false' && (github.event_name != 'workflow_dispatch' || inputs.run_client_gametests || inputs.record_client_gametests) }}
-    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-client-gametests.yml@v3.11.0
+    needs: config
+    if: ${{ needs.config.outputs.run_gametests == 'true' && vars.RUN_CLIENT_GAMETESTS != 'false' && (github.event_name != 'workflow_dispatch' || inputs.run_client_gametests) }}
+    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-client-gametests.yml@v3.12.2
     with:
-      run_client_gametests: ${{ github.event_name != 'workflow_dispatch' || inputs.run_client_gametests }}
-      record_client_gametests: ${{ github.event_name == 'workflow_dispatch' && inputs.record_client_gametests }}
+      settings: ${{ needs.config.outputs.settings }}
+      gradle_task: :fabric:runProductionClientGameTest
 
   production-gametests:
-    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-production-gametests.yml@v3.11.0
+    needs: config
+    if: needs.config.outputs.run_gametests == 'true'
+    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-production-gametests.yml@v3.12.2
+    with:
+      settings: ${{ needs.config.outputs.settings }}
+      # The client-gametests job runs the client suite, unless it is switched off.
+      gradle_task: ${{ vars.RUN_CLIENT_GAMETESTS != 'false' && (github.event_name != 'workflow_dispatch' || inputs.run_client_gametests) && 'runAllGameTests -x :fabric:runProductionClientGameTest' || 'runAllGameTests' }}
