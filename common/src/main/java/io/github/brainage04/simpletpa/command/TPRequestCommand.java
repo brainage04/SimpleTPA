@@ -1,5 +1,6 @@
 package io.github.brainage04.simpletpa.command;
 
+import io.github.brainage04.brainagelib.feedback.AnswerRows;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
@@ -20,6 +21,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 public class TPRequestCommand {
     public static final List<TPRequest> TP_REQUESTS = new ArrayList<>();
@@ -37,7 +39,7 @@ public class TPRequestCommand {
         }
 
         final TPRequest request = TPRequest.create(to, from, source.getLevel().getGameTime());
-        final List<Component> answer = new ArrayList<>();
+        String notAccepted = null;
 
         if (SimpleTPAConfigManager.autoAccept() && InstantTpaWhitelist.allows(to, from)) {
             final Optional<String> blocked =
@@ -50,7 +52,6 @@ public class TPRequestCommand {
                             to.getScoreboardName());
                     SimpleTPA.FEEDBACK.success(
                             to, "%s has teleported to you.", from.getScoreboardName());
-                    SimpleTPA.FEEDBACK.click(to);
                     TP_REQUESTS.removeIf(pending -> pending.matches(to.getUUID(), from.getUUID()));
                     return 1;
                 }
@@ -60,21 +61,18 @@ public class TPRequestCommand {
                     return -1;
                 }
             }
-            answer.add(
-                    Component.literal(
-                                    "%s is %s, so your TP request was not accepted automatically."
-                                            .formatted(
-                                                    to.getScoreboardName(), blocked.orElse(UNSAFE)))
-                            .withStyle(ChatFormatting.YELLOW));
+            notAccepted =
+                    "%s is %s, so your TP request was not accepted automatically."
+                            .formatted(to.getScoreboardName(), blocked.orElse(UNSAFE));
         }
 
         for (TPRequest prevRequest : TP_REQUESTS) {
             if (prevRequest.matches(request.toId(), request.fromId())) {
-                answer.add(
-                        Component.literal(
-                                "You have already sent a TP request to %s!"
-                                        .formatted(to.getScoreboardName())));
-                SimpleTPA.FEEDBACK.failure(source, SimpleTPA.lines(answer));
+                SimpleTPA.FEEDBACK.failure(
+                        source,
+                        "You have already sent a TP request to %s!",
+                        to.getScoreboardName());
+                showReason(source, notAccepted);
                 return -1;
             }
         }
@@ -82,12 +80,20 @@ public class TPRequestCommand {
         TP_REQUESTS.add(request);
 
         SimpleTPA.FEEDBACK.neutral(to, incomingRequestMessage(from));
-        answer.add(
-                Component.literal(
-                        "You have sent %s a TP request.".formatted(to.getScoreboardName())));
-        SimpleTPA.FEEDBACK.neutral(from, SimpleTPA.lines(answer));
-        SimpleTPA.FEEDBACK.click(to);
+        SimpleTPA.FEEDBACK.neutral(
+                from, "You have sent %s a TP request.", to.getScoreboardName());
+        showReason(source, notAccepted);
         return 1;
+    }
+
+    /** Why the whitelist did not accept the request, or null when it was not asked. */
+    private static void showReason(
+            final CommandSourceStack source, final @Nullable String reason) {
+        if (reason != null) {
+            SimpleTPA.FEEDBACK
+                    .withoutPrefix()
+                    .rows(source, AnswerRows.create().text(reason));
+        }
     }
 
     /**

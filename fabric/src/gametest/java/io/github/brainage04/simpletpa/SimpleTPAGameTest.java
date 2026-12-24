@@ -250,6 +250,11 @@ public class SimpleTPAGameTest {
     }
 
     @GameTest
+    public void everyCommandAnswersInTheSharedStyle(final GameTestHelper helper) {
+        SimpleTPAGameTests.everyCommandAnswersInTheSharedStyle(helper);
+    }
+
+    @GameTest
     public void configCommands(final GameTestHelper helper) {
         SimpleTPAGameTests.configCommands(helper);
     }

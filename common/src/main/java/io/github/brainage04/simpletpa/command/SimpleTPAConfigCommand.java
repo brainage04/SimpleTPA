@@ -3,6 +3,7 @@ package io.github.brainage04.simpletpa.command;
 import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import io.github.brainage04.brainagelib.feedback.AnswerRows;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import io.github.brainage04.simpletpa.config.EnumReloadResult;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfig;
@@ -32,12 +33,12 @@ public final class SimpleTPAConfigCommand {
                 .then(literal(STATUS).executes(context -> showAll(context.getSource())))
                 .then(
                         literal(SimpleTPAConfig.AUTO_ACCEPT_KEY)
-                                .executes(context -> showAutoAccept(context.getSource()))
+                                .executes(context -> showAll(context.getSource()))
                                 .then(
                                         literal(STATUS)
                                                 .executes(
                                                         context ->
-                                                                showAutoAccept(
+                                                                showAll(
                                                                         context.getSource())))
                                 .then(
                                         literal("enable")
@@ -85,17 +86,17 @@ public final class SimpleTPAConfigCommand {
     }
 
     private static int showAll(final CommandSourceStack source) {
-        return SimpleTPA.FEEDBACK.neutral(
+        return SimpleTPA.FEEDBACK.rows(
                 source,
-                SimpleTPAConfig.autoAcceptName()
-                        .append(": " + state(SimpleTPAConfigManager.autoAccept())));
-    }
-
-    private static int showAutoAccept(final CommandSourceStack source) {
-        return SimpleTPA.FEEDBACK.neutral(
-                source,
-                SimpleTPAConfig.autoAcceptName()
-                        .append(" is " + state(SimpleTPAConfigManager.autoAccept()) + "."));
+                AnswerRows.create()
+                        .row(
+                                AnswerRows.Cell.onOff(
+                                                SimpleTPAConfig.autoAcceptName(),
+                                                SimpleTPAConfigManager.autoAccept())
+                                        .command(
+                                                "/simpletpa config "
+                                                        + SimpleTPAConfig.AUTO_ACCEPT_KEY
+                                                        + " ")));
     }
 
     private static int setAutoAccept(final CommandSourceStack source, final boolean enabled) {

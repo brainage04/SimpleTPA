@@ -155,6 +155,7 @@ public final class NeoForgeServerGameTests {
                 SimpleTPAGameTests::whitelistNotSavedBeforeLoad);
         register(event, "add_wildcard_rejected", SimpleTPAGameTests::addWildcardRejected);
         register(event, "combined_server_help", SimpleTPAGameTests::combinedServerHelp);
+        register(event, "every_command_answers_in_the_shared_style", SimpleTPAGameTests::everyCommandAnswersInTheSharedStyle);
         register(event, "config_commands", SimpleTPAGameTests::configCommands);
         register(event, "reload_reads_player_files", SimpleTPAGameTests::reloadReadsPlayerFiles);
         register(

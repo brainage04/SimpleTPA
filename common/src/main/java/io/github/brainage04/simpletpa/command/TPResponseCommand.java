@@ -1,7 +1,7 @@
 package io.github.brainage04.simpletpa.command;
 
+import io.github.brainage04.brainagelib.feedback.AnswerRows;
 import io.github.brainage04.simpletpa.SimpleTPA;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.commands.CommandSourceStack;
@@ -42,18 +42,19 @@ public final class TPResponseCommand {
         }
 
         if (incoming.size() > 1) {
-            final List<Component> lines = new ArrayList<>();
-            lines.add(
-                    Component.literal(
-                            "You have more than 1 incoming TP request, specifically from:"));
+            SimpleTPA.FEEDBACK.failure(
+                    source, "You have more than 1 incoming TP request, specifically from:");
+            final AnswerRows rows = AnswerRows.create();
             for (TPRequestCommand.TPRequest request : incoming) {
-                lines.add(Component.literal("- " + request.fromName()));
+                rows.entry(Component.literal(request.fromName()));
             }
-            lines.add(
-                    Component.literal(
-                            "Please specify which one you wish to %s using /%s <name>."
-                                    .formatted(response.verb, response.command())));
-            SimpleTPA.FEEDBACK.failure(source, SimpleTPA.lines(lines));
+            SimpleTPA.FEEDBACK
+                    .withoutPrefix()
+                    .rows(
+                            source,
+                            rows.text(
+                                    "Please specify which one you wish to %s using /%s <name>."
+                                            .formatted(response.verb, response.command())));
             return -1;
         }
 
@@ -129,7 +130,6 @@ public final class TPResponseCommand {
         }
         tell(to, response, "You %s %s's TP request.", response.pastTense, from.getScoreboardName());
         tell(from, response, "%s %s your TP request.", to.getScoreboardName(), response.pastTense);
-        SimpleTPA.FEEDBACK.click(from);
         TPRequestCommand.TP_REQUESTS.remove(request);
         return 1;
     }

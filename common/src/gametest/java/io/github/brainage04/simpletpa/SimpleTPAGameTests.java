@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.brainage04.brainagelib.gametest.CommandAnswers;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.brainagelib.help.ServerModHelpRegistry;
 import io.github.brainage04.simpletpa.command.Landing;
@@ -1006,12 +1007,10 @@ public final class SimpleTPAGameTests {
                             () -> {
                                 final List<String> expected =
                                         List.of(
-                                                "[SimpleTPA] Accept-all is off.\nYour auto-accept whitelist:\n- "
-                                                        + players[0].getScoreboardName());
-                                final List<String> answers =
-                                        texts(owner).stream()
-                                                .filter(text -> text.startsWith("[SimpleTPA]"))
-                                                .toList();
+                                                "[SimpleTPA] Accept-all: Off",
+                                                "Your auto-accept whitelist:",
+                                                "- " + players[0].getScoreboardName());
+                                final List<String> answers = texts(owner);
                                 if (answers.equals(expected)) {
                                     succeed(helper);
                                 } else {
@@ -2904,6 +2903,68 @@ public final class SimpleTPAGameTests {
         } else {
             fail(helper, "missing help");
         }
+    }
+
+    /** Every command clicks once for the player who runs it and never for the other one. */
+    public static void everyCommandAnswersInTheSharedStyle(final GameTestHelper helper) {
+        pair(
+                helper,
+                players ->
+                        at(
+                                helper,
+                                1,
+                                () -> {
+                                    final GameTestPlayer other = fixture(players[1]);
+                                    final String name = players[1].getScoreboardName();
+                                    other.clearMessages();
+                                    try {
+                                        CommandAnswers.check(
+                                                fixture(players[0]),
+                                                Set.of(
+                                                        "tpa",
+                                                        "tpaccept",
+                                                        "tpdeny",
+                                                        "tpautoaccept",
+                                                        "tpauto",
+                                                        "tpasafety",
+                                                        "simpletpa"),
+                                                List.of(
+                                                        "tpa " + name,
+                                                        "tpaccept",
+                                                        "tpaccept " + name,
+                                                        "tpdeny",
+                                                        "tpdeny " + name,
+                                                        "tpautoaccept list",
+                                                        "tpautoaccept add " + name,
+                                                        "tpautoaccept list",
+                                                        "tpautoaccept remove " + name,
+                                                        "tpautoaccept clear",
+                                                        "tpautoaccept",
+                                                        "tpautoaccept *",
+                                                        "tpauto",
+                                                        "tpasafety",
+                                                        "tpasafety off",
+                                                        "tpasafety on",
+                                                        "simpletpa",
+                                                        "simpletpa help",
+                                                        "simpletpa config",
+                                                        "simpletpa config status",
+                                                        "simpletpa config auto_accept",
+                                                        "simpletpa config auto_accept status",
+                                                        "simpletpa config auto_accept disable",
+                                                        "simpletpa config auto_accept enable",
+                                                        "simpletpa config auto_accept toggle",
+                                                        "simpletpa config auto_accept toggle",
+                                                        "simpletpa config reload"));
+                                        if (other.clicks() != 0) {
+                                            fail(helper, "the other player heard a click");
+                                            return;
+                                        }
+                                    } finally {
+                                        SimpleTPAConfigManager.setAutoAccept(true);
+                                    }
+                                    succeed(helper);
+                                }));
     }
 
     /**
