@@ -2188,14 +2188,14 @@ public final class SimpleTPAGameTests {
                                                 "[ACCEPT]",
                                                 ChatFormatting.GREEN,
                                                 "/tpaccept " + senderId,
-                                                "Click to accept " + sender + "'s TP request");
+                                                "Accept this request");
                                 final String deny =
                                         checkButton(
                                                 notice,
                                                 "[DENY]",
                                                 ChatFormatting.RED,
                                                 "/tpdeny " + senderId,
-                                                "Click to deny " + sender + "'s TP request");
+                                                "Deny this request");
                                 if (accept != null || deny != null) {
                                     fail(helper, accept != null ? accept : deny);
                                     return;
@@ -3270,7 +3270,6 @@ public final class SimpleTPAGameTests {
         return null;
     }
 
-    /** What the button behind the sender's name in the list of requests runs. */
     private static String listedCommand(
             final ServerPlayer receiver, final ServerPlayer sender, final String button) {
         final String line = "- " + sender.getScoreboardName() + " " + button;

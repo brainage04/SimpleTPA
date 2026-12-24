@@ -116,14 +116,14 @@ public class TPRequestCommand {
                                 "[ACCEPT]",
                                 ChatFormatting.GREEN,
                                 "/tpaccept " + from.getUUID(),
-                                "Click to accept %s's TP request".formatted(fromName)))
+                                "Accept this request"))
                 .append(" ")
                 .append(
                         button(
                                 "[DENY]",
                                 ChatFormatting.RED,
                                 "/tpdeny " + from.getUUID(),
-                                "Click to deny %s's TP request".formatted(fromName)));
+                                "Deny this request"));
     }
 
     private static MutableComponent button(
