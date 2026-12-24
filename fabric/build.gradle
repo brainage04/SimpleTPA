@@ -19,6 +19,6 @@ dependencies {
 
 tasks.matching { it.name in ['runClientGameTest', 'runProductionClientGameTest'] }.configureEach {
 	if (System.getenv('FILM_CASE') != null) {
-		it.args('--username', 'FilmCase')
+		it instanceof JavaExec ? it.args('--username', 'FilmCase') : it.programArgs.addAll('--username', 'FilmCase')
 	}
 }
