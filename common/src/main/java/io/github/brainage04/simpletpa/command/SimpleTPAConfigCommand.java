@@ -13,6 +13,7 @@ import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.MutableComponent;
@@ -113,21 +114,31 @@ public final class SimpleTPAConfigCommand {
         results.put(SafetyPreference.FILE_NAME, SafetyPreference.reload());
         results.put(InstantTpaWhitelist.FILE_NAME, InstantTpaWhitelist.reload());
         ModFeedback line = SimpleTPA.FEEDBACK;
-        for (Map.Entry<String, EnumReloadResult> entry : results.entrySet()) {
-            final String fileName = entry.getKey();
-            switch (entry.getValue()) {
-                case LOADED -> line.success(source, "Reloaded %s.", false, fileName);
-                case RECREATED ->
-                        line.success(
-                                source, "%s was missing and has been recreated.", false, fileName);
-                case FAILED ->
-                        line.failure(
-                                source,
-                                "Could not reload %s. The current values were kept and the file is not saved until a reload succeeds.",
-                                fileName);
-            }
+        final String loaded = files(results, EnumReloadResult.LOADED);
+        if (!loaded.isEmpty()) {
+            line.success(source, "Reloaded %s.", false, loaded);
             line = line.withoutPrefix();
         }
-        return results.containsValue(EnumReloadResult.FAILED) ? 0 : 1;
+        final String recreated = files(results, EnumReloadResult.RECREATED);
+        if (!recreated.isEmpty()) {
+            line.neutral(source, "Created %s with the standard settings.", recreated);
+            line = line.withoutPrefix();
+        }
+        final String failed = files(results, EnumReloadResult.FAILED);
+        if (!failed.isEmpty()) {
+            line.failure(
+                    source,
+                    "Could not reload %s. The current values were kept, and nothing is saved there until a reload succeeds.",
+                    failed);
+        }
+        return failed.isEmpty() ? 1 : 0;
+    }
+
+    private static String files(
+            final Map<String, EnumReloadResult> results, final EnumReloadResult result) {
+        return results.entrySet().stream()
+                .filter(entry -> entry.getValue() == result)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.joining(", "));
     }
 }
