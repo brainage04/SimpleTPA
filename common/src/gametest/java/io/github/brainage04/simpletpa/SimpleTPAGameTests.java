@@ -73,6 +73,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -510,6 +511,14 @@ public final class SimpleTPAGameTests {
                         player.setPos(
                                 Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(5, 2, 5))));
                     });
+    private static final Blocked OUTSIDE_THE_BORDER =
+            new Blocked(
+                    "somewhere unsafe",
+                    (helper, player) -> {
+                        helper.setBlock(new BlockPos(7, 1, 7), Blocks.STONE);
+                        player.setPos(
+                                Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(7, 2, 7))));
+                    });
     // Two blocks of air between the arrival spot and the block below: too short to hurt as a drop,
     // and nothing in or directly under the spot is dangerous.
     private static final Blocked ABOVE_LAVA =
@@ -571,11 +580,18 @@ public final class SimpleTPAGameTests {
                         ON_MAGMA,
                         ABOVE_LAVA,
                         ABOVE_MAGMA,
-                        ABOVE_MAGMA_EDGE),
+                        ABOVE_MAGMA_EDGE,
+                        OUTSIDE_THE_BORDER),
                 (blocked, players) -> {
                     InstantTpaWhitelist.add(players[1], players[0]);
                     blocked.apply().accept(helper, players[1]);
-                    command(players[0], "tpa " + players[1].getScoreboardName());
+                    final Runnable request =
+                            () -> command(players[0], "tpa " + players[1].getScoreboardName());
+                    if (blocked == OUTSIDE_THE_BORDER) {
+                        withTheBorderElsewhere(players[1], request);
+                    } else {
+                        request.run();
+                    }
                 },
                 (blocked, players) ->
                         players[1].getScoreboardName()
@@ -583,6 +599,22 @@ public final class SimpleTPAGameTests {
                                 + blocked.reason()
                                 + ", so your TP request was not accepted automatically.",
                 players -> players[0]);
+    }
+
+    /** All tests share the border, so it only moves for the length of {@code action}. */
+    private static void withTheBorderElsewhere(final ServerPlayer player, final Runnable action) {
+        final WorldBorder border = player.level().getWorldBorder();
+        final double centerX = border.getCenterX();
+        final double centerZ = border.getCenterZ();
+        final double size = border.getSize();
+        try {
+            border.setSize(1.0);
+            border.setCenter(player.getX() + 1000.0, player.getZ());
+            action.run();
+        } finally {
+            border.setCenter(centerX, centerZ);
+            border.setSize(size);
+        }
     }
 
     /** /tpaccept leaves the request open while the receiver cannot be teleported to. */
