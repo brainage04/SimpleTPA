@@ -1,3 +1,4 @@
+SETTING_KEY | \btpaFriend\b | The recording uses tpaFriend as a player name, not a setting key.
 YELLOW | ^\[SimpleTPA\] You have sent \w+ a TP request\.$ | BrainageLib 3.2.0 uses yellow while the request awaits a decision.
 YELLOW | ^\[SimpleTPA\] \w+ has sent you a TP request\. Use /tpaccept to accept, or /tpdeny to deny\. \[ACCEPT\] \[DENY\]$ | The pending request uses neutral text beside the colored buttons.
 YELLOW | ^\[SimpleTPA\] Your TP requests (do not )?wait while the player you teleport to is in the air above a long drop\.$ | BrainageLib 3.2.0 uses yellow for the current safety preference.
