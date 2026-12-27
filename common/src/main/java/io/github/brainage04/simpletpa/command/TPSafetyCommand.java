@@ -1,6 +1,7 @@
 package io.github.brainage04.simpletpa.command;
 
 import io.github.brainage04.simpletpa.SimpleTPA;
+import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,6 +17,10 @@ public class TPSafetyCommand {
     }
 
     private static int show(final ServerPlayer player) {
+        if (!SimpleTPAConfigManager.config().landingChecks()) {
+            SimpleTPA.FEEDBACK.success(player, "This server has turned off landing checks.");
+            return 1;
+        }
         SimpleTPA.FEEDBACK.neutral(
                 player,
                 "Your TP requests %s while the player you teleport to is in the air above a long drop.",
@@ -33,19 +38,24 @@ public class TPSafetyCommand {
             return show(player);
         }
 
+        final boolean checks = SimpleTPAConfigManager.config().landingChecks();
         if (!SafetyPreference.save()) {
             SimpleTPA.FEEDBACK.failure(
                     source,
-                    refuses
-                            ? "Your TP requests wait for this session, but your choice could not be saved."
-                            : "Your TP requests go through for this session, but your choice could not be saved.");
+                    !checks
+                            ? "This server has turned off landing checks. Your choice could not be saved."
+                            : refuses
+                                    ? "Your TP requests wait for this session, but your choice could not be saved."
+                                    : "Your TP requests go through for this session, but your choice could not be saved.");
             return -1;
         }
         SimpleTPA.FEEDBACK.success(
                 player,
-                refuses
-                        ? "Your TP requests wait while the player you teleport to is in the air above a long drop."
-                        : "Your TP requests go through while the player you teleport to is in the air above a long drop, so you will fall when you arrive.");
+                !checks
+                        ? "Your choice is saved. This server has turned off landing checks."
+                        : refuses
+                                ? "Your TP requests wait while the player you teleport to is in the air above a long drop."
+                                : "Your TP requests go through while the player you teleport to is in the air above a long drop, so you will fall when you arrive.");
         return 1;
     }
 }

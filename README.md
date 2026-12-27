@@ -15,6 +15,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - Landing and flight checks are skipped for a creative or spectator requester
 - `/tpasafety` turns the drop check on or off for yourself (on by default), and off lets the request through so the requester falls
 - The player sending or accepting a request is told why it waits
+- **Long drops**: if an automatic teleport would hurt you, repeat `/tpa <player>` within 30 seconds to go anyway. This does not override other hazards
 - Each player has an "auto-accept" whitelist (`/tpautoaccept`) of players who may teleport to them without acceptance, switched on or off server-wide by `auto_accept` in the config (enabled by default)
 
 ## Requirements
@@ -37,7 +38,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - `/tpauto` - short for `/tpautoaccept`, with all the same subcommands
 - `/tpasafety [on | off]` - `on` makes your requests wait while the player you teleport to is in the air above a long drop and tells you why, `off` lets them through so you fall when you arrive, and without an argument it prints which one is set
 - `/simpletpa config [status]` - shows every setting
-- `/simpletpa config auto_accept [status|enable|disable|toggle]` - shows or changes the Auto Accept setting and saves the change
+- `/simpletpa config <auto_accept|landing_checks|reset_fall> [status|enable|disable|toggle]` - shows or changes a setting and saves the change
 - `/simpletpa config reload` - re-reads all three config files and reports each result
 
 The `config` commands are for operators (level 2 or higher), and for you in your own single-player world, even with cheats off. Command blocks and functions cannot use them.
@@ -46,9 +47,11 @@ SimpleTPA also uses the `/brainagelib` commands of [BrainageLib](https://github.
 
 ## Config
 
-The server setting is stored in `config/simpletpa.json`, each player's drop check choice in `config/simpletpa-safety.json` and each player's auto-accept whitelist in `config/simpletpa-instant-accept-whitelist.json`. All three apply to every world. A file that cannot be read stays untouched, and the current settings stay, or the defaults at startup.
+Server settings in `config/simpletpa.json` apply to every world and default to on. Each player's drop check choice is in `config/simpletpa-safety.json` and their auto-accept whitelist in `config/simpletpa-instant-accept-whitelist.json`.
 
-- **Auto Accept** (`auto_accept`): whether whitelisted and accept-all requesters teleport instantly (default `true`)
+- **Auto Accept** (`auto_accept`): whether whitelisted and accept-all requesters teleport instantly
+- **Landing Checks** (`landing_checks`): blocks unsafe arrivals, including flight and the void. Even with checks off, dead players, spectators and players watching the End credits cannot accept
+- **Reset Fall** (`reset_fall`): clears the distance you fell before teleporting. With it off, the drop check counts that distance too
 
 ## Documentation
 

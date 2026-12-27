@@ -45,6 +45,11 @@ public final class SimpleTPAConfigManager {
         return file.save();
     }
 
+    public static boolean set(final SimpleTPAConfig.Setting setting, final boolean enabled) {
+        setting.write().accept(config(), enabled);
+        return file.save();
+    }
+
     /** A file that fails to load keeps the values in effect; a missing one is recreated. */
     public static EnumReloadResult reload() {
         return switch (file.loadOrCreate()) {
@@ -59,11 +64,12 @@ public final class SimpleTPAConfigManager {
         if (!(document instanceof JsonObject object)) {
             throw new JsonParseException("Expected a JSON object");
         }
-        final JsonElement autoAccept = object.get(SimpleTPAConfig.AUTO_ACCEPT_KEY);
-        if (autoAccept != null
-                && !(autoAccept.isJsonPrimitive() && autoAccept.getAsJsonPrimitive().isBoolean())) {
-            throw new JsonParseException(
-                    SimpleTPAConfig.AUTO_ACCEPT_KEY + " must be true or false");
+        for (final SimpleTPAConfig.Setting setting : SimpleTPAConfig.SETTINGS) {
+            final JsonElement value = object.get(setting.key());
+            if (value != null
+                    && !(value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean())) {
+                throw new JsonParseException(setting.key() + " must be true or false");
+            }
         }
         return GSON.fromJson(object, SimpleTPAConfig.class);
     }

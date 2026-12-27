@@ -64,7 +64,8 @@ public final class NeoForgeServerGameTests {
                 "several_lines_name_the_mod_once",
                 SimpleTPAGameTests::severalLinesNameTheModOnce);
         register(event, "refuses_long_drop", SimpleTPAGameTests::refusesLongDrop);
-         register(event, "arrival_fall", SimpleTPAGameTests::arrivalFall);
+        register(event, "arrival_fall", SimpleTPAGameTests::arrivalFall);
+        register(event, "repeat_long_drop", SimpleTPAGameTests::repeatLongDrop);
         register(event, "accepts_short_drop", SimpleTPAGameTests::acceptsShortDrop);
         register(
                 event,

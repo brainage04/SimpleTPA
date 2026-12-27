@@ -5,7 +5,6 @@
 	"name": "${mod_name} Game Tests",
 	"icon": "assets/simpletpa/icon.png",
 	"environment": "*",
- 	"mixins": ["delay.mixins.json"],
 	"entrypoints": {
 		"fabric-gametest": [
 			"io.github.brainage04.simpletpa.SimpleTPAGameTest"

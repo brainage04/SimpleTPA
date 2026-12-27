@@ -1077,7 +1077,7 @@ public final class SimpleTPAGameTests {
                                 final String expected =
                                         "[SimpleTPA] "
                                                 + to.getScoreboardName()
-                                                + " is in the air above a long drop, so your TP request was not accepted automatically.";
+                                                + " is in the air above a long drop.";
                                 if (!from.position().equals(start)) {
                                     fail(helper, "teleported into a long drop");
                                     return;
@@ -1086,10 +1086,13 @@ public final class SimpleTPAGameTests {
                                     fail(helper, "the request closed over a long drop");
                                     return;
                                 }
-                                if (!received(from, expected)) {
-                                    fail(
-                                            helper,
-                                            "not told \"" + expected + "\", got " + texts(from));
+                                if (!received(from, expected)
+                                        || !received(
+                                                from,
+                                                "Run /tpa "
+                                                        + to.getScoreboardName()
+                                                        + " again within 30 seconds to teleport anyway.")) {
+                                    fail(helper, "missing long drop warning: " + texts(from));
                                     return;
                                 }
                                 command(from, "tpasafety off");
@@ -1117,27 +1120,159 @@ public final class SimpleTPAGameTests {
                 });
     }
 
+    public static void arrivalFall(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
+                    standOnStone(
+                            helper,
+                            to,
+                            Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 3, 1))));
+                    InstantTpaWhitelist.add(to, from);
+                    from.fallDistance = 10;
+                    command(from, "tpa " + to.getScoreboardName());
+                    if (!from.position().equals(to.position()) || from.fallDistance != 0) {
+                        fail(helper, "Carried fall on arrival: " + from.fallDistance);
+                        return;
+                    }
+                    final MinecraftServer server = helper.getLevel().getServer();
+                    final CommandSourceStack operator = server.createCommandSourceStack();
+                    try {
+                        server.getCommands()
+                                .performPrefixedCommand(
+                                        operator, "simpletpa config reset_fall disable");
+                        final Vec3 start = from.position();
+                        to.setPos(start.add(0, 1, 0));
+                        from.fallDistance = 10;
+                        command(from, "tpa " + to.getScoreboardName());
+                        if (!from.position().equals(start) || !pending(to, from)) {
+                            fail(helper, "The drop check ignored the fall already in progress");
+                            return;
+                        }
+                        server.getCommands()
+                                .performPrefixedCommand(
+                                        operator, "simpletpa config landing_checks disable");
+                        SimpleTPAConfigManager.reload();
+                        command(from, "tpasafety");
+                        if (!received(
+                                from, "[SimpleTPA] This server has turned off landing checks.")) {
+                            fail(
+                                    helper,
+                                    "The safety command promised a check that is off: "
+                                            + texts(from));
+                            return;
+                        }
+                        command(from, "tpasafety off");
+                        if (!received(
+                                from,
+                                "[SimpleTPA] Your choice is saved. This server has turned off landing checks.")) {
+                            fail(
+                                    helper,
+                                    "The preference change did not explain the server override: "
+                                            + texts(from));
+                            return;
+                        }
+                        command(from, "tpasafety on");
+                        fixture(to).gameMode(GameType.SPECTATOR);
+                        command(to, "tpaccept");
+                        if (!from.position().equals(start) || !pending(to, from)) {
+                            fail(helper, "Landing checks off let a spectator accept");
+                            return;
+                        }
+                        fixture(to).gameMode(GameType.SURVIVAL);
+                        command(to, "tpaccept");
+                        if (!from.position().equals(to.position()) || from.fallDistance != 10) {
+                            fail(helper, "Expected an unchecked arrival with the fall intact");
+                            return;
+                        }
+                        for (final Blocked hazard :
+                                List.of(ABOVE_LAVA, INSIDE_A_BLOCK, FLYING, GLIDING)) {
+                            pair(
+                                    helper,
+                                    pair -> {
+                                        InstantTpaWhitelist.add(pair[1], pair[0]);
+                                        hazard.apply().accept(helper, pair[1]);
+                                        command(pair[0], "tpa " + pair[1].getScoreboardName());
+                                        if (!pair[0].position().equals(pair[1].position())
+                                                || pending(pair[1], pair[0])) {
+                                            fail(
+                                                    helper,
+                                                    "Landing checks off still refused "
+                                                            + hazard.reason());
+                                        }
+                                    });
+                        }
+                    } finally {
+                        server.getCommands()
+                                .performPrefixedCommand(
+                                        operator, "simpletpa config landing_checks enable");
+                        server.getCommands()
+                                .performPrefixedCommand(
+                                        operator, "simpletpa config reset_fall enable");
+                    }
+                    succeed(helper);
+                });
+    }
+
+    public static void repeatLongDrop(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final ServerPlayer from = players[0];
+                    final ServerPlayer to = players[1];
+                    final Vec3 start = from.position();
+                    final String request = "tpa " + to.getScoreboardName();
+                    floorBelow(helper, 1);
+                    to.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 6, 1))));
+                    InstantTpaWhitelist.add(to, from);
+                    command(from, request);
+                    final int afterWarning =
+                            30 * net.minecraft.SharedConstants.TICKS_PER_SECOND + 1;
+                    at(
+                            helper,
+                            afterWarning,
+                            () -> {
+                                fixture(from).clearMessages();
+                                command(from, request);
+                                if (!from.position().equals(start)
+                                        || !received(
+                                                from,
+                                                "Run /"
+                                                        + request
+                                                        + " again within 30 seconds to teleport anyway.")) {
+                                    fail(
+                                            helper,
+                                            "An expired warning must warn again: " + texts(from));
+                                    return;
+                                }
+                                to.getAbilities().flying = true;
+                                command(from, request);
+                                to.getAbilities().flying = false;
+                                command(from, request);
+                                if (!from.position().equals(start)) {
+                                    fail(helper, "A warning survived a flight refusal");
+                                    return;
+                                }
+                                command(from, request);
+                                if (!from.position().equals(to.position()) || pending(to, from)) {
+                                    fail(
+                                            helper,
+                                            "The repeat did not complete the request: "
+                                                    + texts(from));
+                                    return;
+                                }
+                                succeed(helper);
+                            });
+                });
+    }
+
     /**
      * Short drops pass: a target sneaking at the edge of a block, and a target over the air two
      * blocks above the floor. Both are shorter than the game's safe fall distance
      * (Attributes.SAFE_FALL_DISTANCE).
      */
-     public static void arrivalFall(final GameTestHelper helper) {
-         pair(helper, players -> {
-             final ServerPlayer from = players[0];
-             final ServerPlayer to = players[1];
-             standOnStone(helper, to, Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 3, 1))));
-             InstantTpaWhitelist.add(to, from);
-             from.fallDistance = 10;
-             command(from, "tpa " + to.getScoreboardName());
-             if (!from.position().equals(to.position()) || from.fallDistance != 0) {
-                 fail(helper, "Carried fall on arrival: " + from.fallDistance);
-                 return;
-             }
-             succeed(helper);
-         });
-     }
-
     public static void acceptsShortDrop(final GameTestHelper helper) {
         final List<ServerPlayer[]> pairs = new ArrayList<>();
         pair(helper, pairs::add);
@@ -1345,7 +1480,7 @@ public final class SimpleTPAGameTests {
                     final String refusal =
                             "[SimpleTPA] "
                                     + shortSlowTarget.getScoreboardName()
-                                    + " is in the air above a long drop, so your TP request was not accepted automatically.";
+                                    + " is in the air above a long drop.";
                     if (!shortSlow.position().equals(starts.get(4))
                             || !received(shortSlow, refusal)) {
                         fail(
@@ -1454,7 +1589,7 @@ public final class SimpleTPAGameTests {
                         final String refusal =
                                 "[SimpleTPA] "
                                         + to.getScoreboardName()
-                                        + " is in the air above a long drop, so your TP request was not accepted automatically.";
+                                        + " is in the air above a long drop.";
                         if (!from.position().equals(requesters.get(index))
                                 || !received(from, refusal)) {
                             failures.add(
@@ -1536,7 +1671,7 @@ public final class SimpleTPAGameTests {
                         final String refusal =
                                 "[SimpleTPA] "
                                         + to.getScoreboardName()
-                                        + " is in the air above a long drop, so your TP request was not accepted automatically.";
+                                        + " is in the air above a long drop.";
                         if (!from.position().equals(requesters.get(index))
                                 || !received(from, refusal)) {
                             failures.add(
@@ -1932,7 +2067,7 @@ public final class SimpleTPAGameTests {
                     final String refusal =
                             "[SimpleTPA] "
                                     + pairs.get(1)[1].getScoreboardName()
-                                    + " is in the air above a long drop, so your TP request was not accepted automatically.";
+                                    + " is in the air above a long drop.";
                     if (!falling.position().equals(requesters.get(1))
                             || !received(falling, refusal)) {
                         fail(
@@ -1985,8 +2120,7 @@ public final class SimpleTPAGameTests {
                 helper,
                 2,
                 () -> {
-                    final String drop =
-                            " is in the air above a long drop, so your TP request was not accepted automatically.";
+                    final String drop = " is in the air above a long drop.";
                     final String unsafe =
                             " is somewhere unsafe, so your TP request was not accepted automatically.";
                     final String[][] refusals = {
@@ -3007,6 +3141,16 @@ public final class SimpleTPAGameTests {
                                                         "simpletpa config auto_accept enable",
                                                         "simpletpa config auto_accept toggle",
                                                         "simpletpa config auto_accept toggle",
+                                                        "simpletpa config landing_checks",
+                                                        "simpletpa config landing_checks status",
+                                                        "simpletpa config landing_checks disable",
+                                                        "simpletpa config landing_checks toggle",
+                                                        "simpletpa config landing_checks enable",
+                                                        "simpletpa config reset_fall",
+                                                        "simpletpa config reset_fall status",
+                                                        "simpletpa config reset_fall disable",
+                                                        "simpletpa config reset_fall toggle",
+                                                        "simpletpa config reset_fall enable",
                                                         "simpletpa config reload"));
                                         if (other.clicks() != 1) {
                                             fail(

@@ -1,5 +1,6 @@
 package io.github.brainage04.simpletpa.command;
 
+import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -292,7 +293,10 @@ public final class Landing {
             return false;
         }
 
-        final double fallStart = Math.min(arrival.minY, lowestReset(level, arrival, support));
+        final double carried =
+                SimpleTPAConfigManager.config().resetFall() ? 0.0 : from.fallDistance;
+        final double fallStart =
+                Math.min(arrival.minY + carried, lowestReset(level, arrival, support));
         if (fallStart <= support) {
             return false;
         }
@@ -307,9 +311,11 @@ public final class Landing {
         // Slow Falling and a resetting block each take away the fall above them, so the lower of
         // the two starts what counts.
         final double counted =
-                Math.min(
-                        countedFall(from, slowFalling, arrival.minY - support),
-                        fallStart - support);
+                slowFalling == null
+                        ? fallStart - support
+                        : Math.min(
+                                countedFall(from, slowFalling, arrival.minY - support),
+                                fallStart - support);
         return landingHurts(
                 landing,
                 counted,
@@ -448,7 +454,7 @@ public final class Landing {
     private static double countedFall(
             final ServerPlayer from, final MobEffectInstance slowFalling, final double drop) {
         final double gravity = from.getAttributeValue(Attributes.GRAVITY);
-        if (slowFalling == null || gravity <= 0.0) {
+        if (gravity <= 0.0) {
             return drop;
         }
         // LivingEntity.computeModifiedFriction (LivingEntity.java:518-520), private there.
