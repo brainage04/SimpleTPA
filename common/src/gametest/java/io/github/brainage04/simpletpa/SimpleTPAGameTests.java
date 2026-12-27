@@ -1122,6 +1122,22 @@ public final class SimpleTPAGameTests {
      * blocks above the floor. Both are shorter than the game's safe fall distance
      * (Attributes.SAFE_FALL_DISTANCE).
      */
+     public static void arrivalFall(final GameTestHelper helper) {
+         pair(helper, players -> {
+             final ServerPlayer from = players[0];
+             final ServerPlayer to = players[1];
+             standOnStone(helper, to, Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 3, 1))));
+             InstantTpaWhitelist.add(to, from);
+             from.fallDistance = 10;
+             command(from, "tpa " + to.getScoreboardName());
+             if (!from.position().equals(to.position()) || from.fallDistance != 0) {
+                 fail(helper, "Carried fall on arrival: " + from.fallDistance);
+                 return;
+             }
+             succeed(helper);
+         });
+     }
+
     public static void acceptsShortDrop(final GameTestHelper helper) {
         final List<ServerPlayer[]> pairs = new ArrayList<>();
         pair(helper, pairs::add);

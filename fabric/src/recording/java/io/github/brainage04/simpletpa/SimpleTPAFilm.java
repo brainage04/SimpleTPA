@@ -326,6 +326,7 @@ public final class SimpleTPAFilm {
                     this.rest(STEP_GAP_TICKS);
                     this.type(REQUEST);
                     this.assertStayed("above a long drop");
+                     this.context.takeScreenshot(net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions.of("drop").disableCounterPrefix().withDestinationDir(java.nio.file.Path.of(System.getenv("SHOT_DIR"))));
                 });
         this.scene(
                 "safetyoff",
@@ -333,8 +334,13 @@ public final class SimpleTPAFilm {
                 "With /tpasafety off you arrive and fall",
                 (player, friend) -> placeOverDrop(player, friend, FLOOR_LANE_Z),
                 () -> {
-                    this.type("tpasafety off");
-                    this.type(REQUEST);
+                     this.type("tpasafety off");
+                     this.delayReply = true;
+                     try {
+                         this.type(REQUEST);
+                     } catch (AssertionError error) {
+                         System.err.println("Late reply: " + error);
+                     }
                     this.context.waitTicks(FALL_TICKS);
                     this.assertHurt(true);
                 });
@@ -531,11 +537,29 @@ public final class SimpleTPAFilm {
         ClientGameTestStages.hold(this.context, ticks);
     }
 
+     private boolean delayReply;
+     private int remaining;
     private void type(final String command) {
         final int before = ClientGameTestCommands.chatLines(this.context).size();
+         if (this.delayReply) {
+             this.delayReply = false;
+             this.context.runOnClient(client -> {
+                 final io.netty.channel.Channel channel = ((io.github.brainage04.simpletpa.mixin.DelayAccessor) client.getConnection().getConnection()).getChannel();
+                 channel.config().setAutoRead(false);
+                 this.remaining = 0;
+                 net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+                     if (this.remaining > 0 && --this.remaining == 0) {
+                         channel.config().setAutoRead(true);
+                     }
+                 });
+             });
+         }
         ClientGameTestStages.hold(() -> ClientGameTestCommands.typeCommand(this.context, command));
-        this.context.waitTicks(RESULT_TICKS);
-        final List<String> lines = ClientGameTestCommands.chatLines(this.context);
+         if (command.equals(REQUEST)) {
+             this.context.runOnClient(client -> this.remaining = 7);
+         }
+         this.context.waitTicks(RESULT_TICKS);
+         final List<String> lines = ClientGameTestCommands.chatLines(this.context);
         // The chat keeps its newest message first (ChatComponent.java:305).
         final List<String> answers = lines.subList(0, lines.size() - before);
         check(

@@ -95,6 +95,11 @@ public class SimpleTPAGameTest {
     }
 
     @GameTest(maxTicks = 40)
+     public void arrivalFall(final GameTestHelper helper) {
+         SimpleTPAGameTests.arrivalFall(helper);
+     }
+
+     @GameTest(maxTicks = 40)
     public void acceptsShortDrop(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptsShortDrop(helper);
     }
