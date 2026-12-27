@@ -17,7 +17,6 @@ public class ModTickEvents {
                         return false;
                     }
 
-                    TPRequestCommand.DROP_WARNINGS.cancel(tpRequest);
                     final ServerPlayer to = server.getPlayerList().getPlayer(tpRequest.toId());
 
                     if (to != null) {

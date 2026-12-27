@@ -31,7 +31,7 @@ public class TPRequestCommand {
     public static final String UNSAFE = "somewhere unsafe";
     private static final String LONG_DROP = "in the air above a long drop";
     private static final int WARNING_SECONDS = 30;
-    public static final ConfirmationWindow<TPRequest> DROP_WARNINGS =
+    public static final ConfirmationWindow<DropPair> DROP_WARNINGS =
             new ConfirmationWindow<>(
                     WARNING_SECONDS * SharedConstants.TICKS_PER_SECOND,
                     ConfirmationWindow.EnumBoundary.INCLUSIVE);
@@ -59,15 +59,18 @@ public class TPRequestCommand {
         final Optional<String> blocked =
                 automatic && canBeMoved(from) ? blockedReason(from, to) : Optional.empty();
         final boolean longDrop = blocked.filter(LONG_DROP::equals).isPresent();
-        if (!longDrop) {
-            DROP_WARNINGS.cancel(request);
+        final DropPair pair = request.dropPair();
+        final int tick = source.getServer().getTickCount();
+        if (longDrop) {
+            DROP_WARNINGS.expire(tick, _ -> {});
+        } else {
+            DROP_WARNINGS.cancel(pair);
         }
         String notAccepted = null;
         if (automatic) {
             if (blocked.isEmpty()
                     || longDrop
-                            && DROP_WARNINGS.requestOrConfirm(
-                                            request, source.getServer().getTickCount())
+                            && DROP_WARNINGS.requestOrConfirm(pair, tick)
                                     == ConfirmationWindow.EnumOutcome.CONFIRMED) {
                 if (teleport(from, to)) {
                     SimpleTPA.FEEDBACK.success(
@@ -329,6 +332,8 @@ public class TPRequestCommand {
                 level, position.x, position.y, position.z, Set.of(), yaw, pitch, true);
     }
 
+    public record DropPair(UUID fromId, UUID toId) {}
+
     public record TPRequest(UUID toId, String toName, UUID fromId, String fromName, long created) {
         public static TPRequest create(
                 final ServerPlayer to, final ServerPlayer from, final long created) {
@@ -338,6 +343,10 @@ public class TPRequestCommand {
                     from.getUUID(),
                     from.getScoreboardName(),
                     created);
+        }
+
+        DropPair dropPair() {
+            return new DropPair(this.fromId, this.toId);
         }
 
         public boolean matches(final UUID toId, final UUID fromId) {
