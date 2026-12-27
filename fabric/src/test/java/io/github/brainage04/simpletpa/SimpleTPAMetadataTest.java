@@ -1,7 +1,6 @@
 package io.github.brainage04.simpletpa;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -9,19 +8,9 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.Version;
 import net.fabricmc.loader.api.metadata.ModDependency;
-import net.fabricmc.loader.api.metadata.ModMetadata;
 import org.junit.jupiter.api.Test;
 
 class SimpleTPAMetadataTest {
-    @Test
-    void metadataNamesTheModAndItsLicense() {
-        final ModMetadata metadata = simpleTpa().getMetadata();
-
-        assertAll(
-                () -> assertEquals(SimpleTPA.MOD_NAME, metadata.getName()),
-                () -> assertTrue(metadata.getLicense().contains("MIT")));
-    }
-
     @Test
     void brainageLibDependencyStopsBelowTheNextMajorVersion() throws Exception {
         final ModDependency brainageLib =

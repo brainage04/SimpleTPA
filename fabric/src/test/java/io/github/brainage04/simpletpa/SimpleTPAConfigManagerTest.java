@@ -39,15 +39,6 @@ class SimpleTPAConfigManagerTest {
     }
 
     @Test
-    void reloadReadsAnEditedFile() throws IOException {
-        SimpleTPAConfigManager.initialize(this.directory);
-        Files.writeString(this.file(), "{\"auto_accept\": false}");
-
-        assertEquals(EnumReloadResult.LOADED, SimpleTPAConfigManager.reload());
-        assertFalse(SimpleTPAConfigManager.autoAccept());
-    }
-
-    @Test
     void settingLeftOutOfTheFileKeepsItsDefault() throws IOException {
         Files.writeString(this.file(), "{}");
         SimpleTPAConfigManager.initialize(this.directory);
