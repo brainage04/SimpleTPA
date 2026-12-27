@@ -117,11 +117,11 @@ public final class ModCommands {
                 .command(
                         "/tpasafety [on|off]",
                         "wait when the target is up high",
-                        "Your requests wait while the player you teleport to is in the air above a long drop.")
+                        "Repeat /tpa after a long drop warning to go anyway if the player accepts automatically.")
                 .operatorCommand(
                         "/simpletpa config",
                         "show or change the settings",
-                        "auto_accept <enable|disable|toggle>: whether requests that are accepted automatically teleport at once.")
+                        "Use enable, disable or toggle with Auto Accept, Landing Checks or Reset Fall.")
                 .operatorCommand(
                         "/simpletpa config reload",
                         "re-read the settings files",

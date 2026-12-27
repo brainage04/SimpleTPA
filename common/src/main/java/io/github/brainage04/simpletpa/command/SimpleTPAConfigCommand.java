@@ -24,38 +24,43 @@ public final class SimpleTPAConfigCommand {
     private SimpleTPAConfigCommand() {}
 
     public static LiteralArgumentBuilder<CommandSourceStack> node() {
-        return literal("config")
-                .requires(SimpleTPAConfigCommand::canConfigure)
-                .executes(context -> showAll(context.getSource()))
-                .then(literal(STATUS).executes(context -> showAll(context.getSource())))
-                .then(
-                        literal(SimpleTPAConfig.AUTO_ACCEPT_KEY)
-                                .executes(context -> showAll(context.getSource()))
-                                .then(
-                                        literal(STATUS)
-                                                .executes(context -> showAll(context.getSource())))
-                                .then(
-                                        literal("enable")
-                                                .executes(
-                                                        context ->
-                                                                setAutoAccept(
-                                                                        context.getSource(), true)))
-                                .then(
-                                        literal("disable")
-                                                .executes(
-                                                        context ->
-                                                                setAutoAccept(
-                                                                        context.getSource(),
-                                                                        false)))
-                                .then(
-                                        literal("toggle")
-                                                .executes(
-                                                        context ->
-                                                                setAutoAccept(
-                                                                        context.getSource(),
-                                                                        !SimpleTPAConfigManager
-                                                                                .autoAccept()))))
-                .then(literal("reload").executes(context -> reload(context.getSource())));
+        final LiteralArgumentBuilder<CommandSourceStack> config =
+                literal("config")
+                        .requires(SimpleTPAConfigCommand::canConfigure)
+                        .executes(context -> showAll(context.getSource()))
+                        .then(literal(STATUS).executes(context -> showAll(context.getSource())))
+                        .then(literal("reload").executes(context -> reload(context.getSource())));
+        for (final SimpleTPAConfig.Setting setting : SimpleTPAConfig.SETTINGS) {
+            config.then(
+                    literal(setting.key())
+                            .executes(context -> showAll(context.getSource()))
+                            .then(literal(STATUS).executes(context -> showAll(context.getSource())))
+                            .then(
+                                    literal("enable")
+                                            .executes(
+                                                    context ->
+                                                            set(
+                                                                    context.getSource(),
+                                                                    setting,
+                                                                    true)))
+                            .then(
+                                    literal("disable")
+                                            .executes(
+                                                    context ->
+                                                            set(
+                                                                    context.getSource(),
+                                                                    setting,
+                                                                    false)))
+                            .then(
+                                    literal("toggle")
+                                            .executes(
+                                                    context ->
+                                                            set(
+                                                                    context.getSource(),
+                                                                    setting,
+                                                                    !setting.enabled()))));
+        }
+        return config;
     }
 
     /**
@@ -80,22 +85,21 @@ public final class SimpleTPAConfigCommand {
     }
 
     private static int showAll(final CommandSourceStack source) {
-        return SimpleTPA.FEEDBACK.rows(
-                source,
-                AnswerRows.create()
-                        .row(
-                                AnswerRows.Cell.onOff(
-                                                SimpleTPAConfig.autoAcceptName(),
-                                                SimpleTPAConfigManager.autoAccept())
-                                        .command(
-                                                "/simpletpa config "
-                                                        + SimpleTPAConfig.AUTO_ACCEPT_KEY
-                                                        + " ")));
+        final AnswerRows rows = AnswerRows.create();
+        for (final SimpleTPAConfig.Setting setting : SimpleTPAConfig.SETTINGS) {
+            rows.row(
+                    AnswerRows.Cell.onOff(setting.displayName(), setting.enabled())
+                            .command("/simpletpa config " + setting.key() + " "));
+        }
+        return SimpleTPA.FEEDBACK.rows(source, rows);
     }
 
-    private static int setAutoAccept(final CommandSourceStack source, final boolean enabled) {
-        final MutableComponent name = SimpleTPAConfig.autoAcceptName();
-        if (!SimpleTPAConfigManager.setAutoAccept(enabled)) {
+    private static int set(
+            final CommandSourceStack source,
+            final SimpleTPAConfig.Setting setting,
+            final boolean enabled) {
+        final MutableComponent name = setting.displayName();
+        if (!SimpleTPAConfigManager.set(setting, enabled)) {
             return SimpleTPA.FEEDBACK.failure(
                     source,
                     name.append(" is ")

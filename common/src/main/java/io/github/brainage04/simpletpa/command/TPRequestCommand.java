@@ -1,5 +1,6 @@
 package io.github.brainage04.simpletpa.command;
 
+import io.github.brainage04.brainagelib.confirmation.ConfirmationWindow;
 import io.github.brainage04.brainagelib.feedback.AnswerRows;
 import io.github.brainage04.brainagelib.feedback.ModFeedback;
 import io.github.brainage04.simpletpa.SimpleTPA;
@@ -12,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
+import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -27,6 +29,12 @@ import org.jetbrains.annotations.Nullable;
 public class TPRequestCommand {
     public static final List<TPRequest> TP_REQUESTS = new ArrayList<>();
     public static final String UNSAFE = "somewhere unsafe";
+    private static final String LONG_DROP = "in the air above a long drop";
+    private static final int WARNING_SECONDS = 30;
+    public static final ConfirmationWindow<DropPair> DROP_WARNINGS =
+            new ConfirmationWindow<>(
+                    WARNING_SECONDS * SharedConstants.TICKS_PER_SECOND,
+                    ConfirmationWindow.EnumBoundary.INCLUSIVE);
 
     public static int execute(final CommandSourceStack source, final ServerPlayer to) {
         final ServerPlayer from = SimpleTPA.FEEDBACK.requirePlayer(source);
@@ -39,13 +47,31 @@ public class TPRequestCommand {
             return -1;
         }
 
-        final TPRequest request = TPRequest.create(to, from, source.getLevel().getGameTime());
+        final Optional<TPRequest> pending =
+                TP_REQUESTS.stream()
+                        .filter(request -> request.matches(to.getUUID(), from.getUUID()))
+                        .findFirst();
+        final TPRequest request =
+                pending.orElseGet(
+                        () -> TPRequest.create(to, from, source.getLevel().getGameTime()));
+        final boolean automatic =
+                SimpleTPAConfigManager.autoAccept() && InstantTpaWhitelist.allows(to, from);
+        final Optional<String> blocked =
+                automatic && canBeMoved(from) ? blockedReason(from, to) : Optional.empty();
+        final boolean longDrop = blocked.filter(LONG_DROP::equals).isPresent();
+        final DropPair pair = request.dropPair();
+        final int tick = source.getServer().getTickCount();
+        if (longDrop) {
+            DROP_WARNINGS.expire(tick, _ -> {});
+        } else {
+            DROP_WARNINGS.cancel(pair);
+        }
         String notAccepted = null;
-
-        if (SimpleTPAConfigManager.autoAccept() && InstantTpaWhitelist.allows(to, from)) {
-            final Optional<String> blocked =
-                    canBeMoved(from) ? blockedReason(from, to) : Optional.empty();
-            if (blocked.isEmpty()) {
+        if (automatic) {
+            if (blocked.isEmpty()
+                    || longDrop
+                            && DROP_WARNINGS.requestOrConfirm(pair, tick)
+                                    == ConfirmationWindow.EnumOutcome.CONFIRMED) {
                 if (teleport(from, to)) {
                     SimpleTPA.FEEDBACK.success(
                             from,
@@ -54,7 +80,7 @@ public class TPRequestCommand {
                     SimpleTPA.FEEDBACK.success(
                             to, "%s has teleported to you.", from.getScoreboardName());
                     SimpleTPA.FEEDBACK.notificationSound(to);
-                    TP_REQUESTS.removeIf(pending -> pending.matches(to.getUUID(), from.getUUID()));
+                    pending.ifPresent(TP_REQUESTS::remove);
                     return 1;
                 }
                 if (!canBeMoved(from)) {
@@ -63,27 +89,38 @@ public class TPRequestCommand {
                     return -1;
                 }
             }
+            if (longDrop) {
+                SimpleTPA.FEEDBACK.error(from, "%s is %s.", to.getScoreboardName(), LONG_DROP);
+                final AnswerRows warning =
+                        AnswerRows.create()
+                                .text(
+                                        "Run /tpa %s again within %d seconds to teleport anyway."
+                                                .formatted(
+                                                        to.getScoreboardName(), WARNING_SECONDS));
+                if (pending.isEmpty()) {
+                    sendRequest(from, to, request);
+                    warning.text(sentMessage(to));
+                }
+                return SimpleTPA.FEEDBACK
+                        .withoutPrefix()
+                        .rows(SimpleTPA.answering(source, from), warning);
+            }
             notAccepted =
                     "%s is %s, so your TP request was not accepted automatically."
                             .formatted(to.getScoreboardName(), blocked.orElse(UNSAFE));
         }
 
-        for (TPRequest prevRequest : TP_REQUESTS) {
-            if (prevRequest.matches(request.toId(), request.fromId())) {
-                afterReason(source, notAccepted)
-                        .failure(
-                                source,
-                                "You have already sent a TP request to %s!",
-                                to.getScoreboardName());
-                return -1;
-            }
+        if (pending.isPresent()) {
+            afterReason(source, notAccepted)
+                    .failure(
+                            source,
+                            "You have already sent a TP request to %s!",
+                            to.getScoreboardName());
+            return -1;
         }
 
-        TP_REQUESTS.add(request);
-
-        SimpleTPA.FEEDBACK.neutral(to, incomingRequestMessage(from));
-        SimpleTPA.FEEDBACK.notificationSound(to);
-        final String sent = "You have sent %s a TP request.".formatted(to.getScoreboardName());
+        sendRequest(from, to, request);
+        final String sent = sentMessage(to);
         if (notAccepted == null) {
             SimpleTPA.FEEDBACK.neutral(from, sent);
             return 1;
@@ -91,6 +128,17 @@ public class TPRequestCommand {
         return SimpleTPA.FEEDBACK.rows(
                 SimpleTPA.answering(source, from),
                 AnswerRows.create().text(notAccepted).text(sent));
+    }
+
+    private static void sendRequest(
+            final ServerPlayer from, final ServerPlayer to, final TPRequest request) {
+        TP_REQUESTS.add(request);
+        SimpleTPA.FEEDBACK.neutral(to, incomingRequestMessage(from));
+        SimpleTPA.FEEDBACK.notificationSound(to);
+    }
+
+    private static String sentMessage(final ServerPlayer to) {
+        return "You have sent %s a TP request.".formatted(to.getScoreboardName());
     }
 
     private static ModFeedback afterReason(
@@ -178,7 +226,7 @@ public class TPRequestCommand {
         if (to.isSpectator()) {
             return Optional.of("in spectator mode");
         }
-        if (from.getAbilities().invulnerable) {
+        if (!SimpleTPAConfigManager.config().landingChecks() || from.getAbilities().invulnerable) {
             return Optional.empty();
         }
         if (!from.getAbilities().mayfly) {
@@ -208,7 +256,7 @@ public class TPRequestCommand {
             return Optional.of(
                     Landing.overVoid(level, from, arrival)
                             ? "in the air above the void"
-                            : "in the air above a long drop");
+                            : LONG_DROP);
         }
         return Optional.empty();
     }
@@ -227,10 +275,18 @@ public class TPRequestCommand {
         if (!canBeMoved(from)) {
             return false;
         }
+        if (!arrive(from, to)) {
+            return false;
+        }
+        if (SimpleTPAConfigManager.config().resetFall()) {
+            from.resetFallDistance();
+        }
+        return true;
+    }
+
+    private static boolean arrive(final ServerPlayer from, final ServerPlayer to) {
         final Entity vehicle = to.getVehicle();
         if (!Landing.hasSeat(from, to)) {
-            // Without ground beside the vehicle only a requester whom nothing can hurt gets here,
-            // and stands on top.
             final Vec3 arrival =
                     Landing.arrival(from, to)
                             .orElseGet(
@@ -253,7 +309,9 @@ public class TPRequestCommand {
         // (Entity.java:2521-2523, 2587).
         if (move(from, to.level(), to.position(), to.getYRot(), to.getXRot())
                 && from.startRiding(vehicle, true, true)
-                && (from.getAbilities().invulnerable || Landing.isSafeSeat(from))) {
+                && (!SimpleTPAConfigManager.config().landingChecks()
+                        || from.getAbilities().invulnerable
+                        || Landing.isSafeSeat(from))) {
             return true;
         }
         from.stopRiding();
@@ -274,6 +332,8 @@ public class TPRequestCommand {
                 level, position.x, position.y, position.z, Set.of(), yaw, pitch, true);
     }
 
+    public record DropPair(UUID fromId, UUID toId) {}
+
     public record TPRequest(UUID toId, String toName, UUID fromId, String fromName, long created) {
         public static TPRequest create(
                 final ServerPlayer to, final ServerPlayer from, final long created) {
@@ -283,6 +343,10 @@ public class TPRequestCommand {
                     from.getUUID(),
                     from.getScoreboardName(),
                     created);
+        }
+
+        DropPair dropPair() {
+            return new DropPair(this.fromId, this.toId);
         }
 
         public boolean matches(final UUID toId, final UUID fromId) {

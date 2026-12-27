@@ -83,6 +83,7 @@ public final class SimpleTPA {
                         InstantTpaWhitelist.unload();
                         SafetyPreference.unload();
                         TPRequestCommand.TP_REQUESTS.clear();
+                        TPRequestCommand.DROP_WARNINGS.clear();
                         TPAutoAcceptCommand.ACCEPT_ALL_CONFIRMATION.clear();
                     }
                 });

@@ -132,6 +132,7 @@ public final class TPResponseCommand {
         tell(to, response, "You %s %s's TP request.", response.pastTense, from.getScoreboardName());
         tell(from, response, "%s %s your TP request.", to.getScoreboardName(), response.pastTense);
         SimpleTPA.FEEDBACK.notificationSound(from);
+        TPRequestCommand.DROP_WARNINGS.cancel(request.dropPair());
         TPRequestCommand.TP_REQUESTS.remove(request);
         return 1;
     }

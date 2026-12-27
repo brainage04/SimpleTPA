@@ -94,6 +94,16 @@ public class SimpleTPAGameTest {
         SimpleTPAGameTests.refusesLongDrop(helper);
     }
 
+    @GameTest(maxTicks = 620)
+    public void repeatLongDrop(final GameTestHelper helper) {
+        SimpleTPAGameTests.repeatLongDrop(helper);
+    }
+
+    @GameTest(maxTicks = 40)
+    public void arrivalFall(final GameTestHelper helper) {
+        SimpleTPAGameTests.arrivalFall(helper);
+    }
+
     @GameTest(maxTicks = 40)
     public void acceptsShortDrop(final GameTestHelper helper) {
         SimpleTPAGameTests.acceptsShortDrop(helper);

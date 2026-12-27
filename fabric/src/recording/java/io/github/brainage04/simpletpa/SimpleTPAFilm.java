@@ -9,6 +9,7 @@ import io.github.brainage04.minecraftmodconventions.ClientGameTestRecorder;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestServers;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestStages;
 import io.github.brainage04.minecraftmodconventions.ClientGameTestWaits;
+import io.github.brainage04.minecraftmodconventions.mixin.ChatComponentAccessor;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
@@ -116,14 +117,12 @@ public final class SimpleTPAFilm {
     private static final int STEP_GAP_TICKS = 8;
     private static final int POINTER_REST_TICKS = 4;
 
-    /** The server's answer or a teleport reaches the client within these ticks. */
+    /** Leave the result on screen before the next action. */
     private static final int RESULT_TICKS = 3;
 
     private static final int LOOK_ACROSS_TICKS = 12;
-    private static final int FALL_TICKS = 12;
+    private static final int LANDING_TIMEOUT_TICKS = 100;
     private static final int STAY_ON_GHAST_TICKS = 25;
-    private static final int SHORT_FALL_TICKS = 6;
-    private static final int SLOW_FALL_TICKS = 38;
     private static final int DRINK_TIMEOUT_TICKS = 100;
     private static final double TOGETHER_TOLERANCE = 0.01D;
 
@@ -335,7 +334,6 @@ public final class SimpleTPAFilm {
                 () -> {
                     this.type("tpasafety off");
                     this.type(REQUEST);
-                    this.context.waitTicks(FALL_TICKS);
                     this.assertHurt(true);
                 });
         this.scene(
@@ -348,7 +346,6 @@ public final class SimpleTPAFilm {
                             this.context, "Show the pool below the target instead of the floor.");
                     this.type("tpasafety on");
                     this.type(REQUEST);
-                    this.context.waitTicks(FALL_TICKS);
                     this.assertHurt(false);
                 });
         this.scene(
@@ -369,7 +366,6 @@ public final class SimpleTPAFilm {
                             "Return to solid ground so the potion prevents the damage.");
                     this.drink();
                     this.type(REQUEST);
-                    this.context.waitTicks(SLOW_FALL_TICKS);
                     this.assertHurt(false);
                 });
         this.scene(
@@ -385,7 +381,6 @@ public final class SimpleTPAFilm {
                     ClientGameTestStages.allowNewStart(
                             this.context, "Frame the lower landing spot and the ground together.");
                     this.type(REQUEST);
-                    this.context.waitTicks(SHORT_FALL_TICKS);
                     this.assertHurt(false);
                 });
     }
@@ -535,12 +530,18 @@ public final class SimpleTPAFilm {
         final int before = ClientGameTestCommands.chatLines(this.context).size();
         ClientGameTestStages.hold(() -> ClientGameTestCommands.typeCommand(this.context, command));
         this.context.waitTicks(RESULT_TICKS);
+        this.context.waitFor(
+                client ->
+                        ((ChatComponentAccessor) client.gui.hud.getChat())
+                                        .minecraftmodconventions$allMessages()
+                                        .size()
+                                > before,
+                ClientGameTestCommands.DEFAULT_CHAT_TIMEOUT_TICKS);
         final List<String> lines = ClientGameTestCommands.chatLines(this.context);
         // The chat keeps its newest message first (ChatComponent.java:305).
         final List<String> answers = lines.subList(0, lines.size() - before);
         check(
-                !answers.isEmpty()
-                        && answers.stream().noneMatch(answer -> answer.contains("could not be")),
+                answers.stream().noneMatch(answer -> answer.contains("could not be")),
                 "/" + command + " must succeed, but answered " + answers);
     }
 
@@ -624,11 +625,20 @@ public final class SimpleTPAFilm {
     }
 
     private void assertHurt(final boolean hurt) {
+        ClientGameTestWaits.waitForServer(
+                this.context,
+                this.server,
+                server -> {
+                    final ServerPlayer player = player(server, this.playerName);
+                    return player.getX() > PLAYER_POSITION.x + 1.0D
+                            && player.getY() <= STAGE_Y
+                            && (player.onGround() || player.isInWater())
+                            && (!hurt || player.getHealth() < player.getMaxHealth());
+                },
+                LANDING_TIMEOUT_TICKS,
+                hurt ? "The player lands and takes fall damage" : "The player lands");
         this.onPlayers(
                 (player, friend) -> {
-                    check(
-                            player.getX() > PLAYER_POSITION.x + 1.0D,
-                            "The player must have teleported, is at " + player.position());
                     check(
                             player.getHealth() < player.getMaxHealth() == hurt,
                             "Expected the fall to hurt: "
