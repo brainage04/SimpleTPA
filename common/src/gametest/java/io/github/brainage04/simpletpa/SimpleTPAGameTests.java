@@ -1226,10 +1226,12 @@ public final class SimpleTPAGameTests {
                     final String request = "tpa " + to.getScoreboardName();
                     floorBelow(helper, 1);
                     to.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 6, 1))));
-                    InstantTpaWhitelist.add(to, from);
-                    command(from, request);
                     final int afterWarning =
                             30 * net.minecraft.SharedConstants.TICKS_PER_SECOND + 1;
+                    command(from, request);
+                    backdate(players, ModTickEvents.REQUEST_LIFETIME_TICKS - afterWarning - 2);
+                    InstantTpaWhitelist.add(to, from);
+                    command(from, request);
                     at(
                             helper,
                             afterWarning,
@@ -1253,6 +1255,15 @@ public final class SimpleTPAGameTests {
                                 command(from, request);
                                 if (!from.position().equals(start)) {
                                     fail(helper, "A warning survived a flight refusal");
+                                    return;
+                                }
+                            });
+                    at(
+                            helper,
+                            afterWarning + 5,
+                            () -> {
+                                if (pending(to, from)) {
+                                    fail(helper, "The original request did not expire");
                                     return;
                                 }
                                 command(from, request);
