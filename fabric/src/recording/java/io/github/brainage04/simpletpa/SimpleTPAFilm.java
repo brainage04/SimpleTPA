@@ -320,6 +320,8 @@ public final class SimpleTPAFilm {
                 FRIEND_NAME + " is high in the air, so your request waits",
                 (player, friend) -> placeOverDrop(player, friend, FLOOR_LANE_Z),
                 () -> {
+                    ClientGameTestStages.allowNewStart(
+                            this.context, "Show the full drop below the target.");
                     this.friendRuns("tpautoaccept add " + this.playerName);
                     this.rest(STEP_GAP_TICKS);
                     this.type(REQUEST);
@@ -342,6 +344,8 @@ public final class SimpleTPAFilm {
                 "With the check on, water below is safe",
                 (player, friend) -> placeOverDrop(player, friend, POOL_LANE_Z),
                 () -> {
+                    ClientGameTestStages.allowNewStart(
+                            this.context, "Show the pool below the target instead of the floor.");
                     this.type("tpasafety on");
                     this.type(REQUEST);
                     this.context.waitTicks(FALL_TICKS);
@@ -360,6 +364,9 @@ public final class SimpleTPAFilm {
                                             Items.POTION, Potions.SLOW_FALLING));
                 },
                 () -> {
+                    ClientGameTestStages.allowNewStart(
+                            this.context,
+                            "Return to solid ground so the potion prevents the damage.");
                     this.drink();
                     this.type(REQUEST);
                     this.context.waitTicks(SLOW_FALL_TICKS);
@@ -375,6 +382,8 @@ public final class SimpleTPAFilm {
                     look(player, PLAYER_POSITION, SHORT_DROP_POSITION);
                 },
                 () -> {
+                    ClientGameTestStages.allowNewStart(
+                            this.context, "Frame the lower landing spot and the ground together.");
                     this.type(REQUEST);
                     this.context.waitTicks(SHORT_FALL_TICKS);
                     this.assertHurt(false);
@@ -392,6 +401,8 @@ public final class SimpleTPAFilm {
                     placeInAir(player, friend, FLOOR_LANE_Z);
                 },
                 () -> {
+                    ClientGameTestStages.allowNewStart(
+                            this.context, "Look up to show the flying player above the floor.");
                     this.type(REQUEST);
                     this.assertStayed("is flying");
                 });
@@ -401,6 +412,10 @@ public final class SimpleTPAFilm {
                 "You get the seat behind " + FRIEND_NAME,
                 (player, friend) -> placeInBoat(player, friend, 0),
                 () -> {
+                    ClientGameTestStages.allowNewStart(
+                            this.context, "Show the seats from the bank of the pool.");
+                    ClientGameTestStages.allowTurn(
+                            this.context, "Turn sideways so both riders are visible.");
                     ClientGameTestStages.allowClosingTurn(
                             this.context,
                             "both players in the boat",
@@ -426,6 +441,8 @@ public final class SimpleTPAFilm {
                 "You get a seat on the happy ghast " + FRIEND_NAME + " rides",
                 (player, friend) -> placeOnGhast(player, friend, 0),
                 () -> {
+                    ClientGameTestStages.allowNewStart(
+                            this.context, "Frame the ghast and its riders above the ground.");
                     this.type(REQUEST);
                     this.assertRiding(true);
                 });
@@ -447,6 +464,8 @@ public final class SimpleTPAFilm {
                 FRIEND_NAME + " is above a lava lake, so your request waits",
                 (player, friend) -> placeOverPool(player, friend, Blocks.LAVA),
                 () -> {
+                    ClientGameTestStages.allowNewStart(
+                            this.context, "Look down into the pool to show the lava.");
                     this.type(REQUEST);
                     this.assertStayed("somewhere unsafe");
                 });
@@ -465,6 +484,8 @@ public final class SimpleTPAFilm {
                 FRIEND_NAME + " stands on magma, so a survival request waits",
                 SimpleTPAFilm::placeOnMagma,
                 () -> {
+                    ClientGameTestStages.allowNewStart(
+                            this.context, "Show the magma block under the player on land.");
                     this.type(REQUEST);
                     this.assertStayed("somewhere unsafe");
                 });
@@ -512,10 +533,7 @@ public final class SimpleTPAFilm {
 
     private void type(final String command) {
         final int before = ClientGameTestCommands.chatLines(this.context).size();
-        ClientGameTestStages.hold(
-                () ->
-                        ClientGameTestCommands.typeCommand(
-                                this.context, command, COMMAND_VISIBLE_TICKS));
+        ClientGameTestStages.hold(() -> ClientGameTestCommands.typeCommand(this.context, command));
         this.context.waitTicks(RESULT_TICKS);
         final List<String> lines = ClientGameTestCommands.chatLines(this.context);
         // The chat keeps its newest message first (ChatComponent.java:305).
