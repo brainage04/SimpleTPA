@@ -32,6 +32,7 @@ class SimpleTPAMetadataTest {
         assertAll(
                 () -> assertTrue(brainageLib.matches(built)),
                 () -> assertFalse(brainageLib.matches(Version.parse("2.0.0"))),
+                () -> assertFalse(brainageLib.matches(Version.parse("3.3.0"))),
                 () -> assertFalse(brainageLib.matches(Version.parse("4.0.0"))));
     }
 

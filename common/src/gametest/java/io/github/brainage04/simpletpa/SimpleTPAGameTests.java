@@ -818,12 +818,16 @@ public final class SimpleTPAGameTests {
         // The vehicle moves on between the request and the answer.
         command(from, "tpa " + to.getScoreboardName());
         vehicle.setPos(vehicle.position().add(0.25, 0.0, 0.25));
+        from.fallDistance = 10;
+        from.setIgnoreFallDamageFromCurrentImpulse(true, from.position());
         command(to, "tpaccept");
 
         final AABB box = vehicle.getBoundingBox();
         final Vec3 at = from.position();
         if (pending(to, from)) {
             failures.add(name + " was refused: " + texts(to));
+        } else if (from.fallDistance != 0 || from.isIgnoringFallDamageFromCurrentImpulse()) {
+            failures.add(name + " carried the requester's fall through a vehicle teleport");
         } else if (ride.seat() != (from.getVehicle() == vehicle)) {
             failures.add(name + " left the requester riding " + from.getVehicle());
         } else if (!ride.seat() && ride.vehicle() == EntityTypes.HAPPY_GHAST) {
@@ -1132,8 +1136,11 @@ public final class SimpleTPAGameTests {
                             Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 3, 1))));
                     InstantTpaWhitelist.add(to, from);
                     from.fallDistance = 10;
+                    from.setIgnoreFallDamageFromCurrentImpulse(true, from.position());
                     command(from, "tpa " + to.getScoreboardName());
-                    if (!from.position().equals(to.position()) || from.fallDistance != 0) {
+                    if (!from.position().equals(to.position())
+                            || from.fallDistance != 0
+                            || from.isIgnoringFallDamageFromCurrentImpulse()) {
                         fail(helper, "Carried fall on arrival: " + from.fallDistance);
                         return;
                     }
@@ -1143,11 +1150,23 @@ public final class SimpleTPAGameTests {
                         server.getCommands()
                                 .performPrefixedCommand(
                                         operator, "simpletpa config reset_fall disable");
+                        // The previous two blocks plus the next one are still safe.
+                        to.setPos(from.position().add(0, 1, 0));
+                        from.fallDistance = 2;
+                        command(from, "tpa " + to.getScoreboardName());
+                        if (!from.position().equals(to.position()) || from.fallDistance != 2) {
+                            fail(helper, "A checked short drop must keep the previous fall");
+                            return;
+                        }
                         final Vec3 start = from.position();
                         to.setPos(start.add(0, 1, 0));
                         from.fallDistance = 10;
+                        from.setIgnoreFallDamageFromCurrentImpulse(true, start);
                         command(from, "tpa " + to.getScoreboardName());
-                        if (!from.position().equals(start) || !pending(to, from)) {
+                        if (!from.position().equals(start)
+                                || !pending(to, from)
+                                || from.fallDistance != 10
+                                || !from.isIgnoringFallDamageFromCurrentImpulse()) {
                             fail(helper, "The drop check ignored the fall already in progress");
                             return;
                         }
@@ -1183,8 +1202,21 @@ public final class SimpleTPAGameTests {
                         }
                         fixture(to).gameMode(GameType.SURVIVAL);
                         command(to, "tpaccept");
-                        if (!from.position().equals(to.position()) || from.fallDistance != 10) {
+                        if (!from.position().equals(to.position())
+                                || from.fallDistance != 10
+                                || !from.isIgnoringFallDamageFromCurrentImpulse()) {
                             fail(helper, "Expected an unchecked arrival with the fall intact");
+                            return;
+                        }
+                        server.getCommands()
+                                .performPrefixedCommand(
+                                        operator, "simpletpa config reset_fall enable");
+                        to.setPos(from.position().add(0, 1, 0));
+                        command(from, "tpa " + to.getScoreboardName());
+                        if (!from.position().equals(to.position())
+                                || from.fallDistance != 0
+                                || from.isIgnoringFallDamageFromCurrentImpulse()) {
+                            fail(helper, "Disabling landing checks also turned off the fall reset");
                             return;
                         }
                         for (final Blocked hazard :

@@ -23,7 +23,7 @@ SimpleTPA is a server-side Fabric and NeoForge mod for Minecraft 26.3 that adds 
 - Minecraft 26.3
 - Java 25+
 - [Fabric Loader](https://fabricmc.net/use/) 0.19.5+ with [Fabric API](https://modrinth.com/mod/fabric-api) ([download the latest release](https://modrinth.com/mod/fabric-api/versions)), or [NeoForge](https://neoforged.net/) 26.3.0.99+
-- [BrainageLib](https://github.com/brainage04/BrainageLib) 3.2.0+ and below 4.0.0 ([download the latest release](https://github.com/brainage04/BrainageLib/releases/latest))
+- [BrainageLib](https://github.com/brainage04/BrainageLib) 3.4.0+ and below 4.0.0 ([download the latest release](https://github.com/brainage04/BrainageLib/releases/latest))
 
 ## Commands
 
@@ -51,7 +51,7 @@ Server settings in `config/simpletpa.json` apply to every world and default to o
 
 - **Auto Accept** (`auto_accept`): whether whitelisted and accept-all requesters teleport instantly
 - **Landing Checks** (`landing_checks`): blocks unsafe arrivals, including flight and the void. Even with checks off, dead players, spectators and players watching the End credits cannot accept
-- **Reset Fall** (`reset_fall`): clears the distance you fell before teleporting. With it off, the drop check counts that distance too
+- **Reset Fall** (`reset_fall`): a successful teleport clears your previous fall and any fall protection from an impulse, like an ender pearl. With it off, you keep the fall and the drop check counts that distance too
 
 ## Documentation
 

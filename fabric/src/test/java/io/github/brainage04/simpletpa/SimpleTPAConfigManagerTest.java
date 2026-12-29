@@ -47,6 +47,24 @@ class SimpleTPAConfigManagerTest {
     }
 
     @Test
+    void resetAndLandingChecksAreIndependentAcrossUpgradesAndReloads() throws IOException {
+        Files.writeString(this.file(), "{\"auto_accept\": false}");
+        SimpleTPAConfigManager.initialize(this.directory);
+        assertTrue(SimpleTPAConfigManager.config().resetFall());
+        assertTrue(SimpleTPAConfigManager.config().landingChecks());
+
+        Files.writeString(this.file(), "{\"reset_fall\": false}");
+        assertEquals(EnumReloadResult.LOADED, SimpleTPAConfigManager.reload());
+        assertFalse(SimpleTPAConfigManager.config().resetFall());
+        assertTrue(SimpleTPAConfigManager.config().landingChecks());
+
+        Files.writeString(this.file(), "{\"landing_checks\": false}");
+        assertEquals(EnumReloadResult.LOADED, SimpleTPAConfigManager.reload());
+        assertTrue(SimpleTPAConfigManager.config().resetFall());
+        assertFalse(SimpleTPAConfigManager.config().landingChecks());
+    }
+
+    @Test
     void invalidFilesAreRejectedAndKeepTheCurrentValue() throws IOException {
         SimpleTPAConfigManager.initialize(this.directory);
         SimpleTPAConfigManager.setAutoAccept(false);
@@ -59,7 +77,9 @@ class SimpleTPAConfigManagerTest {
                     "null",
                     "{\"auto_accept\": \"maybe\"}",
                     "{\"auto_accept\": 1}",
-                    "{\"auto_accept\": null}"
+                    "{\"auto_accept\": null}",
+                    "{\"reset_fall\": \"false\"}",
+                    "{\"landing_checks\": null}"
                 }) {
             Files.writeString(this.file(), invalid);
 

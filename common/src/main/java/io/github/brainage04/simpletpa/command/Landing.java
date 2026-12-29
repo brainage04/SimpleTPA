@@ -1,5 +1,6 @@
 package io.github.brainage04.simpletpa.command;
 
+import io.github.brainage04.brainagelib.teleport.SafeTeleport;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import java.util.Comparator;
 import java.util.List;
@@ -8,29 +9,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.entity.vehicle.DismountHelper;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.HayBlock;
-import net.minecraft.world.level.block.HoneyBlock;
-import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.PowderSnowBlock;
-import net.minecraft.world.level.block.SlimeBlock;
-import net.minecraft.world.level.block.SpeleothemBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.SpeleothemThickness;
-import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
@@ -43,18 +29,7 @@ public final class Landing {
     /** What {@link #support} answers when nothing stops a fall before the world's lowest block. */
     private static final double NO_SUPPORT = Double.NEGATIVE_INFINITY;
 
-    private static final double FALL_ROUNDING_EPSILON = 1.0E-6;
-    private static final double RESET_SCAN_OFFSET = 1.0E-4;
     private static final double SUPPORT_SCAN_OFFSET = 1.0E-4;
-    private static final double SLOW_FALLING_GRAVITY_CAP = 0.01;
-
-    /** How far below the feet the game reads the block a fall lands on (Entity.java:1081-1083). */
-    private static final double LANDING_EFFECT_DEPTH = 0.2;
-
-    // PointedDripstoneBlock.java:39-40,54-58; HayBlock.java:17-19; HoneyBlock.java:45-54.
-    private static final double STALAGMITE_FALL_DISTANCE_OFFSET = 2.5;
-    private static final float STALAGMITE_FALL_DAMAGE_MODIFIER = 2.0F;
-    private static final float SOFT_BLOCK_FALL_DAMAGE_MODIFIER = 0.2F;
 
     private static final int CAMEL_SEATS = 2;
 
@@ -249,78 +224,15 @@ public final class Landing {
                 && !(state.getBlock() instanceof PowderSnowBlock);
     }
 
-    /**
-     * Whether the drop below {@code arrival} would hurt {@code from}, judged by the game's fall
-     * damage rule (LivingEntity.java:1851-1858) for their own attributes. The fall stops at the
-     * first block or standable entity below. Water or a block the game tags as resetting fall
-     * damage on the way down resets the fall (Entity.java:768-775, 1684-1689), and so does powder
-     * snow, which holds a player who sinks into it stuck (Entity.java:3030-3032). A fall that goes
-     * on below such a block counts again from that block's bottom, with the same rule. The landing
-     * block's own {@code fallOn} applies ({@link #landingHurts}; Block.java:486-489), and powder
-     * snow underfoot deals no damage: it holds a falling player on top and its {@code fallOn} hurts
-     * nobody (PowderSnowBlock.java:101-107, 116-131). Slow Falling counts as {@link #countedFall}
-     * says. A drop no fall damage applies to still hurts over the void ({@link #overVoid}).
-     *
-     * <p>A tagged block the player lands on top of does not reset the fall: the game's check casts
-     * a ray along the tick's movement (Entity.java:768-775), which ends on that block's top face,
-     * and a ray only hits a face strictly before its end (AABB.java:393).
-     *
-     * <p>{@code level} holds {@code arrival}: a cross-dimension request arrives in the target's
-     * level, not the requester's, and reading the requester's level would judge the drop against
-     * another world's blocks.
-     */
+    /** Include standable entities such as ridden happy ghasts in the destination's floor. */
     public static boolean dropHurts(
             final ServerLevel level, final ServerPlayer from, final AABB arrival) {
-        final double multiplier = from.getAttributeValue(Attributes.FALL_DAMAGE_MULTIPLIER);
-        final MobEffectInstance slowFalling = from.getEffect(MobEffects.SLOW_FALLING);
-        // Levitation resets the fall every tick it lasts, as Slow Falling does
-        // (LivingEntity.java:3119-3120), so an infinite one never lets the requester fall.
-        final MobEffectInstance levitation = from.getEffect(MobEffects.LEVITATION);
-        if (levitation != null && levitation.isInfiniteDuration()) {
-            return false;
-        }
-        final double support = support(level, from, arrival);
-        if (support == NO_SUPPORT) {
-            return true;
-        }
-        // The rule Player.isInvulnerableTo applies to fall damage (Player.java:662-663). Calling it
-        // would also count ServerPlayer's grace while the client loads (ServerPlayer.java:1334),
-        // which can end before the requester lands.
-        if (from.is(EntityTypeTags.FALL_DAMAGE_IMMUNE)
-                || !level.getGameRules().get(GameRules.FALL_DAMAGE)
-                || multiplier <= 0.0
-                || (slowFalling != null && slowFalling.isInfiniteDuration())) {
-            return false;
-        }
-
-        final double carried =
-                SimpleTPAConfigManager.config().resetFall() ? 0.0 : from.fallDistance;
-        final double fallStart =
-                Math.min(arrival.minY + carried, lowestReset(level, arrival, support));
-        if (fallStart <= support) {
-            return false;
-        }
-        final BlockState landing =
-                supportingBlock(level, from, arrival, support, arrival.getBottomCenter())
-                        .map(pos -> pos.atY(Mth.floor(support - LANDING_EFFECT_DEPTH)))
-                        .map(level::getBlockState)
-                        .orElseGet(Blocks.AIR::defaultBlockState);
-        if (landing.getBlock() instanceof PowderSnowBlock) {
-            return false;
-        }
-        // Slow Falling and a resetting block each take away the fall above them, so the lower of
-        // the two starts what counts.
-        final double counted =
-                slowFalling == null
-                        ? fallStart - support
-                        : Math.min(
-                                countedFall(from, slowFalling, arrival.minY - support),
-                                fallStart - support);
-        return landingHurts(
-                landing,
-                counted,
-                from.getAttributeValue(Attributes.SAFE_FALL_DISTANCE),
-                multiplier);
+        return SafeTeleport.dropHurts(
+                level,
+                from,
+                arrival,
+                support(level, from, arrival),
+                SimpleTPAConfigManager.config().resetFall());
     }
 
     /**
@@ -343,40 +255,6 @@ public final class Landing {
                                                 feet.x, support + SUPPORT_SCAN_OFFSET, feet.z))
                                 .getBlock()
                         instanceof PowderSnowBlock;
-    }
-
-    /**
-     * Whether landing on {@code landing} after a counted fall of {@code counted} blocks hurts the
-     * requester. Most blocks pass the fall less their own reduction (Block.java:486-489). A few
-     * override {@code fallOn} with numbers of their own that no API exposes, copied here with the
-     * game's code: a stalagmite tip adds 2.5 blocks and doubles the damage
-     * (PointedDripstoneBlock.java:39-40,54-58), hay and honey deal a fifth of it
-     * (HayBlock.java:17-19, HoneyBlock.java:45-54), and slime none (SlimeBlock.java:15-19).
-     */
-    private static boolean landingHurts(
-            final BlockState landing,
-            final double counted,
-            final double safeDistance,
-            final double multiplier) {
-        final Block block = landing.getBlock();
-        double fall = counted * (1.0F - block.getFallDistanceReduction());
-        float damageModifier = 1.0F;
-        if (block instanceof PointedDripstoneBlock
-                && landing.getValue(SpeleothemBlock.TIP_DIRECTION) == Direction.UP
-                && landing.getValue(SpeleothemBlock.THICKNESS) == SpeleothemThickness.TIP) {
-            fall = counted + STALAGMITE_FALL_DISTANCE_OFFSET;
-            damageModifier = STALAGMITE_FALL_DAMAGE_MODIFIER;
-        } else if (block instanceof HayBlock || block instanceof HoneyBlock) {
-            fall = counted;
-            damageModifier = SOFT_BLOCK_FALL_DAMAGE_MODIFIER;
-        } else if (block instanceof SlimeBlock) {
-            return false;
-        }
-        // The game floors the damage after applying the multiplier, not the distance before it
-        // (LivingEntity.java:1851-1858).
-        return Math.floor(
-                        (fall + FALL_ROUNDING_EPSILON - safeDistance) * damageModifier * multiplier)
-                > 0.0;
     }
 
     /**
@@ -412,74 +290,5 @@ public final class Landing {
             }
         }
         return support;
-    }
-
-    /**
-     * The bottom of the lowest block between {@code box} and {@code support} that resets a fall
-     * through it, or positive infinity when there is none.
-     */
-    private static double lowestReset(
-            final ServerLevel level, final AABB box, final double support) {
-        final Vec3 centre = box.getCenter();
-        final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        double bottom = Double.POSITIVE_INFINITY;
-        for (double y = box.minY - RESET_SCAN_OFFSET; y > support; y -= 1.0) {
-            pos.set(centre.x, y, centre.z);
-            final BlockState state = level.getBlockState(pos);
-            if (state.getFluidState().is(FluidTags.WATER)
-                    || state.is(BlockTags.FALL_DAMAGE_RESETTING)
-                    || state.getBlock() instanceof PowderSnowBlock) {
-                bottom = pos.getY();
-            }
-        }
-        return bottom;
-    }
-
-    /**
-     * How much of a fall of {@code drop} blocks from rest still counts as fall distance when it
-     * lands. Slow Falling resets the fall distance every tick while it lasts
-     * (LivingEntity.java:3119-3120) and caps the pull at 0.01 a tick while falling
-     * (LivingEntity.java:2407-2410), so only the part of the fall from the effect's last tick on
-     * counts. A tick moves the player by their speed, then gravity is added and the vertical air
-     * drag applied (LivingEntity.java:2450-2476); a teleport starts the fall at rest. The effect is
-     * taken to end a tick early and its last tick to count in full, so the uncertain tick counts
-     * against the requester.
-     *
-     * <p>Network delay is not covered. The server counts the fall from the client's movement
-     * packets (ServerGamePacketListenerImpl.java:1216), and the client keeps the effect until the
-     * server's removal reaches it (LivingEntity.java:845-865), so on a slow connection the fall the
-     * server counts after the effect ends can be up to about 0.49 blocks longer per tick of round
-     * trip. The README states this limit.
-     */
-    private static double countedFall(
-            final ServerPlayer from, final MobEffectInstance slowFalling, final double drop) {
-        final double gravity = from.getAttributeValue(Attributes.GRAVITY);
-        if (gravity <= 0.0) {
-            return drop;
-        }
-        // LivingEntity.computeModifiedFriction (LivingEntity.java:518-520), private there.
-        final float drag =
-                Mth.clamp(
-                        1.0F
-                                - (1.0F - LivingEntity.BASE_VERTICAL_AIR_DRAG)
-                                        * (float)
-                                                from.getAttributeValue(
-                                                        Attributes.AIR_DRAG_MODIFIER),
-                        0.0F,
-                        1.0F);
-        final int slowTicks = slowFalling.getDuration() - 1;
-        double fallen = 0.0;
-        double speed = 0.0;
-        for (int tick = 0; tick < slowTicks; tick++) {
-            final double step = Math.min(speed, drop - fallen);
-            if (tick == slowTicks - 1 || fallen + step >= drop) {
-                return drop - fallen;
-            }
-            fallen += step;
-            // The cap from LivingEntity.getEffectiveGravity (LivingEntity.java:2409), which is
-            // protected and answers for the motion the player has now, not for this fall.
-            speed = (speed + Math.min(gravity, SLOW_FALLING_GRAVITY_CAP)) * drag;
-        }
-        return drop;
     }
 }

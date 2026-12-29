@@ -1,8 +1,4 @@
 SETTING_KEY | \btpaFriend\b | The recording uses tpaFriend as a player name, not a setting key.
-YELLOW | ^\[SimpleTPA\] You have sent \w+ a TP request\.$ | BrainageLib 3.2.0 uses yellow while the request awaits a decision.
-YELLOW | ^\[SimpleTPA\] \w+ has sent you a TP request\. Use /tpaccept to accept, or /tpdeny to deny\. \[ACCEPT\] \[DENY\]$ | The pending request uses neutral text beside the colored buttons.
-YELLOW | ^\[SimpleTPA\] Your TP requests (do not )?wait while the player you teleport to is in the air above a long drop\.$ | BrainageLib 3.2.0 uses yellow for the current safety preference.
-YELLOW | ^\[SimpleTPA\] Your auto-accept whitelist is already empty\.$ | Clearing an empty list reports no change in yellow.
 LABEL_MISSING | ^Run /tpautoaccept \* again within 30 seconds to turn it on\.$ | The confirmation continues the preceding warning without repeating the label.
 COLORS | ^\[SimpleTPA\] Reloaded simpletpa\.json\.\nReloaded simpletpa-safety\.json\.\nReloaded simpletpa-instant-accept-whitelist\.json\.$ | Each file reports its own successful reload in green.
 COLORS | ^\[SimpleTPA\] Reloaded simpletpa\.json\.\nsimpletpa-safety\.json was missing and has been recreated\.\nsimpletpa-instant-accept-whitelist\.json was missing and has been recreated\.$ | Recreating both missing files and reloading the config all succeeded.

@@ -3,6 +3,7 @@ package io.github.brainage04.simpletpa.command;
 import io.github.brainage04.brainagelib.confirmation.ConfirmationWindow;
 import io.github.brainage04.brainagelib.feedback.AnswerRows;
 import io.github.brainage04.brainagelib.feedback.ModFeedback;
+import io.github.brainage04.brainagelib.teleport.SafeTeleport;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
@@ -279,7 +280,7 @@ public class TPRequestCommand {
             return false;
         }
         if (SimpleTPAConfigManager.config().resetFall()) {
-            from.resetFallDistance();
+            SafeTeleport.resetFall(from);
         }
         return true;
     }
