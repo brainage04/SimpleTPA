@@ -15,20 +15,20 @@
   "removedOwnedDiagnostics": ["frames/state.png", "__pycache__/"],
   "retained": "Three primary PNGs, exact-symmetry fallback, two new full source frames, native F2 screenshot backups, copied runtime/world, launch/preparation/capture/crop/verification scripts, measured reports, and logs.",
   "verification": {
-    "cwd": "/home/thomas/01_TM/Coding/Websites/brainage04.github.io/.local-icon-variants/round3/captures-crops2",
+    "cwd": "<local-icon-variants>/round3/captures-crops2",
     "environment": {"PYTHONPATH": "/nix/store/4v9j9wbzyhrlx9980ygbr812313mazy0-python3.13-pillow-12.3.0/lib/python3.13/site-packages"},
     "command": "python3 measure.py && python3 crop.py && python3 verify.py",
     "result": "Exit 0. All three primary PNGs are 340x340, byte-exact decoded source crops; approved SimpleTPA file is byte-identical. Sky margins 36/36, 104/104, 36/60. SpawnCommands' 24px minimum margin difference independently verified by enumerating every feasible integer 340-wide crop. Separate 316x316 fallback verified pixel-identical and 36/36.",
     "visual": "Viewed all three final PNGs at native size. All autocomplete entries are complete and readable. Homes intentionally excludes the entire input bar, avoiding clipped command text."
   },
   "captureCommands": [
-    "python3 /home/thomas/01_TM/Coding/Websites/brainage04.github.io/.local-icon-variants/round3/captures-crops2/prepare.py",
+    "python3 <local-icon-variants>/round3/captures-crops2/prepare.py",
     "Xvfb :197 -screen 0 5120x2160x24 -nolisten tcp (hub start, own process)",
     "pactl load-module module-null-sink sink_name=round3_crops2 sink_properties=device.description=Round3Crops2",
-    "/bin/sh /home/thomas/01_TM/Coding/Websites/brainage04.github.io/.local-icon-variants/round3/captures-crops2/launch-crops2.sh (hub start, own process)",
-    "python3 /home/thomas/01_TM/Coding/Websites/brainage04.github.io/.local-icon-variants/round3/captures-crops2/capture_scene.py setup",
-    "python3 /home/thomas/01_TM/Coding/Websites/brainage04.github.io/.local-icon-variants/round3/captures-crops2/capture_scene.py capture",
-    "python3 /home/thomas/01_TM/Coding/Websites/brainage04.github.io/.local-icon-variants/round3/captures-crops2/capture_scene.py capture simplehomes-home '/home '"
+    "/bin/sh <local-icon-variants>/round3/captures-crops2/launch-crops2.sh (hub start, own process)",
+    "python3 <local-icon-variants>/round3/captures-crops2/capture_scene.py setup",
+    "python3 <local-icon-variants>/round3/captures-crops2/capture_scene.py capture",
+    "python3 <local-icon-variants>/round3/captures-crops2/capture_scene.py capture simplehomes-home '/home '"
   ],
   "voidWorldGeneration": {
     "source": "captures-ui/runtime/saves/UI Void/data/minecraft/world_gen_settings.dat",
