@@ -1,0 +1,4 @@
+SETTING_KEY | \btpaFriend\b | The recording uses tpaFriend as a player name, not a setting key.
+LABEL_MISSING | ^Run /tpautoaccept \* again within 30 seconds to turn it on\.$ | The confirmation continues the preceding warning without repeating the label.
+COLORS | ^\[SimpleTPA\] Reloaded simpletpa\.json\.\nReloaded simpletpa-safety\.json\.\nReloaded simpletpa-instant-accept-whitelist\.json\.$ | Each file reports its own successful reload in green.
+COLORS | ^\[SimpleTPA\] Reloaded simpletpa\.json\.\nsimpletpa-safety\.json was missing and has been recreated\.\nsimpletpa-instant-accept-whitelist\.json was missing and has been recreated\.$ | Recreating both missing files and reloading the config all succeeded.

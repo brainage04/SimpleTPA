@@ -1,0 +1,16 @@
+{
+	"schemaVersion": 1,
+	"id": "${mod_id}-gametest",
+	"version": "${mod_version}",
+	"name": "${mod_name} Game Tests",
+	"icon": "assets/simpletpa/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": [
+			"io.github.brainage04.simpletpa.SimpleTPAGameTest"
+		],
+		"fabric-client-gametest": [
+			"io.github.brainage04.simpletpa.SimpleTPAClientGameTest"
+		]
+	}
+}

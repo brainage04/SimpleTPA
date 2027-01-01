@@ -1,0 +1,47 @@
+# Build and GameTest checks for every change. Per-mod settings live in gradle.properties.
+name: build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_client_gametests:
+        description: Run headless client GameTests
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  config:
+    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-config.yml@v3.16.1
+
+  build:
+    needs: config
+    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-mod-build.yml@v3.16.1
+    with:
+      settings: ${{ needs.config.outputs.settings }}
+      # runAllGameTests in the production-gametests job includes them.
+      skip_fabric_gametests: true
+
+  client-gametests:
+    needs: config
+    if: ${{ needs.config.outputs.run_gametests == 'true' && vars.RUN_CLIENT_GAMETESTS != 'false' && (github.event_name != 'workflow_dispatch' || inputs.run_client_gametests) }}
+    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-client-gametests.yml@v3.16.1
+    with:
+      settings: ${{ needs.config.outputs.settings }}
+      gradle_task: :fabric:runProductionClientGameTest
+
+  production-gametests:
+    needs: config
+    if: needs.config.outputs.run_gametests == 'true'
+    uses: brainage04/MinecraftModConventions/.github/workflows/reusable-production-gametests.yml@v3.16.1
+    with:
+      settings: ${{ needs.config.outputs.settings }}
+      # The client-gametests job runs the client suite, unless it is switched off.
+      gradle_task: ${{ vars.RUN_CLIENT_GAMETESTS != 'false' && (github.event_name != 'workflow_dispatch' || inputs.run_client_gametests) && 'runAllGameTests -x :fabric:runProductionClientGameTest' || 'runAllGameTests' }}

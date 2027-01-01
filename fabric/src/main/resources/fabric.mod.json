@@ -1,0 +1,31 @@
+{
+	"schemaVersion": 1,
+	"id": "${mod_id}",
+	"version": "${mod_version}",
+	"name": "${mod_name}",
+	"description": "Lets players request teleports to each other and auto-accept players they choose",
+	"authors": [
+		"brainage04"
+	],
+	"contact": {
+		"homepage": "https://github.com/brainage04/SimpleTPA",
+		"sources": "https://github.com/brainage04/SimpleTPA",
+		"issues": "https://github.com/brainage04/SimpleTPA/issues"
+	},
+	"license": "MIT",
+	"icon": "assets/simpletpa/icon.png",
+	"environment": "*",
+	"accessWidener": "simpletpa.accesswidener",
+	"entrypoints": {
+		"main": [
+			"io.github.brainage04.simpletpa.fabric.SimpleTPAFabric"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~${minecraft_version}",
+		"java": ">=${java_version}",
+		"fabric-api": "*",
+		"brainagelib": ">=${brainagelib_version} <4.0.0"
+	}
+}
