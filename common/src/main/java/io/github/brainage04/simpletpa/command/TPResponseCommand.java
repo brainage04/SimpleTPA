@@ -84,9 +84,8 @@ public final class TPResponseCommand {
         return -1;
     }
 
-    /** The names of the players with a request to the source. */
-    public static List<String> senderNames(final CommandSourceStack source) {
-        final ServerPlayer to = source.getPlayer();
+    /** The names of the players with a request to {@code to}. */
+    public static List<String> senderNames(final ServerPlayer to) {
         return to == null
                 ? List.of()
                 : incoming(to).stream().map(TPRequestCommand.TPRequest::fromName).toList();

@@ -1,0 +1,15 @@
+workspaceDependencies {
+	siblingMaven('BrainageLib') {
+		coordinate.set("io.github.brainage04:brainagelib-forge:${rootProject.brainagelib_version}")
+		siblingDirectory.set(rootProject.layout.projectDirectory.dir('../BrainageLib'))
+	}
+	siblingMaven('BrainageLibGameTest') {
+		coordinate.set("io.github.brainage04:brainagelib-gametest:${rootProject.brainagelib_version}")
+		siblingDirectory.set(rootProject.layout.projectDirectory.dir('../BrainageLib'))
+	}
+}
+
+dependencies {
+	implementation "io.github.brainage04:brainagelib-forge:${rootProject.brainagelib_version}"
+	gametestImplementation "io.github.brainage04:brainagelib-gametest:${rootProject.brainagelib_version}"
+}

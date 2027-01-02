@@ -5,7 +5,6 @@ import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.github.brainage04.brainagelib.help.HelpPage;
@@ -20,9 +19,11 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.function.ToIntBiFunction;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.arguments.selector.EntitySelector;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.server.level.ServerPlayer;
 
 public final class ModCommands {
@@ -129,8 +130,7 @@ public final class ModCommands {
                 .register(dispatcher);
     }
 
-    private static List<String> whitelistedNames(final CommandSourceStack source) {
-        final ServerPlayer owner = source.getPlayer();
+    private static List<String> whitelistedNames(final ServerPlayer owner) {
         return owner == null ? List.of() : InstantTpaWhitelist.removalArguments(owner);
     }
 
@@ -139,18 +139,25 @@ public final class ModCommands {
      * player, and it reads a name such as {@code @r} as that name.
      */
     private static RequiredArgumentBuilder<CommandSourceStack, String> name(
-            final Function<CommandSourceStack, List<String>> suggestions,
+            final Function<ServerPlayer, List<String>> suggestions,
             final ToIntBiFunction<CommandSourceStack, String> command) {
-        return argument("name", StringArgumentType.greedyString())
+        return argument("name", StringArgument.greedyString())
                 .suggests(
-                        (context, builder) ->
-                                SharedSuggestionProvider.suggest(
-                                        suggestions.apply(context.getSource()), builder))
+                        SuggestionProviders.serverOnly(
+                                (server, context, builder) ->
+                                        SuggestionContext.suggest(
+                                                suggestions.apply(
+                                                        context.getSource().entity()
+                                                                        instanceof
+                                                                        ServerPlayer player
+                                                                ? player
+                                                                : null),
+                                                builder)))
                 .executes(
                         context ->
                                 command.applyAsInt(
                                         context.getSource(),
-                                        StringArgumentType.getString(context, "name")));
+                                        StringArgument.getString(context, "name")));
     }
 
     private static RequiredArgumentBuilder<CommandSourceStack, EntitySelector> player(

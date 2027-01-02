@@ -8,6 +8,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.brainage04.brainagelib.gametest.CommandAnswers;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
 import io.github.brainage04.brainagelib.help.ServerModHelpRegistry;
+import io.github.brainage04.brainagelib.mixin.ParseBoxResultAccessMixin;
 import io.github.brainage04.simpletpa.command.Landing;
 import io.github.brainage04.simpletpa.command.TPAutoAcceptCommand;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
@@ -39,11 +40,12 @@ import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.ParseContext;
+import net.minecraft.commands.ServerPlayerSuggestionContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -152,17 +154,9 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    final var dispatcher =
-                            helper.getLevel().getServer().getCommands().getDispatcher();
                     final String target = players[1].getScoreboardName();
                     for (String literal : new String[] {"tpa ", "tprequest "}) {
-                        final var parse =
-                                dispatcher.parse(literal, players[0].createCommandSourceStack());
-                        final boolean suggested =
-                                dispatcher.getCompletionSuggestions(parse).join().getList().stream()
-                                        .anyMatch(
-                                                suggestion -> suggestion.getText().equals(target));
-                        if (!suggested) {
+                        if (!suggestions(players[0], literal).contains(target)) {
                             fail(
                                     helper,
                                     "/"
@@ -2537,39 +2531,14 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    final var dispatcher =
-                            helper.getLevel().getServer().getCommands().getDispatcher();
-                    final var subcommands =
-                            dispatcher
-                                    .getCompletionSuggestions(
-                                            dispatcher.parse(
-                                                    "tpauto ",
-                                                    players[1].createCommandSourceStack()))
-                                    .join()
-                                    .getList()
-                                    .stream()
-                                    .map(suggestion -> suggestion.getText())
-                                    .collect(Collectors.toSet());
+                    final var subcommands = Set.copyOf(suggestions(players[1], "tpauto "));
                     if (!subcommands.containsAll(Set.of("*", "list", "add", "remove", "clear"))) {
                         fail(helper, "/tpauto suggested " + subcommands);
                         return;
                     }
                     final boolean playerSuggested =
-                            dispatcher
-                                    .getCompletionSuggestions(
-                                            dispatcher.parse(
-                                                    "tpauto add ",
-                                                    players[1].createCommandSourceStack()))
-                                    .join()
-                                    .getList()
-                                    .stream()
-                                    .anyMatch(
-                                            suggestion ->
-                                                    suggestion
-                                                            .getText()
-                                                            .equals(
-                                                                    players[0]
-                                                                            .getScoreboardName()));
+                            suggestions(players[1], "tpauto add ")
+                                    .contains(players[0].getScoreboardName());
                     if (!playerSuggested) {
                         fail(
                                 helper,
@@ -3277,11 +3246,18 @@ public final class SimpleTPAGameTests {
         pair(
                 helper,
                 players -> {
-                    final var dispatcher =
-                            helper.getLevel().getServer().getCommands().getDispatcher();
                     final var parse =
-                            dispatcher.parse(
-                                    "tpautoaccept add *", players[1].createCommandSourceStack());
+                            ((ParseBoxResultAccessMixin)
+                                            helper.getLevel()
+                                                    .getServer()
+                                                    .getCommands()
+                                                    .parseBox()
+                                                    .parse(
+                                                            "tpautoaccept add *",
+                                                            ParseContext.of(
+                                                                    players[1]
+                                                                            .createCommandSourceStack())))
+                                    .brainagelib$parseResults();
                     if (!parse.getReader().canRead() && parse.getExceptions().isEmpty()) {
                         fail(helper, "/tpautoaccept add * parsed as a command");
                         return;
@@ -3429,7 +3405,6 @@ public final class SimpleTPAGameTests {
                         return;
                     }
                     final var server = helper.getLevel().getServer();
-                    final var dispatcher = server.getCommands().getDispatcher();
                     final var operator = server.createCommandSourceStack();
                     final Path file = testConfigDirectory.resolve(SimpleTPAConfigManager.FILE_NAME);
                     final BlockPos commandBlock = new BlockPos(1, 1, 1);
@@ -3446,29 +3421,33 @@ public final class SimpleTPAGameTests {
                             fail(helper, "a player without permission changed the config");
                             return;
                         }
-                        if (dispatcher
-                                .getRoot()
-                                .getChild("simpletpa")
-                                .getChild("config")
-                                .canUse(block)) {
+                        if (!((ParseBoxResultAccessMixin)
+                                        server.getCommands()
+                                                .parseBox()
+                                                .parse(
+                                                        "simpletpa config status",
+                                                        ParseContext.of(block)))
+                                .brainagelib$parseResults()
+                                .getReader()
+                                .canRead()) {
                             fail(helper, "a command block may use the config command");
                             return;
                         }
 
                         try {
                             final CommandSourceStack player = players[0].createCommandSourceStack();
-                            if (dispatcher.execute(
-                                            "simpletpa config status",
+                            if (CommandAnswers.execute(
                                             player.withPermission(
-                                                    LevelBasedPermissionSet.GAMEMASTER))
+                                                    LevelBasedPermissionSet.GAMEMASTER),
+                                            "simpletpa config status")
                                     != 1) {
                                 fail(helper, "a level 2 operator got no config status");
                                 return;
                             }
                             final List<String> answers = new ArrayList<>();
-                            dispatcher.execute(
-                                    "simpletpa config auto_accept disable",
-                                    operator.withSource(new Listener(answers)));
+                            CommandAnswers.execute(
+                                    operator.withSource(new Listener(answers)),
+                                    "simpletpa config auto_accept disable");
                             if (!answers.equals(List.of("[SimpleTPA] Auto Accept is now Off."))) {
                                 fail(helper, "disable answered " + answers);
                                 return;
@@ -3480,22 +3459,22 @@ public final class SimpleTPAGameTests {
                                         "disable was not applied and saved: " + readOrEmpty(file));
                                 return;
                             }
-                            dispatcher.execute("simpletpa config auto_accept toggle", operator);
+                            CommandAnswers.execute(operator, "simpletpa config auto_accept toggle");
                             if (!SimpleTPAConfigManager.autoAccept()) {
                                 fail(helper, "toggle did not turn auto_accept on");
                                 return;
                             }
 
                             Files.writeString(file, "{\"auto_accept\": false}");
-                            dispatcher.execute("simpletpa config reload", operator);
+                            CommandAnswers.execute(operator, "simpletpa config reload");
                             if (SimpleTPAConfigManager.autoAccept()) {
                                 fail(helper, "reload did not read the edited file");
                                 return;
                             }
 
                             Files.writeString(file, "{\"auto_accept\": \"maybe\"}");
-                            dispatcher.execute("simpletpa config reload", operator);
-                            dispatcher.execute("simpletpa config auto_accept enable", operator);
+                            CommandAnswers.execute(operator, "simpletpa config reload");
+                            CommandAnswers.execute(operator, "simpletpa config auto_accept enable");
                             if (!SimpleTPAConfigManager.autoAccept()
                                     || !Files.readString(file)
                                             .equals("{\"auto_accept\": \"maybe\"}")) {
@@ -3509,18 +3488,28 @@ public final class SimpleTPAGameTests {
                             throw new IllegalStateException(exception);
                         }
 
-                        final List<String> offered =
-                                suggestions(operator, "simpletpa config auto_accept ");
-                        if (!offered.containsAll(
-                                List.of("status", "enable", "disable", "toggle"))) {
-                            fail(helper, "auto_accept suggested " + offered);
-                            return;
-                        }
-                        final List<String> settings = suggestions(operator, "simpletpa config ");
-                        if (!settings.containsAll(
-                                List.of("status", SimpleTPAConfig.AUTO_ACCEPT_KEY, "reload"))) {
-                            fail(helper, "config suggested " + settings);
-                            return;
+                        server.getPlayerList()
+                                .op(
+                                        players[0].nameAndId(),
+                                        Optional.of(LevelBasedPermissionSet.GAMEMASTER),
+                                        Optional.empty());
+                        try {
+                            final List<String> offered =
+                                    suggestions(players[0], "simpletpa config auto_accept ");
+                            if (!offered.containsAll(
+                                    List.of("status", "enable", "disable", "toggle"))) {
+                                fail(helper, "auto_accept suggested " + offered);
+                                return;
+                            }
+                            final List<String> settings =
+                                    suggestions(players[0], "simpletpa config ");
+                            if (!settings.containsAll(
+                                    List.of("status", SimpleTPAConfig.AUTO_ACCEPT_KEY, "reload"))) {
+                                fail(helper, "config suggested " + settings);
+                                return;
+                            }
+                        } finally {
+                            server.getPlayerList().deop(players[0].nameAndId());
                         }
                     } finally {
                         try {
@@ -3543,7 +3532,6 @@ public final class SimpleTPAGameTests {
                 helper,
                 players -> {
                     final var server = helper.getLevel().getServer();
-                    final var dispatcher = server.getCommands().getDispatcher();
                     final var operator = server.createCommandSourceStack();
                     final Path whitelist = whitelistFile();
                     final Path safety = testConfigDirectory.resolve(SafetyPreference.FILE_NAME);
@@ -3562,7 +3550,7 @@ public final class SimpleTPAGameTests {
                                             + friend
                                             + "\", \"name\": \"handEdited\"}]}");
                             Files.writeString(safety, "{\"" + players[0].getUUID() + "\": false}");
-                            dispatcher.execute("simpletpa config reload", operator);
+                            CommandAnswers.execute(operator, "simpletpa config reload");
                             if (!InstantTpaWhitelist.list(players[0]).equals(List.of("handEdited"))
                                     || SafetyPreference.refusesDangerousDrop(players[0])) {
                                 fail(helper, "reload did not apply the hand edited player files");
@@ -3573,7 +3561,7 @@ public final class SimpleTPAGameTests {
                                     "{broken".getBytes(java.nio.charset.StandardCharsets.UTF_8);
                             Files.write(whitelist, broken);
                             Files.write(safety, broken);
-                            dispatcher.execute("simpletpa config reload", operator);
+                            CommandAnswers.execute(operator, "simpletpa config reload");
                             if (!InstantTpaWhitelist.list(players[0]).equals(List.of("handEdited"))
                                     || SafetyPreference.refusesDangerousDrop(players[0])) {
                                 fail(helper, "a failed reload changed the values in memory");
@@ -3598,7 +3586,7 @@ public final class SimpleTPAGameTests {
 
                             Files.delete(whitelist);
                             Files.delete(safety);
-                            dispatcher.execute("simpletpa config reload", operator);
+                            CommandAnswers.execute(operator, "simpletpa config reload");
                             if (!Files.exists(whitelist)
                                     || !Files.exists(safety)
                                     || !InstantTpaWhitelist.list(players[0]).isEmpty()
@@ -3732,13 +3720,13 @@ public final class SimpleTPAGameTests {
 
     /** What the server suggests to {@code player} at the end of {@code input}. */
     private static List<String> suggestions(final ServerPlayer player, final String input) {
-        return suggestions(player.createCommandSourceStack(), input);
-    }
-
-    private static List<String> suggestions(final CommandSourceStack source, final String input) {
-        final var dispatcher = source.getServer().getCommands().getDispatcher();
-        return dispatcher
-                .getCompletionSuggestions(dispatcher.parse(input, source))
+        return player
+                .level()
+                .getServer()
+                .getCommands()
+                .suggestionBox()
+                .parse(input, new ServerPlayerSuggestionContext(player))
+                .computeSuggestions()
                 .join()
                 .getList()
                 .stream()
