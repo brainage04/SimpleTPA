@@ -44,8 +44,11 @@ public final class SafetyPreference {
 
         final JsonFile.ILoadResult<Map<String, Boolean>> result = file.load();
         if (result instanceof JsonFile.ILoadResult.Missing<Map<String, Boolean>>) {
+            if (!file.save(new TreeMap<>()).saved()) {
+                return EnumReloadResult.FAILED;
+            }
             REFUSES_DANGEROUS_DROP.clear();
-            return save() ? EnumReloadResult.RECREATED : EnumReloadResult.FAILED;
+            return EnumReloadResult.RECREATED;
         }
         if (!(result
                         instanceof

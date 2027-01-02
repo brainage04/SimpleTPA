@@ -113,4 +113,19 @@ class SimpleTPAConfigManagerTest {
         assertTrue(SimpleTPAConfigManager.autoAccept());
         assertTrue(Files.readString(this.file()).contains("\"auto_accept\": true"));
     }
+
+    @Test
+    void missingFileThatCannotBeRecreatedKeepsTheCurrentValue() throws IOException {
+        final Path configDirectory = this.directory.resolve("config");
+        Files.createDirectory(configDirectory);
+        SimpleTPAConfigManager.initialize(configDirectory);
+        assertTrue(SimpleTPAConfigManager.setAutoAccept(false));
+
+        Files.delete(configDirectory.resolve(SimpleTPAConfigManager.FILE_NAME));
+        Files.delete(configDirectory);
+        Files.writeString(configDirectory, "not a directory");
+
+        assertEquals(EnumReloadResult.FAILED, SimpleTPAConfigManager.reload());
+        assertFalse(SimpleTPAConfigManager.autoAccept());
+    }
 }

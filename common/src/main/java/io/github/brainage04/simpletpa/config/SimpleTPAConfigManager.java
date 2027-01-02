@@ -6,7 +6,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import io.github.brainage04.brainagelib.storage.ConfigFile;
-import io.github.brainage04.brainagelib.storage.JsonFile;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import java.nio.file.Path;
 
@@ -50,13 +49,15 @@ public final class SimpleTPAConfigManager {
         return file.save();
     }
 
-    /** A file that fails to load keeps the values in effect; a missing one is recreated. */
+    /**
+     * A file that fails to load keeps the values in effect; a missing one is recreated, or keeps
+     * the values in effect when it cannot be written.
+     */
     public static EnumReloadResult reload() {
-        return switch (file.loadOrCreate()) {
-            case JsonFile.ILoadResult.Loaded<SimpleTPAConfig> loaded -> EnumReloadResult.LOADED;
-            case JsonFile.ILoadResult.Missing<SimpleTPAConfig> missing ->
-                    EnumReloadResult.RECREATED;
-            default -> EnumReloadResult.FAILED;
+        return switch (file.reloadOrCreate()) {
+            case LOADED -> EnumReloadResult.LOADED;
+            case RECREATED -> EnumReloadResult.RECREATED;
+            case FAILED -> EnumReloadResult.FAILED;
         };
     }
 

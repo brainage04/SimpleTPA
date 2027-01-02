@@ -28,7 +28,15 @@ public final class NeoForgeServerGameTests {
         register(event, "tpa_alias_accept_flow", SimpleTPAGameTests::tpaAliasAcceptFlow);
         register(event, "tpa_tab_completion", SimpleTPAGameTests::tpaTabCompletion);
         register(event, "deny_flows", SimpleTPAGameTests::denyFlows);
+        register(
+                event,
+                "deny_removes_request_from_offline_sender",
+                SimpleTPAGameTests::denyRemovesRequestFromOfflineSender);
         register(event, "requests_expire", SimpleTPAGameTests::requestsExpire);
+        register(
+                event,
+                "expired_requests_are_not_answered_or_reused",
+                SimpleTPAGameTests::expiredRequestsAreNotAnsweredOrReused);
         register(event, "named_deny_flow", SimpleTPAGameTests::namedDenyFlow);
         register(
                 event,
@@ -155,6 +163,10 @@ public final class NeoForgeServerGameTests {
                 event,
                 "whitelist_not_saved_before_load",
                 SimpleTPAGameTests::whitelistNotSavedBeforeLoad);
+        register(
+                event,
+                "missing_player_files_that_cannot_be_recreated_keep_values",
+                SimpleTPAGameTests::missingPlayerFilesThatCannotBeRecreatedKeepValues);
         register(event, "add_wildcard_rejected", SimpleTPAGameTests::addWildcardRejected);
         register(event, "combined_server_help", SimpleTPAGameTests::combinedServerHelp);
         register(
