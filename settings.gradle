@@ -8,6 +8,7 @@ pluginManagement {
 		}
 		maven { url = 'https://maven.architectury.dev/' }
 		maven { url = 'https://maven.neoforged.net/releases/' }
+		maven { url = 'https://maven.minecraftforge.net/' }
 		maven {
 			name = 'Fabric'
 			url = 'https://maven.fabricmc.net/'
@@ -40,4 +41,4 @@ if (providers.gradleProperty('useLocalConventions').map { it.toBoolean() }.getOr
 }
 
 rootProject.name = 'SimpleTPA'
-include 'common', 'fabric', 'neoforge'
+include 'common', 'fabric', 'neoforge', 'forge'
