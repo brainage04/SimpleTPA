@@ -19,7 +19,6 @@ import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -29,6 +28,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidIds;
 import net.minecraft.world.phys.Vec3;
 
 /** Takes the five store pictures of SimpleTPA, one friend and one place for each request. */
@@ -241,7 +241,7 @@ public final class SimpleTPAGallery implements FabricClientGameTest {
                                     false));
                     if (friend.level()
                             .getBlockStates(friend.getBoundingBox())
-                            .noneMatch(state -> state.getFluidState().is(FluidTags.LAVA))) {
+                            .noneMatch(state -> state.getFluidState().is(FluidIds.LAVA))) {
                         throw new AssertionError(
                                 "The friend must stand in lava, but is at " + friend.position());
                     }

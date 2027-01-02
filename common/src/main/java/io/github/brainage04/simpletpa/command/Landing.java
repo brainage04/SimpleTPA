@@ -9,7 +9,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.camel.Camel;
@@ -17,6 +16,7 @@ import net.minecraft.world.entity.animal.happyghast.HappyGhast;
 import net.minecraft.world.entity.vehicle.DismountHelper;
 import net.minecraft.world.level.block.PowderSnowBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidIds;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BooleanOp;
@@ -171,7 +171,7 @@ public final class Landing {
                             final BlockState state = level.getBlockState(pos);
                             // Shallow lava beside a slab can lie wholly below the player.
                             return hurtsInAFall(from, state)
-                                    && (!state.getFluidState().is(FluidTags.LAVA)
+                                    && (!state.getFluidState().is(FluidIds.LAVA)
                                             || pos.getY()
                                                             + state.getFluidState()
                                                                     .getHeight(level, pos)

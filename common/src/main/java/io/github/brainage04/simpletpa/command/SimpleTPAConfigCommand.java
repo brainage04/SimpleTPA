@@ -3,8 +3,11 @@ package io.github.brainage04.simpletpa.command;
 import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.brainage04.brainagelib.command.ConfigCommand;
 import io.github.brainage04.brainagelib.feedback.AnswerRows;
 import io.github.brainage04.brainagelib.feedback.ModFeedback;
+import io.github.brainage04.brainagelib.platform.IServerPlatform;
 import io.github.brainage04.simpletpa.SimpleTPA;
 import io.github.brainage04.simpletpa.config.EnumReloadResult;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfig;
@@ -14,9 +17,7 @@ import io.github.brainage04.simpletpa.data.SafetyPreference;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.server.level.ServerPlayer;
 
 public final class SimpleTPAConfigCommand {
     private static final String STATUS = "status";
@@ -26,7 +27,7 @@ public final class SimpleTPAConfigCommand {
     public static LiteralArgumentBuilder<CommandSourceStack> node() {
         final LiteralArgumentBuilder<CommandSourceStack> config =
                 literal("config")
-                        .requires(SimpleTPAConfigCommand::canConfigure)
+                        .requires(IServerPlatform.get().settingsPermission())
                         .executes(context -> showAll(context.getSource()))
                         .then(literal(STATUS).executes(context -> showAll(context.getSource())))
                         .then(literal("reload").executes(context -> reload(context.getSource())));
@@ -63,28 +64,15 @@ public final class SimpleTPAConfigCommand {
         return config;
     }
 
-    /**
-     * Operators from level 2 and the owner of a single-player world, when they type the command
-     * themselves, and the console. Functions run silently (FunctionCommand.java:106-108), command
-     * blocks at level 2 (CommandBlockEntity.java:50), and /execute as changes the entity, not the
-     * sender (CommandSourceStack.java:149-176).
-     */
-    private static boolean canConfigure(final CommandSourceStack source) {
-        if (source.isSilent()) {
-            return false;
+    private static void requireAllowed(final CommandSourceStack source)
+            throws CommandSyntaxException {
+        if (!ConfigCommand.mayChangeSettings(source)) {
+            throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create();
         }
-        final ServerPlayer player = source.getPlayer();
-        if (player == null) {
-            // A function is compiled without a server, at the level that server.properties gives
-            // functions, which can be the console's (ServerFunctionLibrary.java:84).
-            return source.getServer() != null && Commands.LEVEL_OWNERS.check(source.permissions());
-        }
-        return source.withSource(player.commandSource()) == source
-                && (Commands.LEVEL_GAMEMASTERS.check(source.permissions())
-                        || source.getServer().isSingleplayerOwner(player.nameAndId()));
     }
 
-    private static int showAll(final CommandSourceStack source) {
+    private static int showAll(final CommandSourceStack source) throws CommandSyntaxException {
+        requireAllowed(source);
         final AnswerRows rows = AnswerRows.create();
         for (final SimpleTPAConfig.Setting setting : SimpleTPAConfig.SETTINGS) {
             rows.row(
@@ -97,7 +85,9 @@ public final class SimpleTPAConfigCommand {
     private static int set(
             final CommandSourceStack source,
             final SimpleTPAConfig.Setting setting,
-            final boolean enabled) {
+            final boolean enabled)
+            throws CommandSyntaxException {
+        requireAllowed(source);
         final MutableComponent name = setting.displayName();
         if (!SimpleTPAConfigManager.set(setting, enabled)) {
             return SimpleTPA.FEEDBACK.failure(
@@ -111,7 +101,8 @@ public final class SimpleTPAConfigCommand {
         return SimpleTPA.FEEDBACK.success(source, AnswerRows.nowOnOff(name, enabled), true);
     }
 
-    private static int reload(final CommandSourceStack source) {
+    private static int reload(final CommandSourceStack source) throws CommandSyntaxException {
+        requireAllowed(source);
         final Map<String, EnumReloadResult> results = new LinkedHashMap<>();
         results.put(SimpleTPAConfigManager.FILE_NAME, SimpleTPAConfigManager.reload());
         results.put(SafetyPreference.FILE_NAME, SafetyPreference.reload());

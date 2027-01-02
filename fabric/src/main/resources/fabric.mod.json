@@ -22,10 +22,10 @@
 		]
 	},
 	"depends": {
-		"fabricloader": ">=0.19.5",
+		"fabricloader": ">=0.20.0",
 		"minecraft": "~${minecraft_version}",
 		"java": ">=${java_version}",
 		"fabric-api": "*",
-		"brainagelib": ">=${brainagelib_version} <4.0.0"
+		"brainagelib": ">=${brainagelib_version} <2.0.0"
 	}
 }

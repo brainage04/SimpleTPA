@@ -2,7 +2,9 @@ package io.github.brainage04.simpletpa;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.brainage04.brainagelib.gametest.CommandAnswers;
 import io.github.brainage04.brainagelib.gametest.GameTestPlayer;
+import io.github.brainage04.brainagelib.mixin.ParseBoxResultAccessMixin;
 import io.github.brainage04.minecraftmodconventions.GameTestRecorderEnvironment;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import java.util.List;
@@ -12,8 +14,10 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
+import net.minecraft.commands.ParseContext;
+import net.minecraft.commands.arguments.ValidationWrapper;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.commands.FunctionCommand;
 import net.minecraft.server.level.ServerPlayer;
@@ -28,6 +32,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.CommandBlockEntity;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -81,7 +86,14 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
         checkConfig(server, server.createCommandSourceStack(), true, "console");
         checkConfig(
                 server,
-                Commands.createCompilationContext(LevelBasedPermissionSet.OWNER),
+                new CommandSourceStack(
+                        CommandSource.NULL,
+                        Vec3.ZERO,
+                        Vec2.ZERO,
+                        null,
+                        LevelBasedPermissionSet.OWNER,
+                        Component.empty(),
+                        null),
                 false,
                 "function compiled at the console's level");
         checkConfigRuns(server, owner);
@@ -92,8 +104,7 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
         for (CommandSourceStack source :
                 List.of(owner.createCommandSourceStack(), server.createCommandSourceStack())) {
             try {
-                if (server.getCommands().getDispatcher().execute("simpletpa config status", source)
-                        != 1) {
+                if (CommandAnswers.execute(source, "simpletpa config status") != 1) {
                     throw new AssertionError(source.getTextName() + " got no config status");
                 }
             } catch (final CommandSyntaxException denied) {
@@ -108,10 +119,20 @@ public final class SimpleTPAClientGameTest implements FabricClientGameTest {
             final CommandSourceStack source,
             final boolean allowed,
             final String role) {
+        final ParseContext context =
+                source.getServer() != null
+                        ? ParseContext.of(source)
+                        : new ParseContext.Simple(
+                                source.permissions(),
+                                server.reloadableRegistries().lookup(),
+                                source.enabledFeatures(),
+                                ValidationWrapper.Provider.IMMEDIATE);
         final boolean usable =
-                !server.getCommands()
-                        .getDispatcher()
-                        .parse("simpletpa config status", source)
+                !((ParseBoxResultAccessMixin)
+                                server.getCommands()
+                                        .parseBox()
+                                        .parse("simpletpa config status", context))
+                        .brainagelib$parseResults()
                         .getReader()
                         .canRead();
         if (usable != allowed) {
