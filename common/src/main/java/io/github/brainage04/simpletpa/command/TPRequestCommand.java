@@ -8,6 +8,7 @@ import io.github.brainage04.simpletpa.SimpleTPA;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
 import io.github.brainage04.simpletpa.data.SafetyPreference;
+import io.github.brainage04.simpletpa.event.ModTickEvents;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -48,13 +49,16 @@ public class TPRequestCommand {
             return -1;
         }
 
+        ModTickEvents.expire(source.getServer());
         final Optional<TPRequest> pending =
                 TP_REQUESTS.stream()
                         .filter(request -> request.matches(to.getUUID(), from.getUUID()))
                         .findFirst();
         final TPRequest request =
                 pending.orElseGet(
-                        () -> TPRequest.create(to, from, source.getLevel().getGameTime()));
+                        () ->
+                                TPRequest.create(
+                                        to, from, source.getServer().overworld().getGameTime()));
         final boolean automatic =
                 SimpleTPAConfigManager.autoAccept() && InstantTpaWhitelist.allows(to, from);
         final Optional<String> blocked =
@@ -346,7 +350,7 @@ public class TPRequestCommand {
                     created);
         }
 
-        DropPair dropPair() {
+        public DropPair dropPair() {
             return new DropPair(this.fromId, this.toId);
         }
 

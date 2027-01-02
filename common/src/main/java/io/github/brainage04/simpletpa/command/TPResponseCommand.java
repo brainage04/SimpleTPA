@@ -2,6 +2,7 @@ package io.github.brainage04.simpletpa.command;
 
 import io.github.brainage04.brainagelib.feedback.AnswerRows;
 import io.github.brainage04.simpletpa.SimpleTPA;
+import io.github.brainage04.simpletpa.event.ModTickEvents;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.commands.CommandSourceStack;
@@ -36,6 +37,7 @@ public final class TPResponseCommand {
             return -1;
         }
 
+        ModTickEvents.expire(source.getServer());
         final List<TPRequestCommand.TPRequest> incoming = incoming(to);
 
         if (incoming.isEmpty()) {
@@ -70,6 +72,7 @@ public final class TPResponseCommand {
             return -1;
         }
 
+        ModTickEvents.expire(source.getServer());
         for (TPRequestCommand.TPRequest request : incoming(to)) {
             if (request.fromName().equalsIgnoreCase(player)
                     || request.fromId().toString().equalsIgnoreCase(player)) {
@@ -101,12 +104,11 @@ public final class TPResponseCommand {
             final TPRequestCommand.TPRequest request,
             final EnumResponse response) {
         final ServerPlayer from = source.getServer().getPlayerList().getPlayer(request.fromId());
-        if (from == null) {
-            SimpleTPA.FEEDBACK.failure(source, "%s is not online!", request.fromName());
-            return -1;
-        }
-
         if (response == EnumResponse.ACCEPT) {
+            if (from == null) {
+                SimpleTPA.FEEDBACK.failure(source, "%s is not online!", request.fromName());
+                return -1;
+            }
             // A requester who cannot move is checked first: for a dead one the spot check answered
             // "somewhere unsafe" in a GameTest, blaming the accepting player's position.
             final Optional<String> blocked =
@@ -129,9 +131,17 @@ public final class TPResponseCommand {
                 return -1;
             }
         }
-        tell(to, response, "You %s %s's TP request.", response.pastTense, from.getScoreboardName());
-        tell(from, response, "%s %s your TP request.", to.getScoreboardName(), response.pastTense);
-        SimpleTPA.FEEDBACK.notificationSound(from);
+        final String fromName = from == null ? request.fromName() : from.getScoreboardName();
+        tell(to, response, "You %s %s's TP request.", response.pastTense, fromName);
+        if (from != null) {
+            tell(
+                    from,
+                    response,
+                    "%s %s your TP request.",
+                    to.getScoreboardName(),
+                    response.pastTense);
+            SimpleTPA.FEEDBACK.notificationSound(from);
+        }
         TPRequestCommand.DROP_WARNINGS.cancel(request.dropPair());
         TPRequestCommand.TP_REQUESTS.remove(request);
         return 1;

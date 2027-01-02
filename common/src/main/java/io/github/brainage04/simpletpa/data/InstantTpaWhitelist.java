@@ -58,9 +58,12 @@ public final class InstantTpaWhitelist {
 
         final JsonFile.ILoadResult<Map<String, List<Entry>>> result = file.load();
         if (result instanceof JsonFile.ILoadResult.Missing<Map<String, List<Entry>>>) {
+            if (!file.save(new TreeMap<>()).saved()) {
+                return EnumReloadResult.FAILED;
+            }
             WHITELISTS.clear();
             ACCEPT_ALL.clear();
-            return save() ? EnumReloadResult.RECREATED : EnumReloadResult.FAILED;
+            return EnumReloadResult.RECREATED;
         }
         if (!(result
                 instanceof

@@ -11,7 +11,9 @@ import io.github.brainage04.brainagelib.help.ServerModHelpRegistry;
 import io.github.brainage04.simpletpa.command.Landing;
 import io.github.brainage04.simpletpa.command.TPAutoAcceptCommand;
 import io.github.brainage04.simpletpa.command.TPRequestCommand;
+import io.github.brainage04.simpletpa.command.TPResponseCommand;
 import io.github.brainage04.simpletpa.command.TPSafetyCommand;
+import io.github.brainage04.simpletpa.config.EnumReloadResult;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfig;
 import io.github.brainage04.simpletpa.config.SimpleTPAConfigManager;
 import io.github.brainage04.simpletpa.data.InstantTpaWhitelist;
@@ -237,6 +239,83 @@ public final class SimpleTPAGameTests {
                                 : request);
     }
 
+    /**
+     * A request at its lifetime is expired before a command uses it, even before the end-of-tick
+     * sweep: it neither blocks a new request from the same sender nor can be accepted.
+     */
+    public static void expiredRequestsAreNotAnsweredOrReused(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final ServerPlayer sender = players[0];
+                    final ServerPlayer receiver = players[1];
+                    at(
+                            helper,
+                            1,
+                            () -> {
+                                sender.setPos(new Vec3(0, 0, 0));
+                                standOnStone(helper, receiver, new Vec3(10.25, 10, 10.75));
+                                final Vec3 start = sender.position();
+                                final String receiverName = receiver.getScoreboardName();
+                                final String senderName = sender.getScoreboardName();
+                                command(sender, "tpa " + receiverName);
+                                backdate(players, ModTickEvents.REQUEST_LIFETIME_TICKS);
+                                if (TPRequestCommand.execute(
+                                                sender.createCommandSourceStack(), receiver)
+                                        != 1) {
+                                    fail(helper, "an expired request blocked a new request");
+                                    return;
+                                }
+                                if (!pending(receiver, sender)) {
+                                    fail(helper, "the new request was not stored");
+                                    return;
+                                }
+                                if (!received(
+                                        sender,
+                                        "[SimpleTPA] The TP request that you sent to "
+                                                + receiverName
+                                                + " has expired.")) {
+                                    fail(helper, "sender was not told, got " + texts(sender));
+                                    return;
+                                }
+                                if (!received(
+                                        receiver,
+                                        "[SimpleTPA] The TP request that "
+                                                + senderName
+                                                + " sent you has expired.")) {
+                                    fail(helper, "receiver was not told, got " + texts(receiver));
+                                    return;
+                                }
+
+                                backdate(players, ModTickEvents.REQUEST_LIFETIME_TICKS);
+                                if (TPResponseCommand.respond(
+                                                receiver.createCommandSourceStack(),
+                                                TPResponseCommand.EnumResponse.ACCEPT)
+                                        != -1) {
+                                    fail(helper, "an expired request was accepted");
+                                    return;
+                                }
+                                if (pending(receiver, sender) || !sender.position().equals(start)) {
+                                    fail(
+                                            helper,
+                                            "an expired request was still answered or left open: "
+                                                    + sender.position()
+                                                    + " "
+                                                    + texts(receiver));
+                                    return;
+                                }
+
+                                command(sender, "tpa " + receiverName);
+                                command(receiver, "tpaccept");
+                                if (!sender.position().equals(receiver.position())) {
+                                    fail(helper, "a new request did not teleport");
+                                    return;
+                                }
+                                succeed(helper);
+                            });
+                });
+    }
+
     public static void denyFlows(final GameTestHelper helper) {
         pair(
                 helper,
@@ -254,6 +333,45 @@ public final class SimpleTPAGameTests {
                                 } else {
                                     fail(helper, "denied request teleported");
                                 }
+                            });
+                });
+    }
+
+    /** Denying a request removes it even when its sender has logged out. */
+    public static void denyRemovesRequestFromOfflineSender(final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final ServerPlayer sender = players[0];
+                    final ServerPlayer receiver = players[1];
+                    at(
+                            helper,
+                            1,
+                            () -> {
+                                final String senderName = sender.getScoreboardName();
+                                command(sender, "tpa " + receiver.getScoreboardName());
+                                if (!pending(receiver, sender)) {
+                                    fail(helper, "the request was not stored");
+                                    return;
+                                }
+                                fixture(sender).close();
+                                command(receiver, "tpdeny");
+                                if (pending(receiver, sender)) {
+                                    fail(
+                                            helper,
+                                            "an offline sender's request stayed open: "
+                                                    + texts(receiver));
+                                    return;
+                                }
+                                if (!received(
+                                        receiver,
+                                        "[SimpleTPA] You denied "
+                                                + senderName
+                                                + "'s TP request.")) {
+                                    fail(helper, "receiver was not told, got " + texts(receiver));
+                                    return;
+                                }
+                                succeed(helper);
                             });
                 });
     }
@@ -3044,6 +3162,76 @@ public final class SimpleTPAGameTests {
                         throw new IllegalStateException(exception);
                     }
                     succeed(helper);
+                });
+    }
+
+    /**
+     * A missing player file that cannot be recreated keeps the values in effect, as a failed reload
+     * promises. Runs in one tick and restores both files afterwards.
+     */
+    public static void missingPlayerFilesThatCannotBeRecreatedKeepValues(
+            final GameTestHelper helper) {
+        pair(
+                helper,
+                players -> {
+                    final ServerPlayer owner = players[0];
+                    final ServerPlayer friend = players[1];
+                    at(
+                            helper,
+                            1,
+                            () -> {
+                                final Path whitelist = whitelistFile();
+                                final Path safety =
+                                        testConfigDirectory.resolve(SafetyPreference.FILE_NAME);
+                                final Path blocked =
+                                        testConfigDirectory.resolve("blocked-" + UUID.randomUUID());
+                                try {
+                                    InstantTpaWhitelist.save();
+                                    SafetyPreference.save();
+                                    final byte[] originalWhitelist = Files.readAllBytes(whitelist);
+                                    final byte[] originalSafety = Files.readAllBytes(safety);
+                                    try {
+                                        InstantTpaWhitelist.add(owner, friend);
+                                        SafetyPreference.setRefusesDangerousDrop(owner, false);
+                                        Files.writeString(blocked, "not a directory");
+
+                                        if (InstantTpaWhitelist.load(
+                                                                blocked.resolve(
+                                                                        InstantTpaWhitelist
+                                                                                .FILE_NAME))
+                                                        != EnumReloadResult.FAILED
+                                                || !InstantTpaWhitelist.list(owner)
+                                                        .equals(
+                                                                List.of(
+                                                                        friend
+                                                                                .getScoreboardName()))) {
+                                            fail(
+                                                    helper,
+                                                    "an unrecreatable whitelist lost its values: "
+                                                            + InstantTpaWhitelist.list(owner));
+                                            return;
+                                        }
+                                        if (SafetyPreference.load(
+                                                                blocked.resolve(
+                                                                        SafetyPreference.FILE_NAME))
+                                                        != EnumReloadResult.FAILED
+                                                || SafetyPreference.refusesDangerousDrop(owner)) {
+                                            fail(
+                                                    helper,
+                                                    "an unrecreatable safety file lost its value");
+                                            return;
+                                        }
+                                    } finally {
+                                        Files.write(whitelist, originalWhitelist);
+                                        Files.write(safety, originalSafety);
+                                        InstantTpaWhitelist.load(whitelist);
+                                        SafetyPreference.load(safety);
+                                    }
+                                } catch (IOException exception) {
+                                    throw new IllegalStateException(exception);
+                                }
+                                succeed(helper);
+                            });
                 });
     }
 

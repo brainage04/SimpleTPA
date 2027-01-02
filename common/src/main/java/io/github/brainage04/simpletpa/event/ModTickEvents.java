@@ -9,6 +9,11 @@ public class ModTickEvents {
     public static final int REQUEST_LIFETIME_TICKS = 60 * 20;
 
     public static void onEndServerTick(final MinecraftServer server) {
+        expire(server);
+    }
+
+    /** Removes and reports every request that has reached its lifetime. */
+    public static void expire(final MinecraftServer server) {
         final long time = server.overworld().getGameTime();
 
         TPRequestCommand.TP_REQUESTS.removeIf(
@@ -17,6 +22,7 @@ public class ModTickEvents {
                         return false;
                     }
 
+                    // A newer automatic drop warning has its own 30-second confirmation window.
                     final ServerPlayer to = server.getPlayerList().getPlayer(tpRequest.toId());
 
                     if (to != null) {

@@ -25,8 +25,18 @@ public class SimpleTPAGameTest {
     }
 
     @GameTest
+    public void expiredRequestsAreNotAnsweredOrReused(final GameTestHelper helper) {
+        SimpleTPAGameTests.expiredRequestsAreNotAnsweredOrReused(helper);
+    }
+
+    @GameTest
     public void denyFlows(final GameTestHelper helper) {
         SimpleTPAGameTests.denyFlows(helper);
+    }
+
+    @GameTest
+    public void denyRemovesRequestFromOfflineSender(final GameTestHelper helper) {
+        SimpleTPAGameTests.denyRemovesRequestFromOfflineSender(helper);
     }
 
     @GameTest
@@ -247,6 +257,11 @@ public class SimpleTPAGameTest {
     @GameTest
     public void whitelistNotSavedBeforeLoad(final GameTestHelper helper) {
         SimpleTPAGameTests.whitelistNotSavedBeforeLoad(helper);
+    }
+
+    @GameTest
+    public void missingPlayerFilesThatCannotBeRecreatedKeepValues(final GameTestHelper helper) {
+        SimpleTPAGameTests.missingPlayerFilesThatCannotBeRecreatedKeepValues(helper);
     }
 
     @GameTest
